@@ -119,6 +119,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/home', [HomeController::class, 'index'])->name('home');
     Route::get('/partials/dashboard', [HomeController::class, 'dashboardPartial']);
     Route::post('/session/keep-alive', [HomeController::class, 'keepAlive'])->name('session.keep-alive');
+    Route::get('/csrf-token', fn () => response()
+        ->json(['token' => csrf_token()])
+        ->header('Cache-Control', 'no-store, private')
+    )->name('csrf-token.refresh');
 
     Route::get('/forum', [ForumSSOController::class, 'redirect'])->name('forum.sso');
     Route::get('/forum/logout', [ForumSSOController::class, 'logout']);
