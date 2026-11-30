@@ -357,6 +357,19 @@
     <!-- User profile AJAX (tetap) -->
     <script>
         $(document).ready(function() {
+            $(document).ajaxError(function(_event, xhr) {
+                if (xhr.status !== 419 || window.csrfExpiryAlertShown) return;
+
+                window.csrfExpiryAlertShown = true;
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Sesi berakhir',
+                    text: 'Token keamanan sudah kedaluwarsa. Muat ulang halaman untuk melanjutkan.',
+                    confirmButtonText: 'Muat ulang',
+                    allowOutsideClick: false,
+                }).then(() => window.location.reload());
+            });
+
             const profileUrl = "{{ route('crm.profile') }}";
             const defaultAvatar = "{{ asset('assets/img/avatars/1.png') }}";
 
@@ -384,6 +397,62 @@
                 $('#logout-form').submit();
             });
         });
+    </script>
+
+    <script>
+        async function sendShiftDecision(url, payload) {
+            const headers = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            };
+            const options = {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+            };
+
+            let response = await fetch(url, options);
+            if (response.status !== 419) return response;
+
+            try {
+                const tokenResponse = await fetch(@json(route('csrf-token.refresh')), {
+                    headers: { 'Accept': 'application/json' },
+                    cache: 'no-store',
+                });
+                if (!tokenResponse.ok || tokenResponse.redirected) {
+                    throw new Error('Sesi tidak lagi aktif.');
+                }
+
+                const data = await tokenResponse.json();
+                if (!data.token) throw new Error('Token CSRF tidak tersedia.');
+
+                document.querySelector('meta[name="csrf-token"]').content = data.token;
+                document.querySelectorAll('input[name="_token"]').forEach(input => {
+                    input.value = data.token;
+                });
+                window.csrfToken = data.token;
+                headers['X-CSRF-TOKEN'] = data.token;
+                if (window.axios) {
+                    window.axios.defaults.headers.common['X-CSRF-TOKEN'] = data.token;
+                }
+
+                response = await fetch(url, options);
+                if (response.status === 419) throw new Error('Token CSRF masih ditolak.');
+
+                return response;
+            } catch (error) {
+                await Swal.fire({
+                    icon: 'warning',
+                    title: 'Sesi berakhir',
+                    text: 'Sesi Anda sudah berakhir. Muat ulang halaman untuk melanjutkan.',
+                    confirmButtonText: 'Muat ulang',
+                    allowOutsideClick: false,
+                });
+                window.location.reload();
+                throw error;
+            }
+        }
     </script>
 
     @yield('scripts')
@@ -441,18 +510,10 @@
                             ? "{{ route('shift.approve') }}"
                             : "{{ route('shift.reject') }}";
 
-                        fetch(url, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json',
-                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                            },
-                            body: JSON.stringify({
-                                notification_id: data.notification_id,
-                                shift: data.shift,
-                                date: data.date,
-                            }),
+                        sendShiftDecision(url, {
+                            notification_id: data.notification_id,
+                            shift: data.shift,
+                            date: data.date,
                         })
                         .then(r => r.json())
                         .then(res => {
