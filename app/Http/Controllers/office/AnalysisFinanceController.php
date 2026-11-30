@@ -28,7 +28,7 @@ class AnalysisFinanceController extends Controller
 
     private const TEMPLATE_HEADERS = [
         'internal'    => ['bulan', 'pengajuan_barang', 'bukti_kas', 'catatan'],
-        'initiatives' => ['no', 'initiative', 'description', 'keterangan', 'estimated_impact', 'status'],
+        'initiatives' => ['no', 'initiative', 'description', 'keterangan', 'tujuan', 'estimated_impact', 'status'],
         'quarterly'   => ['triwulan', 'pencapaian_persen', 'skor_kinerja', 'status', 'catatan', 'keterangan'],
         'overview'    => ['no', 'realisasi', 'pencapaian'],
     ];
@@ -84,25 +84,25 @@ class AnalysisFinanceController extends Controller
         $changes = AnalysisFinanceChange::where('tahun', $tahun)->where('quarter', $endQ)->orderBy('no')->orderBy('id')->get();
 
         return view('office.analysisFinance.index', [
-            'tahun'       => $tahun,
-            'mode'        => $mode,
-            'bulan'       => $bulan,
-            'q'           => $q,
-            'sm'          => $sm,
-            'em'          => $em,
-            'endQ'        => $endQ,
-            'periodLabel' => $periodLabel,
-            'periodKey'   => $periodKey,
-            'listTahun'   => range(now()->year - 3, now()->year + 1),
-            'listBulan'   => self::BULAN,
-            'setting'     => $ctx['setting'],
-            'analysis'    => $analysis,
-            'finMonthly'  => $finMonthly,
+            'tahun'        => $tahun,
+            'mode'         => $mode,
+            'bulan'        => $bulan,
+            'q'            => $q,
+            'sm'           => $sm,
+            'em'           => $em,
+            'endQ'         => $endQ,
+            'periodLabel'  => $periodLabel,
+            'periodKey'    => $periodKey,
+            'listTahun'    => range(now()->year - 3, now()->year + 1),
+            'listBulan'    => self::BULAN,
+            'setting'      => $ctx['setting'],
+            'analysis'     => $analysis,
+            'finMonthly'   => $finMonthly,
             'finQuarterly' => $finQuarterly,
-            'internal'    => $ctx['internal'],
-            'initiatives' => $initiatives,
-            'quarters'    => $quarters,
-            'changes'     => $changes,
+            'internal'     => $ctx['internal'],
+            'initiatives'  => $initiatives,
+            'quarters'     => $quarters,
+            'changes'      => $changes,
         ]);
     }
 
@@ -574,6 +574,9 @@ class AnalysisFinanceController extends Controller
             'tahun'                    => 'required|integer',
             'items'                    => 'nullable|array',
             'items.*.initiative'       => 'nullable|string|max:255',
+            'items.*.description'      => 'nullable|string',
+            'items.*.keterangan'       => 'nullable|string',
+            'items.*.tujuan'           => 'nullable|string',
             'items.*.analysis_target'  => 'nullable|integer|min:1|max:4',
             'items.*.estimated_impact' => 'nullable|string|max:255',
         ]);
@@ -582,6 +585,7 @@ class AnalysisFinanceController extends Controller
             'initiative'       => trim($i['initiative'] ?? ''),
             'description'      => $i['description'] ?? null,
             'keterangan'       => $i['keterangan'] ?? null,
+            'tujuan'           => $i['tujuan'] ?? null,
             'analysis_target'  => (int) ($i['analysis_target'] ?? 1),
             'estimated_impact' => $i['estimated_impact'] ?? null,
             'is_implemented'   => !empty($i['is_implemented']),
@@ -601,6 +605,7 @@ class AnalysisFinanceController extends Controller
             'initiative'       => 'required|string|max:255',
             'description'      => 'nullable|string',
             'keterangan'       => 'nullable|string',
+            'tujuan'           => 'nullable|string',
             'analysis_target'  => 'required|integer|min:1|max:4',
             'estimated_impact' => 'nullable|string|max:255',
         ]);
@@ -611,6 +616,7 @@ class AnalysisFinanceController extends Controller
             'initiative'       => trim($d['initiative']),
             'description'      => $d['description'] ?? null,
             'keterangan'       => $d['keterangan'] ?? null,
+            'tujuan'           => $d['tujuan'] ?? null,
             'analysis_target'  => $d['analysis_target'],
             'estimated_impact' => $d['estimated_impact'] ?? null,
             'is_implemented'   => $request->boolean('is_implemented'),
@@ -745,6 +751,7 @@ class AnalysisFinanceController extends Controller
                     'initiative'       => $i['initiative'],
                     'description'      => $i['description'] ?? null,
                     'keterangan'       => $i['keterangan'] ?? null,
+                    'tujuan'           => $i['tujuan'] ?? null,
                     'analysis_target'  => min(4, max(1, (int) ($i['analysis_target'] ?? 1))),
                     'estimated_impact' => $i['estimated_impact'] ?? null,
                     'is_implemented'   => (bool) ($i['is_implemented'] ?? false),
@@ -788,11 +795,11 @@ class AnalysisFinanceController extends Controller
         } elseif ($type === 'initiatives') {
             $list = AnalysisFinanceInitiative::where('tahun', $tahun)->orderBy('no')->get();
             foreach ($list as $i) {
-                $rows[] = [$i->no, $i->initiative, $i->description, $i->keterangan, $i->estimated_impact, $i->is_implemented ? 'Diterapkan' : 'Belum'];
+                $rows[] = [$i->no, $i->initiative, $i->description, $i->keterangan, $i->tujuan, $i->estimated_impact, $i->is_implemented ? 'Diterapkan' : 'Belum'];
             }
             if (empty($rows)) {
-                $rows[] = [1, 'Digitalisasi Reimbursement via Web Tool', 'Otomatisasi form klaim karyawan berbasis online', 'Mempercepat proses reimbursement', 'Memangkas waktu approval sebesar 50%', 'Diterapkan'];
-                $rows[] = [2, 'Contoh inisiatif belum berjalan', 'Deskripsi singkat', 'Tujuan initiative', 'Estimasi dampak', 'Belum'];
+                $rows[] = [1, 'Digitalisasi Reimbursement via Web Tool', 'Otomatisasi form klaim karyawan berbasis online', 'Berjalan sejak awal tahun', 'Mempercepat proses reimbursement', 'Memangkas waktu approval sebesar 50%', 'Diterapkan'];
+                $rows[] = [2, 'Contoh inisiatif belum berjalan', 'Deskripsi singkat', 'Keterangan initiative', 'Tujuan initiative', 'Estimasi dampak', 'Belum'];
             }
         } elseif ($type === 'overview') {
             [$sm, $em, $pk] = $this->requestPeriod($request);
@@ -882,6 +889,7 @@ class AnalysisFinanceController extends Controller
                     'initiative'       => trim($r['initiative']),
                     'description'      => $r['description'] ?? null,
                     'keterangan'       => $r['keterangan'] ?? null,
+                    'tujuan'           => $r['tujuan'] ?? null,
                     'analysis_target'  => $endQ,
                     'estimated_impact' => $r['estimated_impact'] ?? null,
                     'is_implemented'   => in_array(strtolower(trim($r['status'] ?? '')), ['diterapkan', 'ya', 'yes', 'y', '1', 'true', 'selesai', 'implemented'], true),
@@ -931,7 +939,6 @@ class AnalysisFinanceController extends Controller
             return [];
         }
 
-        // formula dihitung, nilai mentah (tanpa format tampilan)
         $data = $sheet->toArray(null, true, false, false);
         if (empty($data)) {
             return [];
