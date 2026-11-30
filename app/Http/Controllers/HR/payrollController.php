@@ -30,6 +30,15 @@ use App\Models\ThrItem;
 
 class payrollController extends Controller
 {
+    private const BPJS_TK_FIELDS = [
+        'jht_perusahaan',
+        'jkm_perusahaan',
+        'jkk_perusahaan',
+        'jp_perusahaan',
+        'jht_karyawan',
+        'jp_karyawan',
+    ];
+
     public function __construct()
     {
         $this->middleware('auth');
@@ -67,7 +76,7 @@ class payrollController extends Controller
                 'total_karyawan' => $totalEligible,
                 'sudah_dihitung' => $payrollList->where('status', 'Sudah Dihitung')->count(),
                 'belum_dihitung' => $payrollList->where('status', 'Belum Dihitung')->count(),
-                'total_gaji_pokok' => $payrollList->sum('gaji_pokok'),
+                'total_gaji_pokok' => $payrollList->sum('basic_salary'),
                 'total_salary' => $payrollList->sum('basic_salary'),
                 'total_tunjangan' => $payrollList->sum('tunjangan_bersih'),
                 'total_potongan' => $payrollList->sum('total_potongan'),
@@ -438,11 +447,12 @@ class payrollController extends Controller
     private function baseKaryawanQuery()
     {
         return karyawan::query()
+            ->where('status_aktif', '1')
             ->whereNotIn('jabatan', ['Komisaris', 'Direktur'])
             ->whereNotIn('id', [1, 3])
             ->where('kode_karyawan', 'not like', '%OL%');
     }
-
+    
     private function isBpjsEligible(karyawan $karyawan): bool
     {
         if ((int) $karyawan->id === 2) {
@@ -471,7 +481,10 @@ class payrollController extends Controller
     private function bpjsKaryawanQuery()
     {
         return karyawan::with('divisi')
-            ->where('status_aktif', '1')
+            ->where(function ($query) {
+                $query->where('status_aktif', '1')
+                    ->orWhereNotNull('resigned_at');
+            })
             ->whereNotNull('nip')
             ->where(function ($query) {
                 $query->where('id', 2)
@@ -487,6 +500,104 @@ class payrollController extends Controller
                 $query->whereNull('kode_karyawan')
                     ->orWhere('kode_karyawan', 'NOT LIKE', 'OL%');
             });
+    }
+
+    private function bukanPermanen($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('bpjs_status')
+                ->orWhere('bpjs_status', '!=', 'permanent');
+        });
+    }
+
+    private function bpjsTampilPadaPeriode($k, int $bulan, int $tahun): bool
+    {
+        if (($k->bpjs_status ?: 'active') !== 'permanent') {
+            return true;
+        }
+
+        if (empty($k->resigned_at) || empty($k->bpjs_status_changed_at)) {
+            return false;
+        }
+
+        $batas = Carbon::parse($k->bpjs_status_changed_at)->startOfMonth();
+        $periode = Carbon::createFromDate($tahun, $bulan, 1)->startOfMonth();
+
+        return $periode->lte($batas);
+    }
+
+    private function bpjsLayak($k, int $bulan, int $tahun): bool
+    {
+        return $this->isBpjsEligible($k)
+            && ((string) $k->status_aktif === '1' || !empty($k->resigned_at))
+            && $this->bpjsTampilPadaPeriode($k, $bulan, $tahun);
+    }
+
+    private function terapkanModeBpjs(array $a, ?string $status): array
+    {
+        if ($status === 'suspended') {
+            foreach (self::BPJS_TK_FIELDS as $f) {
+                $a[$f] = 0;
+            }
+        }
+
+        $a['total_bpjstk_perusahaan'] = (int) ($a['jht_perusahaan'] ?? 0) + (int) ($a['jkm_perusahaan'] ?? 0) + (int) ($a['jkk_perusahaan'] ?? 0) + (int) ($a['jp_perusahaan'] ?? 0);
+        $a['total_bpjstk_karyawan'] = (int) ($a['jht_karyawan'] ?? 0) + (int) ($a['jp_karyawan'] ?? 0);
+        $a['total_bpjs_perusahaan'] = $a['total_bpjstk_perusahaan'] + (int) ($a['bpjs_kes_perusahaan'] ?? 0);
+        $a['total_bpjs_karyawan'] = $a['total_bpjstk_karyawan'] + (int) ($a['bpjs_kes_karyawan'] ?? 0);
+
+        $potLain = (float) (($a['total_potongan_lain'] ?? null) ?? ($a['potongan_pph21'] ?? 0));
+        $thpKotor = (float) ($a['gaji_pokok'] ?? 0) + (float) ($a['total_tunjangan'] ?? 0);
+
+        $a['total_potongan_lain'] = $potLain;
+        $a['thp_kotor'] = $thpKotor;
+        $a['thp_bersih'] = $thpKotor - $a['total_bpjs_karyawan'] - (float) ($a['biaya_tanggungan'] ?? 0) - $potLain;
+        $a['total_biaya_perusahaan'] = $thpKotor + $a['total_bpjs_perusahaan'];
+
+        return $a;
+    }
+
+    private function sinkronkanPayrollStatus($k, string $statusLama, string $statusBaru): void
+    {
+        $perluMatikan = $statusBaru === 'suspended';
+        $perluHidupkan = $statusBaru === 'active' && $statusLama === 'suspended';
+
+        if (!$perluMatikan && !$perluHidupkan) {
+            return;
+        }
+
+        $batas = (now()->year * 12) + now()->month;
+
+        $rows = PerhitunganTunjanganHR::where('karyawan_id', $k->id)->get()
+            ->filter(fn($p) => (((int) $p->tahun * 12) + (int) $p->bulan) >= $batas);
+
+        foreach ($rows as $p) {
+            $a = [
+                'gaji_pokok' => $p->gaji_pokok,
+                'total_tunjangan' => $p->total_tunjangan,
+                'jht_perusahaan' => $p->jht_perusahaan,
+                'jkm_perusahaan' => $p->jkm_perusahaan,
+                'jkk_perusahaan' => $p->jkk_perusahaan,
+                'jp_perusahaan' => $p->jp_perusahaan,
+                'jht_karyawan' => $p->jht_karyawan,
+                'jp_karyawan' => $p->jp_karyawan,
+                'bpjs_kes_perusahaan' => $p->bpjs_kes_perusahaan,
+                'bpjs_kes_karyawan' => $p->bpjs_kes_karyawan,
+                'biaya_tanggungan' => $p->biaya_tanggungan,
+                'potongan_pph21' => $p->potongan_pph21,
+                'total_potongan_lain' => $p->total_potongan_lain,
+            ];
+
+            if ($perluHidupkan) {
+                $h = $this->calculateBPJSPerhitungan($p->salary_bpjstk, $p->umk_bandung);
+                foreach (self::BPJS_TK_FIELDS as $f) {
+                    $a[$f] = $h[$f];
+                }
+            }
+
+            $a = $this->terapkanModeBpjs($a, $statusBaru);
+            $p->update($a);
+        }
     }
 
     private function isPotonganItem($item): bool
@@ -734,8 +845,7 @@ class payrollController extends Controller
 
     public function indexPerhitungan(Request $request)
     {
-        $karyawans = $this->bpjsKaryawanQuery()
-            ->where('bpjs_status', '!=', 'permanent')
+        $karyawans = $this->bukanPermanen($this->bpjsKaryawanQuery())
             ->whereNot('jabatan', 'Pilih Jabatan')
             ->whereNot('jabatan', 'Outsource')
             ->whereNot('divisi', 'Pilih Divisi')
@@ -787,8 +897,8 @@ class payrollController extends Controller
         if (!$this->isBpjsEligible($karyawan)) {
             return $this->respondError('Jabatan Direksi atau Direksi/komisaris tidak masuk perhitungan BPJS, kecuali Ray Manurung.');
         }
-        if (in_array($karyawan->bpjs_status, ['suspended', 'permanent'], true)) {
-            return $this->respondError('Status BPJS karyawan sedang nonaktif. Aktifkan kembali sebelum membuat atau mengubah perhitungan.');
+        if (($karyawan->bpjs_status ?: 'active') === 'permanent') {
+            return $this->respondError('BPJS karyawan sudah dinonaktifkan permanen. Aktifkan kembali sebelum membuat atau mengubah perhitungan.');
         }
         $pph21Data = Pph21Karyawan::where('karyawan_id', $karyawan->id)->first();
         $employeeLogs = LogGaji::where('id_karyawan', $karyawan->id)->get();
@@ -934,9 +1044,9 @@ class payrollController extends Controller
                 DB::rollBack();
                 return $this->respondError('Karyawan tanpa NIP tidak masuk perhitungan BPJS!');
             }
-            if (in_array($karyawan->bpjs_status, ['suspended', 'permanent'], true)) {
+            if (($karyawan->bpjs_status ?: 'active') === 'permanent') {
                 DB::rollBack();
-                return $this->respondError('Status BPJS karyawan sedang nonaktif. Aktifkan kembali sebelum membuat perhitungan.');
+                return $this->respondError('BPJS karyawan sudah dinonaktifkan permanen. Aktifkan kembali sebelum membuat perhitungan.');
             }
 
             $attrs = $this->buildPayrollAttributes($request, $karyawan);
@@ -1080,8 +1190,8 @@ class payrollController extends Controller
         if (!$perhitungan->karyawan || !$this->isBpjsEligible($perhitungan->karyawan)) {
             return $this->respondError('Karyawan ini tidak masuk perhitungan BPJS.');
         }
-        if (in_array($bpjsStatus, ['suspended', 'permanent'], true)) {
-            return $this->respondError('Status BPJS karyawan sedang nonaktif. Aktifkan kembali sebelum mengubah perhitungan.');
+        if ($bpjsStatus === 'permanent') {
+            return $this->respondError('BPJS karyawan sudah dinonaktifkan permanen. Aktifkan kembali sebelum mengubah perhitungan.');
         }
 
         $request->validate([
@@ -1141,14 +1251,18 @@ class payrollController extends Controller
         $divisi = $request->get('divisi');
         $status = $request->get('status');
 
+        $targetBulan = (int) ($bulan ?: date('n'));
+        $targetTahun = (int) ($tahun ?: date('Y'));
+
         $karyawans = $this->bpjsKaryawanQuery()
-            ->where('bpjs_status', '!=', 'permanent')
             ->whereNot('jabatan', 'Outsource')
             ->whereNot('jabatan', 'Pilih Jabatan')
             ->whereNotNull('nip')
             ->with('divisi')
             ->orderBy('nama_lengkap')
-            ->get();
+            ->get()
+            ->filter(fn($k) => $this->bpjsTampilPadaPeriode($k, $targetBulan, $targetTahun))
+            ->values();
 
         $payrollQuery = PerhitunganTunjanganHR::with(['createdBy'])
             ->orderByDesc('tahun')
@@ -1162,9 +1276,6 @@ class payrollController extends Controller
         }
 
         $payrollByKaryawan = $payrollQuery->get()->unique('karyawan_id')->keyBy('karyawan_id');
-
-        $targetBulan = $bulan ?: (int) date('n');
-        $targetTahun = $tahun ?: (int) date('Y');
 
         $allLogGaji = LogGaji::whereIn('id_karyawan', $karyawans->pluck('id'))->get()->groupBy('id_karyawan');
 
@@ -1209,6 +1320,8 @@ class payrollController extends Controller
             $employeeLogs = $allLogGaji->get($emp->id, collect());
             $gajiPokok = $payroll ? (int) $payroll->gaji_pokok : (int) $this->getGajiPokokFromLogs($employeeLogs, $targetBulan, $targetTahun);
 
+            $resignedAt = !empty($emp->resigned_at) ? Carbon::parse($emp->resigned_at) : null;
+
             $rows[] = [
                 'karyawan_id' => $emp->id,
                 'nip' => $emp->nip ?? '-',
@@ -1216,6 +1329,9 @@ class payrollController extends Controller
                 'jabatan' => $emp->jabatan ?? '-',
                 'divisi' => $this->divisiName($emp),
                 'status_aktif' => $emp->status_aktif == '1' ? 'Aktif' : 'Nonaktif',
+                'is_resign' => (bool) $resignedAt,
+                'resigned_at' => $resignedAt?->format('Y-m-d'),
+                'resigned_at_label' => $resignedAt?->format('d/m/Y'),
                 'bpjs_status' => $emp->bpjs_status ?: 'active',
                 'bpjs_restore_until' => $emp->bpjs_restore_until?->format('d/m/Y H:i'),
                 'gaji_pokok' => $gajiPokok,
@@ -1281,7 +1397,9 @@ class payrollController extends Controller
             $payrolls = $payrolls->filter(fn($p) => ($p->karyawan->divisi->nama_divisi ?? '-') === $divisi);
         }
 
-        $payrolls = $payrolls->filter(fn($p) => $p->karyawan && $this->isBpjsEligible($p->karyawan))->values();
+        $payrolls = $payrolls
+            ->filter(fn($p) => $p->karyawan && $this->bpjsLayak($p->karyawan, (int) $p->bulan, (int) $p->tahun))
+            ->values();
 
         $totalGajiBulanan = $payrolls->sum('gaji_pokok');
         $totalBPJSTKPerusahaan = $payrolls->sum(function ($p) {
@@ -1913,6 +2031,10 @@ class payrollController extends Controller
         if ($divisi) {
             $payrolls = $payrolls->filter(fn($p) => ($p->karyawan->divisi->nama_divisi ?? '-') === $divisi);
         }
+
+        $payrolls = $payrolls
+            ->filter(fn($p) => $p->karyawan && $this->bpjsLayak($p->karyawan, (int) $p->bulan, (int) $p->tahun))
+            ->values();
 
         $rows = [];
         foreach ($payrolls as $p) {
@@ -3194,26 +3316,35 @@ class payrollController extends Controller
     {
         $request->validate([
             'status' => 'required|in:active,suspended,permanent',
+            'tanggal' => 'nullable|date',
         ]);
 
         $karyawan = karyawan::findOrFail($karyawanId);
         if (!$this->isBpjsEligible($karyawan)) {
             return $this->respondError('Karyawan ini bukan penerima BPJS.');
         }
+
         $status = $request->status;
-        $now = now();
+        $statusLama = $karyawan->bpjs_status ?: 'active';
+        $tanggalEfektif = now();
+
+        if ($status === 'permanent' && !empty($karyawan->resigned_at)) {
+            $tanggalEfektif = $request->filled('tanggal')
+                ? Carbon::parse($request->tanggal)
+                : Carbon::parse($karyawan->resigned_at);
+        }
 
         DB::beginTransaction();
         try {
-            $update = [
+            $karyawan->update([
                 'bpjs_status' => $status,
-                'bpjs_status_changed_at' => $now,
+                'bpjs_status_changed_at' => $tanggalEfektif,
                 'bpjs_deleted_at' => null,
                 'bpjs_restore_until' => null,
                 'bpjs_deleted_by' => null,
-            ];
+            ]);
 
-            $karyawan->update($update);
+            $this->sinkronkanPayrollStatus($karyawan->fresh(), $statusLama, $status);
 
             DB::commit();
         } catch (\Throwable $e) {
@@ -3221,13 +3352,22 @@ class payrollController extends Controller
             return $this->respondError('Gagal mengubah status BPJS: ' . $e->getMessage());
         }
 
+        if ($status === 'permanent') {
+            $pesan = !empty($karyawan->resigned_at)
+                ? 'BPJS dinonaktifkan permanen per ' . $tanggalEfektif->format('d/m/Y') . '. Data perhitungan sampai tanggal tersebut tetap tersimpan.'
+                : 'BPJS dinonaktifkan permanen. Data perhitungan tetap disimpan dan disembunyikan.';
+        } elseif ($status === 'suspended') {
+            $pesan = 'BPJS Ketenagakerjaan dinonaktifkan sementara. BPJS Kesehatan tetap berjalan seperti biasa.';
+        } else {
+            $pesan = 'BPJS berhasil diaktifkan kembali.';
+        }
+
         return response()->json([
             'success' => true,
-            'message' => $status === 'permanent'
-                ? 'BPJS dinonaktifkan permanen. Data perhitungan tetap disimpan dan disembunyikan.'
-                : ($status === 'suspended' ? 'BPJS dinonaktifkan sementara.' : 'BPJS berhasil diaktifkan kembali.'),
+            'message' => $pesan,
             'data' => [
                 'status' => $status,
+                'tanggal' => $tanggalEfektif->format('Y-m-d'),
                 'restore_until' => $karyawan->bpjs_restore_until?->toISOString(),
             ],
         ]);
@@ -3237,7 +3377,7 @@ class payrollController extends Controller
     {
         $rows = karyawan::query()
             ->whereIn('bpjs_status', ['suspended', 'permanent'])
-            ->orderByDesc('bpjs_deleted_at')
+            ->orderByDesc('bpjs_status_changed_at')
             ->get()
             ->map(fn($k) => [
                 'id' => $k->id,
@@ -3245,6 +3385,9 @@ class payrollController extends Controller
                 'nama' => $k->nama_lengkap,
                 'divisi' => $this->divisiName($k),
                 'status' => $k->bpjs_status,
+                'is_resign' => !empty($k->resigned_at),
+                'resigned_at' => !empty($k->resigned_at) ? Carbon::parse($k->resigned_at)->format('d/m/Y') : null,
+                'tanggal_nonaktif' => !empty($k->bpjs_status_changed_at) ? Carbon::parse($k->bpjs_status_changed_at)->format('d/m/Y') : null,
                 'deleted_at' => $k->bpjs_deleted_at?->format('d/m/Y H:i'),
                 'restore_until' => $k->bpjs_restore_until?->format('d/m/Y H:i'),
             ]);
@@ -3255,7 +3398,8 @@ class payrollController extends Controller
     public function restoreBpjs($karyawanId)
     {
         $karyawan = karyawan::findOrFail($karyawanId);
-        if (!in_array($karyawan->bpjs_status, ['suspended', 'permanent'], true)) {
+        $statusLama = $karyawan->bpjs_status ?: 'active';
+        if (!in_array($statusLama, ['suspended', 'permanent'], true)) {
             return $this->respondError('BPJS karyawan sudah aktif.');
         }
 
@@ -3275,6 +3419,9 @@ class payrollController extends Controller
                 'bpjs_restore_until' => null,
                 'bpjs_deleted_by' => null,
             ]);
+
+            $this->sinkronkanPayrollStatus($karyawan->fresh(), $statusLama, 'active');
+
             DB::commit();
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -3292,77 +3439,100 @@ class payrollController extends Controller
         ]);
 
         [$bulan, $tahun] = $this->currentPeriod($request);
-        $dibuat = 0;
+        $targetKey = ($tahun * 12) + $bulan;
+        $karyawanDiisi = 0;
+        $bulanDiisi = 0;
         $dilewati = 0;
 
-        $prevDate = Carbon::createFromDate($tahun, $bulan, 1)->subMonth();
         DB::beginTransaction();
         try {
-            foreach ($this->bpjsKaryawanQuery()->where('bpjs_status', '!=', 'permanent')->get() as $karyawan) {
-                if ($this->latestPayrollOf($karyawan->id, $bulan, $tahun)) {
-                    continue;
+            $daftar = $this->bukanPermanen($this->bpjsKaryawanQuery())->get();
+
+            foreach ($daftar as $karyawan) {
+                $status = $karyawan->bpjs_status ?: 'active';
+
+                $akhirKey = $targetKey;
+                if (!empty($karyawan->resigned_at)) {
+                    $resign = Carbon::parse($karyawan->resigned_at);
+                    $akhirKey = min($akhirKey, ($resign->year * 12) + $resign->month);
                 }
 
-                if (in_array($karyawan->bpjs_status, ['suspended', 'permanent'], true)) {
-                    $dilewati++;
-                    continue;
-                }
-
-                $previous = $this->latestPayrollOf($karyawan->id, $prevDate->month, $prevDate->year);
-                if (!$previous) {
-                    $dilewati++;
-                    continue;
-                }
-
-                $attributes = [
-                    'gaji_pokok' => $previous->gaji_pokok,
-                    'salary_bpjstk' => $previous->salary_bpjstk,
-                    'umk_bandung' => $previous->umk_bandung,
-                    'tunjangan_detail' => $previous->tunjangan_detail,
-                    'total_tunjangan' => $previous->total_tunjangan,
-                    'jht_perusahaan' => $previous->jht_perusahaan,
-                    'jkm_perusahaan' => $previous->jkm_perusahaan,
-                    'jkk_perusahaan' => $previous->jkk_perusahaan,
-                    'jp_perusahaan' => $previous->jp_perusahaan,
-                    'total_bpjstk_perusahaan' => $previous->total_bpjstk_perusahaan,
-                    'jht_karyawan' => $previous->jht_karyawan,
-                    'jp_karyawan' => $previous->jp_karyawan,
-                    'total_bpjstk_karyawan' => $previous->total_bpjstk_karyawan,
-                    'bpjs_kes_perusahaan' => $previous->bpjs_kes_perusahaan,
-                    'bpjs_kes_karyawan' => $previous->bpjs_kes_karyawan,
-                    'total_bpjs_perusahaan' => $previous->total_bpjs_perusahaan,
-                    'total_bpjs_karyawan' => $previous->total_bpjs_karyawan,
-                    'potongan_pph21' => $previous->potongan_pph21,
-                    'thp_kotor' => $previous->thp_kotor,
-                    'thp_bersih' => $previous->thp_bersih,
-                    'total_biaya_perusahaan' => $previous->total_biaya_perusahaan,
-                    'biaya_tanggungan' => $previous->biaya_tanggungan,
-                    'status' => 'calculated',
-                    'updated_by' => Auth::id(),
-                ];
-
-                $target = PerhitunganTunjanganHR::withTrashed()
-                    ->where('karyawan_id', $karyawan->id)
-                    ->where('bulan', $bulan)
-                    ->where('tahun', $tahun)
-                    ->lockForUpdate()
+                $sumber = PerhitunganTunjanganHR::where('karyawan_id', $karyawan->id)
+                    ->whereRaw('(tahun * 12 + bulan) <= ?', [$akhirKey])
+                    ->orderByDesc('tahun')
+                    ->orderByDesc('bulan')
+                    ->orderByDesc('id')
                     ->first();
 
-                if ($target) {
-                    if ($target->trashed()) {
-                        $target->restore();
-                    }
-                    $target->update($attributes);
-                } else {
-                    PerhitunganTunjanganHR::create(array_merge($attributes, [
-                        'karyawan_id' => $karyawan->id,
-                        'bulan' => $bulan,
-                        'tahun' => $tahun,
-                        'created_by' => Auth::id(),
-                    ]));
+                if (!$sumber) {
+                    $dilewati++;
+                    continue;
                 }
-                $dibuat++;
+
+                $mulaiKey = ((int) $sumber->tahun * 12) + (int) $sumber->bulan + 1;
+                $adaYangDiisi = false;
+
+                for ($key = $mulaiKey; $key <= $akhirKey; $key++) {
+                    $tahunIsi = intdiv($key - 1, 12);
+                    $bulanIsi = $key - ($tahunIsi * 12);
+
+                    $target = PerhitunganTunjanganHR::withTrashed()
+                        ->where('karyawan_id', $karyawan->id)
+                        ->where('bulan', $bulanIsi)
+                        ->where('tahun', $tahunIsi)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($target && !$target->trashed()) {
+                        $sumber = $target;
+                        continue;
+                    }
+
+                    $atribut = [
+                        'gaji_pokok' => $sumber->gaji_pokok,
+                        'salary_bpjstk' => $sumber->salary_bpjstk,
+                        'umk_bandung' => $sumber->umk_bandung,
+                        'tunjangan_detail' => $sumber->tunjangan_detail,
+                        'total_tunjangan' => $sumber->total_tunjangan,
+                        'jht_perusahaan' => $sumber->jht_perusahaan,
+                        'jkm_perusahaan' => $sumber->jkm_perusahaan,
+                        'jkk_perusahaan' => $sumber->jkk_perusahaan,
+                        'jp_perusahaan' => $sumber->jp_perusahaan,
+                        'jht_karyawan' => $sumber->jht_karyawan,
+                        'jp_karyawan' => $sumber->jp_karyawan,
+                        'bpjs_kes_perusahaan' => $sumber->bpjs_kes_perusahaan,
+                        'bpjs_kes_karyawan' => $sumber->bpjs_kes_karyawan,
+                        'biaya_tanggungan' => $sumber->biaya_tanggungan,
+                        'potongan_pph21' => $sumber->potongan_pph21,
+                        'total_potongan_lain' => $sumber->total_potongan_lain,
+                    ];
+
+                    $atribut = $this->terapkanModeBpjs($atribut, $status);
+                    $atribut['status'] = 'calculated';
+                    $atribut['updated_by'] = Auth::id();
+
+                    if ($target) {
+                        $target->restore();
+                        $target->update($atribut);
+                    } else {
+                        $target = PerhitunganTunjanganHR::create(array_merge($atribut, [
+                            'karyawan_id' => $karyawan->id,
+                            'bulan' => $bulanIsi,
+                            'tahun' => $tahunIsi,
+                            'created_by' => Auth::id(),
+                        ]));
+                    }
+
+                    $sumber = $target;
+                    $bulanDiisi++;
+                    $adaYangDiisi = true;
+                }
+
+                if ($adaYangDiisi) {
+                    $karyawanDiisi++;
+                }
             }
+
             DB::commit();
         } catch (\Illuminate\Database\QueryException $e) {
             DB::rollBack();
@@ -3375,14 +3545,15 @@ class payrollController extends Controller
             return $this->respondError('Gagal mengisi otomatis BPJS: ' . $e->getMessage());
         }
 
-        if (!$dibuat) {
-            return $this->respondError('Tidak ada data yang perlu diisi. Semua periode sudah terisi atau bulan sebelumnya belum tersedia.');
+        if (!$bulanDiisi) {
+            return $this->respondError('Tidak ada data yang perlu diisi. Semua periode sudah terisi atau belum ada data sebelumnya untuk dijadikan acuan.');
         }
 
         return response()->json([
             'success' => true,
-            'message' => "{$dibuat} karyawan berhasil diisi otomatis BPJS.",
-            'dibuat' => $dibuat,
+            'message' => "{$karyawanDiisi} karyawan ({$bulanDiisi} data bulanan) berhasil diisi otomatis sampai periode " . str_pad((string) $bulan, 2, '0', STR_PAD_LEFT) . "/{$tahun}.",
+            'dibuat' => $karyawanDiisi,
+            'bulan_dibuat' => $bulanDiisi,
             'dilewati' => $dilewati,
         ]);
     }
@@ -3786,7 +3957,7 @@ class payrollController extends Controller
             ->toArray();
     }
 
-    private function resolveBpjs(Request $request, $salaryBPJSTK, $umkBandung): array
+    private function resolveBpjs(Request $request, $salaryBPJSTK, $umkBandung, ?string $status = null): array
     {
         $b = $this->calculateBPJSPerhitungan($salaryBPJSTK, $umkBandung);
 
@@ -3797,6 +3968,12 @@ class payrollController extends Controller
         foreach ($fields as $f) {
             if ($request->has($f) && is_numeric($request->input($f))) {
                 $b[$f] = max(0, (int) $request->input($f));
+            }
+        }
+
+        if ($status === 'suspended') {
+            foreach (self::BPJS_TK_FIELDS as $f) {
+                $b[$f] = 0;
             }
         }
 
@@ -3823,7 +4000,7 @@ class payrollController extends Controller
     {
         $umkBandung = $request->umk_bandung ?: $umkFallback;
         $salaryBPJSTK = $request->salary_bpjstk;
-        $bpjs = $this->resolveBpjs($request, $salaryBPJSTK, $umkBandung);
+        $bpjs = $this->resolveBpjs($request, $salaryBPJSTK, $umkBandung, $karyawan?->bpjs_status);
 
         if ($karyawan && !$this->isBpjsEligible($karyawan)) {
             $salaryBPJSTK = 0;

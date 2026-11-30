@@ -825,13 +825,13 @@
                                             </tr>
                                             <tr>
                                                 <td>Karyawan tertentu tidak muncul padahal punya data tunjangan</td>
-                                                <td>Status aktif karyawan bukan 1 (sudah nonaktif) dan resign-nya bukan di bulan yang dipilih</td>
-                                                <td>Cek kolom status aktif di data karyawan. Hanya karyawan aktif yang ditampilkan</td>
+                                                <td>Status aktif karyawan bukan 1 (nonaktif). Karyawan nonaktif tidak pernah ditampilkan</td>
+                                                <td>Cek kolom status aktif di data karyawan. Hanya karyawan dengan status aktif 1 yang ditampilkan</td>
                                             </tr>
                                             <tr>
                                                 <td>Karyawan yang sudah resign masih muncul</td>
-                                                <td>Tanggal resign-nya masih di dalam bulan yang dipilih</td>
-                                                <td>Ini normal. Kalau filter diganti ke bulan setelah resign, dia akan
+                                                <td>Status aktifnya masih 1 dan tanggal resign-nya masih di dalam bulan yang dipilih</td>
+                                                <td>Ini normal. Kalau status aktifnya diubah menjadi 0, atau filter diganti ke bulan setelah resign, dia akan
                                                     hilang</td>
                                             </tr>
                                             <tr>
@@ -875,10 +875,11 @@
                             <div class="mb-4">
                                 <h6 class="fw-bold text-danger mb-2">Contoh 2 — Karyawan resign di tengah bulan</h6>
                                 <div class="p-3 rounded bg-light border">
-                                    <p class="mb-1"><strong>Situasi:</strong> Ani resign tanggal 13 Maret 2026.</p>
+                                    <p class="mb-1"><strong>Situasi:</strong> Ani resign tanggal 13 Maret 2026 dan status aktifnya masih 1.</p>
                                     <p class="mb-1"><strong>Filter Maret 2026:</strong> Ani masih muncul (status Resign).
                                     </p>
-                                    <p class="mb-0"><strong>Filter April 2026:</strong> Ani sudah tidak muncul lagi.</p>
+                                    <p class="mb-0"><strong>Filter April 2026:</strong> Ani sudah tidak muncul lagi.
+                                        Jika status aktif Ani diubah menjadi 0, Ani langsung hilang dari semua periode, termasuk Maret 2026.</p>
                                 </div>
                             </div>
 
@@ -899,8 +900,7 @@
                                     <p class="mb-1"><strong>Situasi:</strong> Dedi sudah resign tahun 2024 dan status
                                         aktifnya bukan 1, tapi masih ada data tunjangan di Maret 2026 (data lama).</p>
                                     <p class="mb-0"><strong>Hasil:</strong> Dedi tidak muncul di daftar karena hanya
-                                        karyawan aktif (status aktif 1) atau yang resign di bulan yang dipilih yang
-                                        ditampilkan.</p>
+                                        karyawan dengan status aktif 1 yang ditampilkan.</p>
                                 </div>
                             </div>
 

@@ -14,6 +14,10 @@ use App\Models\trackingTagihanPerusahaan;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AnalysisFinanceController extends Controller
 {
@@ -585,7 +589,9 @@ class AnalysisFinanceController extends Controller
 
         $this->replaceInitiatives((int) $request->tahun, $items);
 
-        return $this->done($request->tahun, 'Daftar inisiatif berhasil disimpan.');
+        $jumlah = collect($items)->filter(fn($i) => !$this->blank($i['initiative']))->count();
+
+        return $this->done($request->tahun, "Daftar inisiatif disimpan: {$jumlah} data.");
     }
 
     public function addInitiative(Request $request)
@@ -801,15 +807,31 @@ class AnalysisFinanceController extends Controller
             }
         }
 
-        return response()->streamDownload(function () use ($header, $rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, $header, ';');
-            foreach ($rows as $r) {
-                fputcsv($out, $r, ';');
-            }
-            fclose($out);
-        }, "template-analysis-finance-{$type}-{$tahun}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        $spreadsheet = new Spreadsheet();
+        $sheet       = $spreadsheet->getActiveSheet();
+        $sheet->setTitle(ucfirst($type));
+
+        $sheet->fromArray($header, null, 'A1');
+        if ($rows) {
+            $sheet->fromArray($rows, null, 'A2');
+        }
+
+        $lastCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($header));
+        $sheet->getStyle("A1:{$lastCol}1")->getFont()->setBold(true);
+        $sheet->getStyle("A1:{$lastCol}1")->getFill()
+            ->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setRGB('E9ECEF');
+
+        for ($c = 1; $c <= count($header); $c++) {
+            $sheet->getColumnDimensionByColumn($c)->setAutoSize(true);
+        }
+        $sheet->freezePane('A2');
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+        }, "template-analysis-finance-{$type}-{$tahun}.xlsx", [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     public function import(Request $request, string $type)
@@ -818,13 +840,13 @@ class AnalysisFinanceController extends Controller
 
         $request->validate([
             'tahun' => 'required|integer',
-            'file'  => 'required|file|mimes:csv,txt|max:2048',
+            'file'  => 'required|file|mimes:xlsx,xls|max:2048',
         ], [
-            'file.mimes' => 'File harus berformat CSV. Simpan dari Excel dengan "Save As → CSV (Comma/Semicolon delimited)".',
+            'file.mimes' => 'File harus berformat Excel (.xlsx atau .xls). Gunakan template yang disediakan.',
         ]);
 
         $tahun = (int) $request->tahun;
-        $rows  = $this->readCsv($request->file('file')->getRealPath());
+        $rows  = $this->readExcel($request->file('file')->getRealPath());
 
         if (empty($rows)) {
             return $this->fail('file', 'File kosong atau header tidak terbaca. Gunakan template yang disediakan.');
@@ -901,39 +923,37 @@ class AnalysisFinanceController extends Controller
         return $this->done($tahun, "Import berhasil: {$count} baris diproses.");
     }
 
-    private function readCsv(string $path): array
+    private function readExcel(string $path): array
     {
-        $h = fopen($path, 'r');
-        if (!$h) {
+        try {
+            $sheet = IOFactory::load($path)->getActiveSheet();
+        } catch (\Throwable $e) {
             return [];
         }
 
-        $first = fgets($h);
-        if ($first === false) {
-            fclose($h);
+        // formula dihitung, nilai mentah (tanpa format tampilan)
+        $data = $sheet->toArray(null, true, false, false);
+        if (empty($data)) {
             return [];
         }
-        $first = preg_replace('/^\xEF\xBB\xBF/', '', $first);
-        $delim = substr_count($first, ';') >= substr_count($first, ',') ? ';' : ',';
-        rewind($h);
 
-        $header = fgetcsv($h, 0, $delim);
-        if (!$header) {
-            fclose($h);
+        $header = array_map(
+            fn($c) => str_replace([' ', '-'], '_', strtolower(trim((string) $c))),
+            array_shift($data)
+        );
+
+        if (count(array_filter($header, fn($h) => $h !== '')) === 0) {
             return [];
         }
-        $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', $header[0]);
-        $header    = array_map(fn($c) => str_replace([' ', '-'], '_', strtolower(trim($c))), $header);
 
         $rows = [];
-        while (($line = fgetcsv($h, 0, $delim)) !== false) {
+        foreach ($data as $line) {
             if (count(array_filter($line, fn($v) => trim((string) $v) !== '')) === 0) {
                 continue;
             }
             $line   = array_pad($line, count($header), null);
             $rows[] = array_combine($header, array_slice($line, 0, count($header)));
         }
-        fclose($h);
 
         return $rows;
     }

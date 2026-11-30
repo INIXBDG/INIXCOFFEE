@@ -1770,8 +1770,8 @@
                     </div>
                     <div class="modal-body">
                         <p class="small text-muted mb-2">Unduh <strong>Template</strong> lebih dulu (sudah berisi data
-                            saat ini), edit di Excel, lalu simpan sebagai <strong>CSV</strong>.</p>
-                        <input type="file" name="file" accept=".csv,.txt" class="form-control" required>
+                            saat ini), edit di Excel, lalu simpan sebagai <strong>Excel (.xlsx)</strong>.</p>
+                        <input type="file" name="file" accept=".xlsx,.xls" class="form-control" required>
                         <div class="form-text" id="importHint"></div>
                     </div>
                     <div class="modal-footer"><button type="button" class="btn btn-outline-secondary"
@@ -1814,7 +1814,10 @@
 
                 Array.from(form.elements).forEach(el => {
                     if (!el.name || el.disabled) return;
-                    if (el.type === 'file') return;
+                    if (el.type === 'file') {
+                        if (el.files.length) fd.append(el.name, el.files[0]);
+                            return;
+                        }
 
                     if (el.type === 'checkbox' || el.type === 'radio') {
                         if (el.checked) fd.append(el.name, el.value || '1');
@@ -1827,7 +1830,10 @@
                 if (formId) {
                     document.querySelectorAll(`[form="${formId}"]`).forEach(el => {
                         if (!el.name || el.disabled) return;
-                        if (el.type === 'file') return;
+                        if (el.type === 'file') {
+                        if (el.files.length) fd.append(el.name, el.files[0]);
+                            return;
+                        }
 
                         if (el.type === 'checkbox' || el.type === 'radio') {
                             if (el.checked) {
@@ -1851,9 +1857,25 @@
             $(document).on('submit', 'form[data-ajax]', function(e) {
                 e.preventDefault();
                 e.stopImmediatePropagation();
-                
+
                 const btn = e.originalEvent && e.originalEvent.submitter;
                 const formData = collectFormData(this);
+
+                if (this.id === 'iniForm') {
+                    const $add = $('tr.row-add');
+                    const ini = ($add.find('input[name="initiative"]').val() || '').trim();
+                    if (ini) {
+                        const n = document.querySelectorAll('input[form="iniForm"][name$="[initiative]"]').length;
+                        formData.append(`items[${n}][initiative]`, ini);
+                        formData.append(`items[${n}][description]`, $add.find('input[name="description"]').val() || '');
+                        formData.append(`items[${n}][keterangan]`, $add.find('input[name="keterangan"]').val() || '');
+                        formData.append(`items[${n}][estimated_impact]`, $add.find('input[name="estimated_impact"]').val() || '');
+                        formData.append(`items[${n}][analysis_target]`, $add.find('input[name="analysis_target"]').val() || '1');
+                        if ($add.find('input[name="is_implemented"]').is(':checked')) {
+                            formData.append(`items[${n}][is_implemented]`, '1');
+                        }
+                    }
+                }
 
                 send($(this).attr('action'), formData, btn);
             });
