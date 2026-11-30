@@ -92,8 +92,14 @@
             background: #fffbeb !important;
         }
 
+        .bpjs-status-btn.permanent {
+            color: #b91c1c !important;
+            border-color: #fca5a5 !important;
+            background: #fef2f2 !important;
+        }
+
         .bpjs-status-menu {
-            min-width: 210px;
+            min-width: 230px;
             border: 1px solid var(--gray-200);
             border-radius: 10px;
             box-shadow: var(--shadow-lg);
@@ -105,6 +111,13 @@
             font-size: .82rem;
             font-weight: 600;
             padding: .55rem .65rem;
+        }
+
+        .resign-tag {
+            display: block;
+            font-size: .7rem;
+            font-weight: 600;
+            color: var(--danger);
         }
 
         @media (max-width: 991.98px) {
@@ -743,7 +756,7 @@
             </div>
             <div class="page-actions mt-2 mt-sm-0">
                 <button class="btn btn-auto" onclick="isiOtomatisBpjs()"><i
-                        class="fa-solid fa-wand-magic-sparkles me-2"></i>Isi Otomatis Bulan Sebelumnya</button>
+                        class="fa-solid fa-wand-magic-sparkles me-2"></i>Isi Otomatis dari Data Terakhir</button>
                 <button class="btn btn-trash" onclick="lihatSampahBpjs()"><i
                         class="fa-solid fa-trash-arrow-up me-2"></i>Karyawan non-aktif</button>
                 <button class="btn btn-pri" onclick="openWizard()"><i class="fa-solid fa-plus me-2"></i>Buat
@@ -885,6 +898,11 @@
             </div>
 
             <div class="tab-pane fade" id="tabInfo">
+                <div class="alert alert-warning" style="font-size:.85rem">
+                    <i class="fa-solid fa-circle-info me-1"></i>
+                    <strong>Nonaktif Sementara</strong> hanya menonaktifkan BPJS Ketenagakerjaan (JHT, JKM, JKK, JP). BPJS Kesehatan tetap dihitung seperti biasa.
+                    <strong>Nonaktif Permanen</strong> menyembunyikan karyawan; untuk karyawan resign, tanggal nonaktif dapat dipilih.
+                </div>
                 <div class="row g-4">
                     <div class="col-lg-6">
                         <div class="card card-shell">
@@ -1245,6 +1263,10 @@
                             <div class="card-body">
                                 <h6 class="fw-bold mb-2"><i class="fa-solid fa-shield-alt me-2 text-success"></i>BPJS
                                     (Dapat Diubah Manual)</h6>
+                                <div class="alert alert-warning py-2 mb-3 d-none" id="tkOffInfo">
+                                    <i class="fa-solid fa-pause me-1"></i>
+                                    BPJS Ketenagakerjaan karyawan ini sedang <strong>nonaktif sementara</strong>. Komponen JHT, JKM, JKK, dan JP bernilai 0. BPJS Kesehatan tetap dihitung.
+                                </div>
                                 <div class="alert alert-info py-2 mb-3">
                                     <i class="fa-solid fa-info-circle me-1"></i>
                                     Dasar BPJSTK: <strong id="dasarBPJSTK">Rp 0</strong> &nbsp;|&nbsp;
@@ -1502,6 +1524,34 @@
         </div>
     </div>
 
+    <div class="modal fade" id="bpjsDateModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content" style="border-radius:12px;border:none">
+                <div class="modal-header modal-header-custom border-0">
+                    <h5 class="modal-title fw-bold"><i class="fa-solid fa-ban me-2"></i>Nonaktifkan BPJS Permanen</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <small class="text-muted d-block">Karyawan</small>
+                        <strong id="bpjsDateNama">—</strong>
+                        <small class="resign-tag" id="bpjsDateResign"></small>
+                    </div>
+                    <label class="form-label" for="bpjsDateInput">Tanggal BPJS dinonaktifkan <span
+                            class="text-danger">*</span></label>
+                    <input type="date" class="form-control" id="bpjsDateInput">
+                    <div class="form-text">Perhitungan tetap tampil sampai periode tanggal ini. Setelahnya karyawan
+                        disembunyikan.</div>
+                </div>
+                <div class="modal-footer border-0">
+                    <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>
+                    <button class="btn btn-danger btn-sm" onclick="confirmBpjsDate()"><i
+                            class="fa-solid fa-ban me-1"></i>Nonaktifkan</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
     <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
@@ -1513,12 +1563,15 @@
         const BASE = '{{ url('HR-dashboard/perhitungan-tunjangan') }}';
         const UMK = 2100000;
         const DEFAULT_TUNJANGAN = 1100000;
+        const TK_IDS = ['b3JHTper', 'b3JKMper', 'b3JKKper', 'b3JPper', 'b3JHTkar', 'b3JPkar'];
 
         let wzStep = 1;
         let wzEditId = null;
         let wzKeepBpjs = false;
         let wzEmployee = null;
+        let wzTkOff = false;
         let activeDetailId = null;
+        let pendingBpjsKaryawanId = null;
         let dtTable = null;
         let dtAudit = null;
         let charts = {};
@@ -1544,6 +1597,42 @@
             $('#wizardModal').on('hidden.bs.modal', resetWizard);
         });
 
+        function tkOffStatus(status) {
+            return (status || 'active') === 'suspended';
+        }
+
+        function statusMenuHtml(status, karyawanId) {
+            if (status === 'active') {
+                return `<button class="dropdown-item text-warning" onclick="setBpjsStatus(${karyawanId},'suspended',event)"><i class="fa-solid fa-pause me-2"></i>Nonaktif Sementara (BPJS TK)</button><button class="dropdown-item text-danger" onclick="setBpjsStatus(${karyawanId},'permanent',event)"><i class="fa-solid fa-ban me-2"></i>Nonaktif Permanen</button>`;
+            }
+            if (status === 'suspended') {
+                return `<button class="dropdown-item text-success" onclick="setBpjsStatus(${karyawanId},'active',event)"><i class="fa-solid fa-play me-2"></i>Aktifkan BPJS TK</button><button class="dropdown-item text-danger" onclick="setBpjsStatus(${karyawanId},'permanent',event)"><i class="fa-solid fa-ban me-2"></i>Nonaktif Permanen</button>`;
+            }
+            return `<button class="dropdown-item text-success" onclick="setBpjsStatus(${karyawanId},'active',event)"><i class="fa-solid fa-play me-2"></i>Aktifkan BPJS</button>`;
+        }
+
+        function statusButtonHtml(status) {
+            if (status === 'suspended') {
+                return `<button class="btn btn-sm btn-outline-warning bpjs-status-btn suspended dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-pause me-1"></i>TK Nonaktif</button>`;
+            }
+            if (status === 'permanent') {
+                return `<button class="btn btn-sm btn-outline-danger bpjs-status-btn permanent dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-ban me-1"></i>Nonaktif</button>`;
+            }
+            return `<button class="btn btn-sm bpjs-status-btn active dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-shield-halved me-1"></i>BPJS Aktif</button>`;
+        }
+
+        function statusButtonsDetail(data) {
+            const status = data.bpjs_status || 'active';
+            const id = data.karyawan_id;
+            if (status === 'active') {
+                return `<button class="btn btn-sm btn-outline-warning" onclick="setBpjsStatus(${id},'suspended',event)"><i class="fa-solid fa-pause me-1"></i>Nonaktif Sementara (BPJS TK)</button><button class="btn btn-sm btn-outline-danger" onclick="setBpjsStatus(${id},'permanent',event)"><i class="fa-solid fa-ban me-1"></i>Nonaktif Permanen</button>`;
+            }
+            if (status === 'suspended') {
+                return `<button class="btn btn-sm btn-outline-success" onclick="setBpjsStatus(${id},'active',event)"><i class="fa-solid fa-play me-1"></i>Aktifkan BPJS TK</button><button class="btn btn-sm btn-outline-danger" onclick="setBpjsStatus(${id},'permanent',event)"><i class="fa-solid fa-ban me-1"></i>Nonaktif Permanen</button>`;
+            }
+            return `<button class="btn btn-sm btn-outline-success" onclick="setBpjsStatus(${id},'active',event)"><i class="fa-solid fa-play me-1"></i>Aktifkan BPJS</button>`;
+        }
+
         function initDataTable() {
             dtTable = $('#payrollTable').DataTable({
                 data: [],
@@ -1558,7 +1647,8 @@
                     },
                     {
                         data: null,
-                        render: d => `<div class="fw-semibold">${d.nama || '-'}</div>`
+                        render: d => `<div class="fw-semibold">${d.nama || '-'}</div>` +
+                            (d.is_resign ? `<span class="resign-tag"><i class="fa-solid fa-user-minus me-1"></i>Resign ${d.resigned_at_label}</span>` : '')
                     },
                     {
                         data: null,
@@ -1571,15 +1661,13 @@
                     },
                     {
                         data: null,
-                        render: d => (d.bpjs_status || 'active') !== 'active' ?
-                            `<span class="text-muted">—</span>` :
-                            (d.payroll ?
-                                `<span class="fw-bold text-primary">Rp ${fmtNum(d.payroll.thp_bersih)}</span>` :
-                                `<span class="text-muted">—</span>`)
+                        render: d => d.payroll ?
+                            `<span class="fw-bold text-primary">Rp ${fmtNum(d.payroll.thp_bersih)}</span>` :
+                            `<span class="text-muted">—</span>`
                     },
                     {
                         data: null,
-                        render: d => d.bpjs_status === 'active' && d.payroll ?
+                        render: d => d.payroll ?
                             `Rp ${fmtNum(d.payroll.total_bpjs_perusahaan)}` :
                             `<span class="text-muted">—</span>`
                     },
@@ -1594,20 +1682,12 @@
                         orderable: false,
                         render: d => {
                             const bpjsStatus = d.bpjs_status || 'active';
-                            const bpjsActive = bpjsStatus === 'active';
+                            const canEdit = bpjsStatus !== 'permanent';
                             const payrollActions = d.payroll ?
                                 `<button class="btn btn-sm btn-outline-primary" onclick="showDetail(${d.payroll.id},event)" title="Detail"><i class="fa-solid fa-eye"></i></button>` +
-                                (bpjsActive ? `<button class="btn btn-sm btn-pri" onclick="editPayrollId(${d.payroll.id},event)" title="Update"><i class="fa-solid fa-pen"></i></button>` : '') :
-                                (bpjsActive ? `<button class="btn btn-sm btn-pri" onclick="openWizardFor(${d.karyawan_id},event)" title="Buat Perhitungan"><i class="fa-solid fa-plus"></i></button>` : '');
-                            const statusAction = bpjsStatus === 'active' ?
-                                `<button class="dropdown-item text-warning" onclick="setBpjsStatus(${d.karyawan_id},'suspended',event)"><i class="fa-solid fa-pause me-2"></i>Nonaktif Sementara</button><button class="dropdown-item text-danger" onclick="setBpjsStatus(${d.karyawan_id},'permanent',event)"><i class="fa-solid fa-ban me-2"></i>Nonaktif Permanen</button>` :
-                                `<button class="dropdown-item text-success" onclick="setBpjsStatus(${d.karyawan_id},'active',event)"><i class="fa-solid fa-play me-2"></i>Aktifkan BPJS</button>`;
-                            const statusBtn = bpjsStatus === 'suspended' ?
-                                `<button class="btn btn-sm btn-outline-warning bpjs-status-btn suspended dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-pause me-1"></i>Nonaktif</button>` :
-                                bpjsStatus === 'permanent' ?
-                                `<button class="btn btn-sm btn-outline-danger bpjs-status-btn dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-ban me-1"></i>Nonaktif</button>` :
-                                `<button class="btn btn-sm bpjs-status-btn active dropdown-toggle" data-bs-toggle="dropdown"><i class="fa-solid fa-shield-halved me-1"></i>BPJS Aktif</button>`;
-                            return `<div class="bpjs-action-cell d-flex gap-1 align-items-center justify-content-end">${payrollActions}<div class="dropdown">${statusBtn}<div class="dropdown-menu dropdown-menu-end bpjs-status-menu">${statusAction}</div></div></div>`;
+                                (canEdit ? `<button class="btn btn-sm btn-pri" onclick="editPayrollId(${d.payroll.id},event)" title="Update"><i class="fa-solid fa-pen"></i></button>` : '') :
+                                (canEdit ? `<button class="btn btn-sm btn-pri" onclick="openWizardFor(${d.karyawan_id},event)" title="Buat Perhitungan"><i class="fa-solid fa-plus"></i></button>` : '');
+                            return `<div class="bpjs-action-cell d-flex gap-1 align-items-center justify-content-end">${payrollActions}<div class="dropdown">${statusButtonHtml(bpjsStatus)}<div class="dropdown-menu dropdown-menu-end bpjs-status-menu">${statusMenuHtml(bpjsStatus, d.karyawan_id)}</div></div></div>`;
                         }
                     },
                 ],
@@ -1663,9 +1743,7 @@
                     },
                     {
                         data: null,
-                        render: d => (d.bpjs_status || 'active') !== 'active' ?
-                            '—' :
-                            (d.payroll ? `Rp ${fmtNum(d.payroll.thp_bersih)}` : '—')
+                        render: d => d.payroll ? `Rp ${fmtNum(d.payroll.thp_bersih)}` : '—'
                     },
                     {
                         data: null,
@@ -1742,32 +1820,59 @@
             applyFilter();
         }
 
+        function findRowByKaryawan(karyawanId) {
+            if (!dtTable) return null;
+            return dtTable.rows().data().toArray().find(r => Number(r.karyawan_id) === Number(karyawanId)) || null;
+        }
+
         function setBpjsStatus(karyawanId, status, event) {
             if (event) event.stopPropagation();
+
+            const row = findRowByKaryawan(karyawanId);
+
+            if (status === 'permanent' && row && row.is_resign) {
+                pendingBpjsKaryawanId = karyawanId;
+                $('#bpjsDateNama').text(row.nama || '-');
+                $('#bpjsDateResign').text('Resign ' + row.resigned_at_label);
+                $('#bpjsDateInput').val(row.resigned_at || '');
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('bpjsDateModal')).show();
+                return;
+            }
+
             const label = status === 'permanent'
                 ? 'Nonaktifkan BPJS secara permanen? Data tetap disimpan dan disembunyikan.'
-                : (status === 'suspended' ? 'Nonaktifkan BPJS untuk sementara sampai diaktifkan manual?' : 'Aktifkan kembali BPJS karyawan ini?');
+                : (status === 'suspended'
+                    ? 'Nonaktifkan BPJS Ketenagakerjaan sementara? BPJS Kesehatan tetap berjalan seperti biasa.'
+                    : 'Aktifkan kembali BPJS karyawan ini?');
             if (!confirm(label)) return;
+
+            submitBpjsStatus(karyawanId, status, null);
+        }
+
+        function confirmBpjsDate() {
+            const tanggal = $('#bpjsDateInput').val();
+            if (!tanggal) {
+                toast('Tanggal nonaktif BPJS wajib diisi', 'error');
+                return;
+            }
+            const id = pendingBpjsKaryawanId;
+            bootstrap.Modal.getInstance(document.getElementById('bpjsDateModal'))?.hide();
+            pendingBpjsKaryawanId = null;
+            if (id) submitBpjsStatus(id, 'permanent', tanggal);
+        }
+
+        function submitBpjsStatus(karyawanId, status, tanggal) {
+            const payload = {_token: CSRF, status: status};
+            if (tanggal) payload.tanggal = tanggal;
 
             $.ajax({
                 url: BASE + '/karyawan/' + karyawanId + '/status-bpjs',
                 method: 'POST',
-                data: {_token: CSRF, status: status}
+                data: payload
             }).done(function(res) {
                 toast(res.message || 'Status BPJS berhasil diperbarui', 'success');
 
-                if (dtTable) {
-                    dtTable.rows().every(function() {
-                        const rowData = this.data();
-                        if (!rowData || Number(rowData.karyawan_id) !== Number(karyawanId)) return;
-
-                        rowData.bpjs_status = status;
-                        this.data(rowData).invalidate();
-                    });
-                    dtTable.draw(false);
-                }
-
-                if (wzEmployee && Number(wzEmployee.id) === Number(karyawanId) && status !== 'active') {
+                if (wzEmployee && Number(wzEmployee.id) === Number(karyawanId) && status === 'permanent') {
                     bootstrap.Modal.getInstance('#wizardModal')?.hide();
                     resetWizard();
                 }
@@ -1783,7 +1888,7 @@
 
         function isiOtomatisBpjs() {
             const params = filterParams();
-            if (!confirm(`Isi otomatis BPJS periode ${params.bulan}/${params.tahun} dari bulan sebelumnya untuk data yang belum ada?`)) return;
+            if (!confirm(`Isi otomatis BPJS sampai periode ${params.bulan}/${params.tahun}? Setiap karyawan akan diisi dari data terakhir yang tersedia, bulan demi bulan, untuk periode yang belum ada.`)) return;
 
             $.ajax({
                 url: BASE + '/isi-otomatis',
@@ -1830,8 +1935,11 @@
                         <div class="inactive-employee-info">
                             <strong>${escapeHtml(r.nama || '-')}</strong>
                             <small class="text-muted">NIP: ${escapeHtml(r.nip || '-')} &middot; ${escapeHtml(r.divisi || '-')}</small>
+                            ${r.is_resign ? `<small class="text-danger">Resign ${escapeHtml(r.resigned_at || '-')}</small>` : ''}
                             <small class="${r.status === 'permanent' ? 'text-danger' : 'text-warning'} mt-1">
-                                ${r.status === 'permanent' ? 'Nonaktif Permanen' : 'Nonaktif Sementara'}
+                                ${r.status === 'permanent'
+                                    ? 'Nonaktif Permanen' + (r.is_resign && r.tanggal_nonaktif ? ' per ' + escapeHtml(r.tanggal_nonaktif) : '')
+                                    : 'Nonaktif Sementara (BPJS TK saja)'}
                             </small>
                         </div>
                         <button class="btn btn-success btn-sm flex-shrink-0" onclick="restoreBpjsEmployee(${r.id}, '${escapeJs(r.nama || 'karyawan ini')}')">
@@ -1889,16 +1997,14 @@
         function renderDetailHtml(data) {
             const p = data.payroll;
             if (!p) {
-                const statusAction = (data.bpjs_status || 'active') === 'active'
-                    ? `<button class="btn btn-sm btn-outline-warning" onclick="setBpjsStatus(${data.karyawan_id},'suspended',event)"><i class="fa-solid fa-pause me-1"></i>Nonaktif Sementara</button><button class="btn btn-sm btn-outline-danger" onclick="setBpjsStatus(${data.karyawan_id},'permanent',event)"><i class="fa-solid fa-ban me-1"></i>Nonaktif Permanen</button>`
-                    : `<button class="btn btn-sm btn-outline-success" onclick="setBpjsStatus(${data.karyawan_id},'active',event)"><i class="fa-solid fa-play me-1"></i>Aktifkan BPJS</button>`;
-                return `<div class="detail-panel m-3"><div class="text-center text-muted mb-3">Belum ada perhitungan untuk karyawan ini.</div><div class="d-flex justify-content-center gap-2"><button class="btn btn-sm btn-pri" onclick="openWizardFor(${data.karyawan_id},event)"><i class="fa-solid fa-plus me-1"></i>Buat Perhitungan</button>${statusAction}</div></div>`;
+                return `<div class="detail-panel m-3"><div class="text-center text-muted mb-3">Belum ada perhitungan untuk karyawan ini.</div><div class="d-flex justify-content-center gap-2">${(data.bpjs_status || 'active') !== 'permanent' ? `<button class="btn btn-sm btn-pri" onclick="openWizardFor(${data.karyawan_id},event)"><i class="fa-solid fa-plus me-1"></i>Buat Perhitungan</button>` : ''}${statusButtonsDetail(data)}</div></div>`;
             }
 
             const tunjDetail = (p.tunjangan && p.tunjangan.detail) ? p.tunjangan.detail : [];
             const tunjHtml = renderTunjItems(tunjDetail);
-            const inactiveBpjs = (data.bpjs_status || 'active') !== 'active';
-            const bpjsDisplay = value => inactiveBpjs ? '<span class="text-muted">—</span>' : `Rp ${fmtNum(value)}`;
+            const tkOff = tkOffStatus(data.bpjs_status);
+            const tkDisplay = value => tkOff ? '<span class="text-muted">—</span>' : `Rp ${fmtNum(value)}`;
+            const canEdit = (data.bpjs_status || 'active') !== 'permanent';
 
             return `
                 <div class="detail-panel m-3">
@@ -1914,36 +2020,32 @@
                         <div class="col-md-4">
                             <div class="detail-section">
                                 <h6><i class="fa-solid fa-building" style="color:var(--success)"></i>BPJS PERUSAHAAN</h6>
-                                <div class="detail-item"><span>JHT (3.7%)</span><span>${bpjsDisplay(p.jht_perusahaan)}</span></div>
-                                <div class="detail-item"><span>JKM (0.3%)</span><span>${bpjsDisplay(p.jkm_perusahaan)}</span></div>
-                                <div class="detail-item"><span>JKK (0.24%)</span><span>${bpjsDisplay(p.jkk_perusahaan)}</span></div>
-                                <div class="detail-item"><span>JP (2%)</span><span>${bpjsDisplay(p.jp_perusahaan)}</span></div>
-                                <div class="detail-item"><span>BPJS Kes. (4%)</span><span>${bpjsDisplay(p.bpjs_kes_perusahaan)}</span></div>
-                                <div class="detail-item detail-total"><span>Total</span><span class="text-success fw-bold">${bpjsDisplay(p.total_bpjs_perusahaan)}</span></div>
+                                <div class="detail-item"><span>JHT (3.7%)</span><span>${tkDisplay(p.jht_perusahaan)}</span></div>
+                                <div class="detail-item"><span>JKM (0.3%)</span><span>${tkDisplay(p.jkm_perusahaan)}</span></div>
+                                <div class="detail-item"><span>JKK (0.24%)</span><span>${tkDisplay(p.jkk_perusahaan)}</span></div>
+                                <div class="detail-item"><span>JP (2%)</span><span>${tkDisplay(p.jp_perusahaan)}</span></div>
+                                <div class="detail-item"><span>BPJS Kes. (4%)</span><span>Rp ${fmtNum(p.bpjs_kes_perusahaan)}</span></div>
+                                <div class="detail-item detail-total"><span>Total</span><span class="text-success fw-bold">Rp ${fmtNum(p.total_bpjs_perusahaan)}</span></div>
                             </div>
                         </div>
                         <div class="col-md-4">
                             <div class="detail-section">
                                 <h6><i class="fa-solid fa-user-shield" style="color:var(--info)"></i>POTONGAN KARYAWAN</h6>
-                                <div class="detail-item"><span>JHT (2%)</span><span>${bpjsDisplay(p.jht_karyawan)}</span></div>
-                                <div class="detail-item"><span>JP (1%)</span><span>${bpjsDisplay(p.jp_karyawan)}</span></div>
-                                <div class="detail-item"><span>BPJS Kes. (1%)</span><span>${bpjsDisplay(p.bpjs_kes_karyawan)}</span></div>
-                                <div class="detail-item"><span>Biaya Tanggungan (kesehatan)</span><span>${bpjsDisplay(p.biaya_tanggungan)}</span></div>
+                                <div class="detail-item"><span>JHT (2%)</span><span>${tkDisplay(p.jht_karyawan)}</span></div>
+                                <div class="detail-item"><span>JP (1%)</span><span>${tkDisplay(p.jp_karyawan)}</span></div>
+                                <div class="detail-item"><span>BPJS Kes. (1%)</span><span>Rp ${fmtNum(p.bpjs_kes_karyawan)}</span></div>
+                                <div class="detail-item"><span>Biaya Tanggungan (kesehatan)</span><span>Rp ${fmtNum(p.biaya_tanggungan)}</span></div>
                                 ${p.potongan_pph21 ? `<div class="detail-item"><span>PPh 21</span><span>Rp ${fmtNum(p.potongan_pph21)}</span></div>` : ''}
                                 <div class="detail-item"><span class="fw-semibold">Total Potongan Karyawan</span><span class="text-danger fw-bold">Rp ${fmtNum(totalPotonganKaryawan(p))}</span></div>
-                                <div class="detail-item detail-total"><span>THP Bersih</span><span class="text-primary fw-bold" style="font-size:1.05rem">${inactiveBpjs ? '<span class="text-muted">—</span>' : `Rp ${fmtNum(p.thp_bersih)}`}</span></div>
+                                <div class="detail-item detail-total"><span>THP Bersih</span><span class="text-primary fw-bold" style="font-size:1.05rem">Rp ${fmtNum(p.thp_bersih)}</span></div>
                             </div>
                         </div>
                     </div>
-                    <div class="d-flex gap-2 mt-4 pt-3 border-top">
+                    <div class="d-flex flex-wrap gap-2 mt-4 pt-3 border-top">
                         <button class="btn btn-sm btn-outline-primary" onclick="showDetail(${p.id},event)"><i class="fa-solid fa-eye me-1"></i>Detail Lengkap</button>
-                        ${data.bpjs_status === 'active' ? `<button class="btn btn-sm btn-pri" onclick="editPayrollId(${p.id},event)"><i class="fa-solid fa-pen me-1"></i>Update</button>` : ''}
+                        ${canEdit ? `<button class="btn btn-sm btn-pri" onclick="editPayrollId(${p.id},event)"><i class="fa-solid fa-pen me-1"></i>Update</button>` : ''}
                         <button class="btn btn-sm btn-outline-danger" onclick="deletePayrollId(${p.id},event)"><i class="fa-solid fa-trash me-1"></i>Hapus</button>
-                        ${data.bpjs_status === 'active'
-                            ? `<button class="btn btn-sm btn-outline-warning" onclick="setBpjsStatus(${data.karyawan_id},'suspended',event)"><i class="fa-solid fa-pause me-1"></i>Nonaktif Sementara</button>
-                               <button class="btn btn-sm btn-outline-danger" onclick="setBpjsStatus(${data.karyawan_id},'permanent',event)"><i class="fa-solid fa-ban me-1"></i>Nonaktif Permanen</button>`
-                            : `<button class="btn btn-sm btn-outline-success" onclick="setBpjsStatus(${data.karyawan_id},'active',event)"><i class="fa-solid fa-play me-1"></i>Aktifkan BPJS</button>`
-                        }
+                        ${statusButtonsDetail(data)}
                     </div>
                 </div>`;
         }
@@ -2015,11 +2117,12 @@
                 const p = res.data;
                 const tunjDetail = p.tunjangan_detail || [];
                 globalChangeLogs = res.change_logs || [];
-                const inactiveBpjs = ['suspended', 'permanent'].includes(p.karyawan?.bpjs_status || 'active');
-                const bpjsDisplay = value => inactiveBpjs ? '<span class="text-muted">—</span>' : `Rp ${fmtNum(value)}`;
+                const bpjsStatus = p.karyawan?.bpjs_status || 'active';
+                const tkOff = tkOffStatus(bpjsStatus);
+                const tkDisplay = value => tkOff ? '<span class="text-muted">—</span>' : `Rp ${fmtNum(value)}`;
 
                 $('#detailBtnDelete').removeClass('d-none');
-                if (inactiveBpjs) {
+                if (bpjsStatus === 'permanent') {
                     $('#detailBtnEdit').addClass('d-none');
                 } else {
                     $('#detailBtnEdit').removeClass('d-none');
@@ -2046,24 +2149,24 @@
                             <div class="col-md-4">
                                 <div class="detail-section">
                                     <h6><i class="fa-solid fa-building" style="color:var(--success)"></i>BPJS Perusahaan</h6>
-                                    <div class="detail-item"><span>JHT (3.7%)</span><span>${bpjsDisplay(p.jht_perusahaan)}</span></div>
-                                    <div class="detail-item"><span>JKM (0.3%)</span><span>${bpjsDisplay(p.jkm_perusahaan)}</span></div>
-                                    <div class="detail-item"><span>JKK (0.24%)</span><span>${bpjsDisplay(p.jkk_perusahaan)}</span></div>
-                                    <div class="detail-item"><span>JP (2%)</span><span>${bpjsDisplay(p.jp_perusahaan)}</span></div>
-                                    <div class="detail-item"><span>BPJS Kes. (4%)</span><span>${bpjsDisplay(p.bpjs_kes_perusahaan)}</span></div>
-                                    <div class="detail-item detail-total"><span>Total</span><span class="text-success">${bpjsDisplay(p.total_bpjs_perusahaan)}</span></div>
+                                    <div class="detail-item"><span>JHT (3.7%)</span><span>${tkDisplay(p.jht_perusahaan)}</span></div>
+                                    <div class="detail-item"><span>JKM (0.3%)</span><span>${tkDisplay(p.jkm_perusahaan)}</span></div>
+                                    <div class="detail-item"><span>JKK (0.24%)</span><span>${tkDisplay(p.jkk_perusahaan)}</span></div>
+                                    <div class="detail-item"><span>JP (2%)</span><span>${tkDisplay(p.jp_perusahaan)}</span></div>
+                                    <div class="detail-item"><span>BPJS Kes. (4%)</span><span>Rp ${fmtNum(p.bpjs_kes_perusahaan)}</span></div>
+                                    <div class="detail-item detail-total"><span>Total</span><span class="text-success">Rp ${fmtNum(p.total_bpjs_perusahaan)}</span></div>
                                 </div>
                             </div>
                             <div class="col-md-4">
                                 <div class="detail-section">
                                     <h6><i class="fa-solid fa-user-shield" style="color:var(--info)"></i>Potongan Karyawan</h6>
-                                    <div class="detail-item"><span>JHT (2%)</span><span>${bpjsDisplay(p.jht_karyawan)}</span></div>
-                                    <div class="detail-item"><span>JP (1%)</span><span>${bpjsDisplay(p.jp_karyawan)}</span></div>
-                                    <div class="detail-item"><span>BPJS Kes. (1%)</span><span>${bpjsDisplay(p.bpjs_kes_karyawan)}</span></div>
-                                    <div class="detail-item"><span>Biaya Tanggungan (kesehatan)</span><span>${bpjsDisplay(p.biaya_tanggungan)}</span></div>
+                                    <div class="detail-item"><span>JHT (2%)</span><span>${tkDisplay(p.jht_karyawan)}</span></div>
+                                    <div class="detail-item"><span>JP (1%)</span><span>${tkDisplay(p.jp_karyawan)}</span></div>
+                                    <div class="detail-item"><span>BPJS Kes. (1%)</span><span>Rp ${fmtNum(p.bpjs_kes_karyawan)}</span></div>
+                                    <div class="detail-item"><span>Biaya Tanggungan (kesehatan)</span><span>Rp ${fmtNum(p.biaya_tanggungan)}</span></div>
                                     ${p.potongan_pph21 ? `<div class="detail-item"><span>PPh 21</span><span>Rp ${fmtNum(p.potongan_pph21)}</span></div>` : ''}
                                     <div class="detail-item"><span class="fw-semibold">Total Potongan Karyawan</span><span class="text-danger fw-bold">Rp ${fmtNum(totalPotonganKaryawan(p))}</span></div>
-                                    <div class="detail-item detail-total"><span>THP Bersih</span><span class="fw-bold text-primary">${inactiveBpjs ? '<span class="text-muted">—</span>' : `Rp ${fmtNum(p.thp_bersih)}`}</span></div>
+                                    <div class="detail-item detail-total"><span>THP Bersih</span><span class="fw-bold text-primary">Rp ${fmtNum(p.thp_bersih)}</span></div>
                                 </div>
                             </div>
                         </div>
@@ -2099,11 +2202,13 @@
             $.get(BASE + '/' + id).done(function(res) {
                 if (!res.success) return toast('Gagal memuat data edit', 'error');
                 const p = res.data;
-                if (['suspended', 'permanent'].includes(p.karyawan?.bpjs_status || 'active')) {
-                    toast('BPJS karyawan sedang nonaktif. Aktifkan kembali sebelum mengubah perhitungan.', 'error');
+                const bpjsStatus = p.karyawan?.bpjs_status || 'active';
+                if (bpjsStatus === 'permanent') {
+                    toast('BPJS karyawan sudah nonaktif permanen. Aktifkan kembali sebelum mengubah perhitungan.', 'error');
                     return;
                 }
                 resetWizard();
+                setTkOff(bpjsStatus === 'suspended');
                 wzEditId = id;
                 wzKeepBpjs = true;
                 $('#wizardTitle').text('Update Perhitungan');
@@ -2180,6 +2285,16 @@
             return parseNum($('#b3Tanggungan').val());
         }
 
+        function setTkOff(flag) {
+            wzTkOff = !!flag;
+            TK_IDS.forEach(id => {
+                const $el = $('#' + id);
+                $el.prop('readonly', wzTkOff).toggleClass('readonly-val', wzTkOff);
+                if (wzTkOff) $el.val('0');
+            });
+            $('#tkOffInfo').toggleClass('d-none', !wzTkOff);
+        }
+
         function renderTunjanganFields(total = DEFAULT_TUNJANGAN) {
             $('#tunjanganFields').html(
                 `<div class="col-md-6">
@@ -2191,13 +2306,13 @@
 
         function fillBpjsFromObject(b) {
             if (!b) return;
-            $('#b3JHTper').val(fmtNum(b.jht_perusahaan));
-            $('#b3JKMper').val(fmtNum(b.jkm_perusahaan));
-            $('#b3JKKper').val(fmtNum(b.jkk_perusahaan));
-            $('#b3JPper').val(fmtNum(b.jp_perusahaan));
+            $('#b3JHTper').val(fmtNum(wzTkOff ? 0 : b.jht_perusahaan));
+            $('#b3JKMper').val(fmtNum(wzTkOff ? 0 : b.jkm_perusahaan));
+            $('#b3JKKper').val(fmtNum(wzTkOff ? 0 : b.jkk_perusahaan));
+            $('#b3JPper').val(fmtNum(wzTkOff ? 0 : b.jp_perusahaan));
             $('#b3KESper').val(fmtNum(b.bpjs_kes_perusahaan));
-            $('#b3JHTkar').val(fmtNum(b.jht_karyawan));
-            $('#b3JPkar').val(fmtNum(b.jp_karyawan));
+            $('#b3JHTkar').val(fmtNum(wzTkOff ? 0 : b.jht_karyawan));
+            $('#b3JPkar').val(fmtNum(wzTkOff ? 0 : b.jp_karyawan));
             $('#b3KESkar').val(fmtNum(b.bpjs_kes_karyawan));
             $('#b3Tanggungan').val(b.biaya_tanggungan ? fmtNum(b.biaya_tanggungan) : '');
         }
@@ -2241,15 +2356,15 @@
                             toast(res.message || 'Gagal memuat data', 'error');
                             return;
                         }
-                        if (['suspended', 'permanent'].includes(res.bpjs_status)) {
-                            toast('BPJS karyawan sedang nonaktif. Aktifkan kembali sebelum membuat perhitungan.', 'error');
-                            $('#wBtnNext').prop('disabled', false).html('Selanjutnya <i class="fa-solid fa-arrow-right ms-1"></i>');
+                        if (res.bpjs_status === 'permanent') {
+                            toast('BPJS karyawan sudah nonaktif permanen. Aktifkan kembali sebelum membuat perhitungan.', 'error');
                             return;
                         }
 
                         wzEmployee = res.karyawan;
                         wzEditId = res.mode === 'update' ? res.existing_payroll.id : null;
                         wzKeepBpjs = !!res.keep_bpjs;
+                        setTkOff(res.bpjs_status === 'suspended');
                         $('#wizardTitle').text(wzEditId ? 'Update Perhitungan' : 'Buat Perhitungan');
                         $('#wBtnSave').html(wzEditId ?
                             '<i class="fa-solid fa-save me-1"></i>Update Perhitungan' :
@@ -2326,6 +2441,7 @@
             wzEditId = null;
             wzKeepBpjs = false;
             wzEmployee = null;
+            setTkOff(false);
             goStep(1);
             $('#wKaryawan').val('');
             $('#wSalaryBPJSTK,#wPPh,#wGajiPokok,#wUMK').val('');
@@ -2406,14 +2522,14 @@
             $('#dasarUMK').text('Rp ' + fmtNum(umk));
 
             if (wzStep === 2) {
-                $('#b3JHTper').val(fmtNum(Math.round(salary * 3.7 / 100)));
-                $('#b3JKMper').val(fmtNum(Math.round(salary * 0.3 / 100)));
-                $('#b3JKKper').val(fmtNum(Math.round(salary * 0.24 / 100)));
-                $('#b3JPper').val(fmtNum(Math.round(salary * 2 / 100)));
+                $('#b3JHTper').val(fmtNum(wzTkOff ? 0 : Math.round(salary * 3.7 / 100)));
+                $('#b3JKMper').val(fmtNum(wzTkOff ? 0 : Math.round(salary * 0.3 / 100)));
+                $('#b3JKKper').val(fmtNum(wzTkOff ? 0 : Math.round(salary * 0.24 / 100)));
+                $('#b3JPper').val(fmtNum(wzTkOff ? 0 : Math.round(salary * 2 / 100)));
                 $('#b3KESper').val(fmtNum(Math.round(umk * 4 / 100)));
 
-                $('#b3JHTkar').val(fmtNum(Math.round(salary * 2 / 100)));
-                $('#b3JPkar').val(fmtNum(Math.round(salary * 1 / 100)));
+                $('#b3JHTkar').val(fmtNum(wzTkOff ? 0 : Math.round(salary * 2 / 100)));
+                $('#b3JPkar').val(fmtNum(wzTkOff ? 0 : Math.round(salary * 1 / 100)));
                 $('#b3KESkar').val(fmtNum(Math.round(umk * 1 / 100)));
             }
 
