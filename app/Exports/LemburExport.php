@@ -45,6 +45,7 @@ class LemburExport implements FromCollection, WithHeadings, ShouldAutoSize
                 '----',
                 '----',
                 '----',
+                '----',
             ];
             foreach ($items as $item) {
                 $jamLembur = $this->calculateJamLembur($item->jam_mulai, $item->jam_selesai);
@@ -62,6 +63,7 @@ class LemburExport implements FromCollection, WithHeadings, ShouldAutoSize
                     'Tanggal' => $item->tanggal_lembur,
                     'Hari Biasa dan Libur' => 'Hari '. $item->waktu_lembur,
                     'Keperluan' => $item->uraian_tugas,
+                    'Keterangan' => $item->keterangan,
                     'Jam Mulai' => $item->jam_mulai,
                     'Jam Selesai' => $item->jam_selesai,
                     'Jumlah Jam Lembur' => $jamLembur,
@@ -81,6 +83,7 @@ class LemburExport implements FromCollection, WithHeadings, ShouldAutoSize
                 'Tanggal' => '',
                 'Hari Biasa dan Libur' => '',
                 'Keperluan' => 'Total',
+                'Keterangan' => '',
                 'Jam Mulai' => '',
                 'Jam Selesai' => '',
                 'Jumlah Jam Lembur' => $totalJamLembur . ' Jam',
@@ -100,6 +103,7 @@ class LemburExport implements FromCollection, WithHeadings, ShouldAutoSize
             'Tanggal',
             'Hari Biasa dan Libur',
             'Keperluan',
+            'Keterangan',
             'Jam Mulai',
             'Jam Selesai',
             'Jumlah Jam Lembur',
