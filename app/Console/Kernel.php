@@ -3,11 +3,11 @@
 namespace App\Console;
 
 use App\Models\ActivityInstruktur;
+use App\Models\karyawan;
 use App\Models\outstanding;
+use App\Models\PerhitunganTunjanganHR;
 use App\Models\RKM;
 use App\Models\User;
-use App\Models\karyawan;
-use App\Models\PerhitunganTunjanganHR;
 use App\Notifications\OutstandingNotification;
 use Carbon\Carbon;
 use Illuminate\Console\Scheduling\Schedule;
@@ -23,7 +23,6 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-
         $schedule->call(function () {
             try {
                 $outstandings = outstanding::with('rkm.perusahaan', 'rkm.materi')
@@ -222,6 +221,7 @@ class Kernel extends ConsoleKernel
 
         // Artisan Command Tasks
         $schedule->command('app:update-status')->dailyAt('23:00')->description('app:update-status');
+        $schedule->command('absen:cron')->dailyAt('23:00');
         $schedule->command('uptime:check')->everySixHours()->description('uptime:check');
         $schedule->command('assign:shift2')->dailyAt('16:00')->description('assign:shift2');
         $schedule->command('RKM:auto-job')->mondays()->at('03:00')->description('RKM:auto-job');
