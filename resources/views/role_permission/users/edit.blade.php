@@ -26,10 +26,9 @@
                         <div class="row mb-3">
                             <label for="roles" class="col-md-4 col-form-label text-md-start">Roles</label>
                             <div class="col-md-6">
-                                <select name="roles" class="form-select">
-                                    <option value="">Pilih Role</option>
+                                <select name="roles[]" class="form-select" multiple>
                                     @foreach ($roles as $role)
-                                        <option value="{{ $role }}"{{ in_array($role, $userRoles) ? 'selected':'' }}>
+                                        <option value="{{ $role }}"{{ in_array($role, old('roles', array_values($userRoles))) ? 'selected':'' }}>
                                             {{ $role }}
                                         </option>
                                     @endforeach
