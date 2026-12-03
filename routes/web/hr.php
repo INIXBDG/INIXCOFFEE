@@ -156,7 +156,7 @@ Route::prefix('HR-dashboard')->name('HR.')->group(function () {
         Route::post('/gaji', [MasterKaryawanController::class, 'storeGaji'])->name('gaji_store');
         Route::get('/{id}/download-dokumen', [MasterKaryawanController::class, 'downloadDokumen'])->name('download_dokumen');
         Route::post('/setup', [MasterKaryawanController::class, 'storeMaster'])->name('setup.store');
-        Route::post('/unlock', [MasterKaryawanController::class, 'unlock'])->name('unlock');
+        Route::post('/unlock', [MasterKaryawanController::class, 'unlock'])->middleware('throttle:5,1')->name('unlock');
         Route::post('/lock', [MasterKaryawanController::class, 'lock'])->name('lock');
         Route::get('/export', [MasterKaryawanController::class, 'export'])->name('export');
     });

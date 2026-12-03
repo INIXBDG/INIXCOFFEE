@@ -44,6 +44,7 @@ class RekapMengajarEducationManagerTest extends TestCase
             'password' => bcrypt('password'),
             'karyawan_id' => $this->karyawan->id,
         ]);
+        $this->user->assignRole('Education Manager');
     }
 
     public function test_education_manager_can_view_rekap_mengajar_index_page(): void

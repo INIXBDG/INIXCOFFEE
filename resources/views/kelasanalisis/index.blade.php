@@ -570,7 +570,13 @@
                     }
                     $.ajax({
                         url: `sinkronDataKelasAnalisis/${tahun}/${bulanAwal}/${bulanAkhir}`,
-                        method: 'GET',
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+                        },
+                        data: {
+                            _token: '{{ csrf_token() }}'
+                        },
                         dataType: 'json',
                         beforeSend: function() {
                             $('#loadingModal').modal('show');

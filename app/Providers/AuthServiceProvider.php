@@ -34,40 +34,37 @@ class AuthServiceProvider extends ServiceProvider
         $this->registerPolicies();
 
         Gate::define('akses-crm', function ($user) {
-            $allowedJabatan = [
+            return $user->can('Fitur CRM') || $user->hasAnyRole([
                 'Adm Sales', 'SPV Sales', 'HRD', 'Finance & Accounting',
-                'GM', 'Sales', 'Direktur Utama', 'Direktur'
-            ];
-            return in_array($user->jabatan, $allowedJabatan);
+                'GM', 'Sales', 'Direktur Utama', 'Direktur', 'Super Admin',
+            ]);
         });
 
         Gate::define('akses-filter-sales', function ($user) {
-            $allowedJabatan = [
+            return $user->hasAnyRole([
                 'Adm Sales', 'SPV Sales', 'HRD', 'Finance & Accounting',
-                'GM', 'Direktur Utama', 'Direktur'
-            ];
-            return in_array($user->jabatan, $allowedJabatan);
+                'GM', 'Direktur Utama', 'Direktur', 'Super Admin',
+            ]);
         });
 
         Gate::define('akses-tambah-lead', function ($user) {
-            $restrictedJabatan = ['HRD', 'Finance & Accounting', 'GM', 'Direktur Utama', 'Direktur'];
-            return !in_array($user->jabatan, $restrictedJabatan);
+            return !$user->hasAnyRole([
+                'HRD', 'Finance & Accounting', 'GM', 'Direktur Utama', 'Direktur',
+            ]);
         });
 
         Gate::define('akses-pilih-sales', function ($user) {
-            return in_array($user->jabatan, ['Adm Sales', 'SPV Sales']);
+            return $user->hasAnyRole(['Adm Sales', 'SPV Sales']);
         });
 
         Gate::define('view-registrasi', function ($user) {
-            $allowedRoles = [
-                'Sales', 'Adm Sales', 'GM', 'SPV Sales', 'Instruktur', 
-                'Education Manager', 'Office Manager', 'Customer Care', 
-                'Customer Service', 'Admin Holding', 'Finance & Accounting', 
-                'HRD', 'Koordinator Office', 'Programmer', 'Direktur Utama', 
-                'Direktur', 'Technical Support'
-            ];
-            
-            return in_array($user->jabatan, $allowedRoles);
+            return $user->can('View Registrasi') || $user->hasAnyRole([
+                'Sales', 'Adm Sales', 'GM', 'SPV Sales', 'Instruktur',
+                'Education Manager', 'Office Manager', 'Customer Care',
+                'Admin Holding', 'Finance & Accounting',
+                'HRD', 'Koordinator Office', 'Programmer', 'Direktur Utama',
+                'Direktur', 'Technical Support', 'Super Admin',
+            ]);
         });
     }
 }

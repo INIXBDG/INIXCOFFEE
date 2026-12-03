@@ -30,9 +30,17 @@ class LoginController extends Controller
         return 'username';
     }
 
+    protected function credentials(Request $request)
+    {
+        return array_merge(
+            $request->only($this->username(), 'password'),
+            ['status_akun' => '1']
+        );
+    }
+
     protected function authenticated(Request $request, $user)
     {
-        $karyawan = $user->karyawan ?? karyawan::where('id', $user->id)->first();
+        $karyawan = $user->karyawan ?? karyawan::where('id', $user->karyawan_id)->first();
 
         if ($karyawan && $karyawan->jabatan === 'Office Boy') {
             return $this->handleShiftAssignment($karyawan);

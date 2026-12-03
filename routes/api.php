@@ -19,6 +19,8 @@ use App\Http\Controllers\Api\RegisApiController;
 use App\Http\Controllers\HR\FeedbackInstukturController;
 use App\Http\Middleware\ApiBasicAuth;
 use App\Http\Middleware\EncryptCookies;
+use App\Http\Middleware\EnsureAccountIsActive;
+use App\Http\Middleware\VerifyCsrfWhenStateful;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Session\Middleware\StartSession;
 
@@ -38,9 +40,11 @@ $statefulOrSanctumAuth = [
     AddQueuedCookiesToResponse::class,
     StartSession::class,
     'auth:web,sanctum',
+    EnsureAccountIsActive::class,
+    VerifyCsrfWhenStateful::class,
 ];
 
-Route::middleware('auth:api')->group(function () {
+Route::middleware($statefulOrSanctumAuth)->group(function () {
     Route::post('/webpush/subscribe', [WebPushController::class, 'subscribe'])->name('api.webpush.subscribe');
     Route::post('/webpush/unsubscribe', [WebPushController::class, 'unsubscribe'])->name('api.webpush.unsubscribe');
     Route::get('/webpush/vapid-key', [WebPushController::class, 'getVapidKey'])->name('api.webpush.vapid-key');
@@ -81,9 +85,9 @@ Route::middleware($statefulOrSanctumAuth)->group(function () {
     Route::post('/create/ticket', [TicketController::class, 'store']);
 });
 
-// Admin / Development-only Telegram webhook setup
+// Admin / Development-only Telegram webhook setup (POST + CSRF)
 Route::middleware(array_merge($statefulOrSanctumAuth, ['permission:Akses Development']))
-    ->get('/telegram/setwebhook', [TelegramController::class, 'setWebhook'])
+    ->post('/telegram/setwebhook', [TelegramController::class, 'setWebhook'])
     ->name('telegram.setwebhook');
 
 // =========================================================================

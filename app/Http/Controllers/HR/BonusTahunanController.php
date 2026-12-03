@@ -30,6 +30,7 @@ class BonusTahunanController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View HR|Managament Gaji');
     }
 
     private function ensureTableExists(): void

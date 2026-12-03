@@ -17,6 +17,7 @@
 
     <meta name="description" content="" />
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

@@ -11,13 +11,22 @@ use Illuminate\Support\Facades\DB;
 
 class ProjectAdministrationController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
+        $this->authorize('viewAny', Project::class);
+
         return view('administrasi_projek.index');
     }
 
     public function getAdministrasi(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', Project::class);
+
         // Mulai query dengan relasi yang dibutuhkan
         $query = ProjectAdministration::with([
             'dataproject', 
@@ -51,6 +60,8 @@ class ProjectAdministrationController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        $this->authorize('manageAdministration', Project::class);
+
         if ($request->ajax()) {
             $request->validate([
                 'nama_projek' => 'required|string|max:255',
@@ -98,10 +109,11 @@ class ProjectAdministrationController extends Controller
 
     public function destroy($id): JsonResponse
     {
+        $project = Project::with('administration')->withTrashed()->findOrFail($id);
+        $this->authorize('manageAdministration', $project);
+
         DB::beginTransaction();
         try {
-            $project = Project::withTrashed()->findOrFail($id);
-
             $administration = ProjectAdministration::withTrashed()
                 ->where('project_id', $project->id)
                 ->first();
@@ -138,7 +150,8 @@ class ProjectAdministrationController extends Controller
             return response()->json(['message' => 'Permintaan tidak valid'], 400);
         }
 
-        $project = Project::findOrFail($id);
+        $project = Project::with('administration')->findOrFail($id);
+        $this->authorize('manageAdministration', $project);
         $administration = ProjectAdministration::where('project_id', $project->id)->firstOrFail();
 
         // ✅ Penanganan Keputusan Akhir
@@ -260,6 +273,9 @@ class ProjectAdministrationController extends Controller
      */
     public function updateProjectInfo(Request $request, $id)
     {
+        $project = \App\Models\Project::with('administration')->findOrFail($id);
+        $this->authorize('manageAdministration', $project);
+
         $request->validate([
             'nama_projek' => 'required|string|max:255',
             'deskripsi' => 'nullable|string',
@@ -274,7 +290,6 @@ class ProjectAdministrationController extends Controller
         ]);
 
         try {
-            $project = \App\Models\Project::findOrFail($id);
             $project->update([
                 'name' => $request->nama_projek,
                 'description' => $request->deskripsi,

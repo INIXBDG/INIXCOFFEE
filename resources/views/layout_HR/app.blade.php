@@ -10,6 +10,7 @@
     <meta name="description" content="INIX HR - Human Resource Management System">
     <meta name="author" content="INIXINDO">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
 
     <title>@yield('title', 'INIX HR')</title>
 
@@ -719,6 +720,11 @@
                             halaman Data Password.
                         </p>
 
+                        <div class="mb-3">
+                            <label class="form-label">Password akun login Anda <span class="text-danger">*</span></label>
+                            <input type="password" name="account_password" class="form-control"
+                                autocomplete="current-password" required>
+                        </div>
                         <div class="mb-3">
                             <label class="form-label">1. Nomor identifikasi perpajakan yang tercatat atas nama badan
                                 usaha tersebut adalah? <span class="text-danger">*</span></label>

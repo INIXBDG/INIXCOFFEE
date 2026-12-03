@@ -941,10 +941,15 @@
         tableMengajar();
     });
     function sinkronData() {
-        // console.log('oke')
         $.ajax({
             url: "{{ route('sinkronData') }}",
-            type: "GET",
+            type: "POST",
+            headers: {
+                'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+            },
+            data: {
+                _token: '{{ csrf_token() }}'
+            },
             dataType: "json",
             success: function(response) {
                 alert(response.message);

@@ -1096,14 +1096,14 @@
                         tbody.innerHTML += `
                             <tr>
                                 <td class="ps-4">
-                                    <span class="fw-bold text-dark d-block">${item.id_sales}</span>
-                                    <small class="text-muted">${namaMateri}</small>
+                                    <span class="fw-bold text-dark d-block">${window.escapeHtml(item.id_sales)}</span>
+                                    <small class="text-muted">${window.escapeHtml(namaMateri)}</small>
                                 </td>
-                                <td><span class="fw-medium">Rp ${formatRupiah}</span></td>
+                                <td><span class="fw-medium">Rp ${window.escapeHtml(formatRupiah)}</span></td>
                                 <td>${periode}</td>
-                                <td>${pax}</td>
+                                <td>${window.escapeHtml(pax)}</td>
                                 <td class="pe-4">
-                                    <span class="badge bg-info-subtle text-info border border-info-subtle w-100">${tahap}</span>
+                                    <span class="badge bg-info-subtle text-info border border-info-subtle w-100">${window.escapeHtml(tahap)}</span>
                                 </td>
                             </tr>
                         `;
@@ -1145,30 +1145,39 @@
                                           Number(item.entertaint || 0) + Number(item.souvenir || 0) +
                                           Number(item.cashback || 0) + Number(item.sewa_laptop || 0);
 
-                            const actionBtn = peluangId ? `<a class="btn btn-sm btn-outline-primary" href="/crm/peluang/${peluangId}" target="_blank">View</a>` : '-';
+                            const safePeluangId = peluangId ? encodeURIComponent(String(peluangId)) : null;
+                            const actionBtn = safePeluangId ? `<a class="btn btn-sm btn-outline-primary" href="/crm/peluang/${safePeluangId}" target="_blank" rel="noopener noreferrer">View</a>` : '-';
                             const rowIndex = resData.from + index;
 
                             tbody.innerHTML += `
                                 <tr>
-                                    <td>${rowIndex}</td>
-                                    <td>${namaPerusahaan}</td>
-                                    <td>${namaMateri}</td>
-                                    <td>${waktu}</td>
-                                    <td>${new Intl.NumberFormat('id-ID').format(totalPA)}</td>
-                                    <td>${tracking}</td>
+                                    <td>${window.escapeHtml(rowIndex)}</td>
+                                    <td>${window.escapeHtml(namaPerusahaan)}</td>
+                                    <td>${window.escapeHtml(namaMateri)}</td>
+                                    <td>${window.escapeHtml(waktu)}</td>
+                                    <td>${window.escapeHtml(new Intl.NumberFormat('id-ID').format(totalPA))}</td>
+                                    <td>${window.escapeHtml(tracking)}</td>
                                     <td>${actionBtn}</td>
                                 </tr>
                             `;
                         });
 
                         if (resData.prev_page_url) {
-                            pagination.innerHTML += `<button class="btn btn-sm btn-outline-secondary" onclick="loadIncompletePA('${resData.prev_page_url}')">&laquo; Prev</button>`;
+                            const prevBtn = document.createElement('button');
+                            prevBtn.className = 'btn btn-sm btn-outline-secondary';
+                            prevBtn.innerHTML = '&laquo; Prev';
+                            prevBtn.addEventListener('click', () => loadIncompletePA(resData.prev_page_url));
+                            pagination.appendChild(prevBtn);
                         } else {
-                            pagination.innerHTML += `<div></div>`;
+                            pagination.appendChild(document.createElement('div'));
                         }
 
                         if (resData.next_page_url) {
-                            pagination.innerHTML += `<button class="btn btn-sm btn-outline-secondary" onclick="loadIncompletePA('${resData.next_page_url}')">Next &raquo;</button>`;
+                            const nextBtn = document.createElement('button');
+                            nextBtn.className = 'btn btn-sm btn-outline-secondary';
+                            nextBtn.innerHTML = 'Next &raquo;';
+                            nextBtn.addEventListener('click', () => loadIncompletePA(resData.next_page_url));
+                            pagination.appendChild(nextBtn);
                         }
                     });
             }

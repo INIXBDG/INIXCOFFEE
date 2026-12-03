@@ -35,7 +35,7 @@
                                 <div class="row mb-3">
                                     <label for="harga_{{ $detail['id'] }}" class="col-md-4 col-form-label">Besarnya (Rp.)</label>
                                     <div class="col-md-6">
-                                        <input id="harga_{{ $detail['id'] }}" type="number" class="form-control" name="harga[]" value="{{ old('harga.'.$index, $detail['harga_pengajuan']) }}" min="0" required>
+                                        <input id="harga_{{ $detail['id'] }}" type="number" step="0.01" class="form-control" name="harga[]" value="{{ old('harga.'.$index, $detail['harga_pengajuan']) }}" min="0" max="9999999999999.99" required>
                                     </div>
                                 </div>
                                 <div class="row mb-3">
@@ -281,7 +281,7 @@
                     <div class="row mb-3">
                         <label for="new_harga_${nextItemId}" class="col-md-4 col-form-label">Besarnya (Rp.)</label>
                         <div class="col-md-6">
-                            <input id="new_harga_${nextItemId}" type="number" class="form-control" name="harga[]" placeholder="Masukan Harga" value="" min="0">
+                            <input id="new_harga_${nextItemId}" type="number" step="0.01" class="form-control" name="harga[]" placeholder="Masukan Harga" value="" min="0" max="9999999999999.99">
                         </div>
                     </div>
                     <div class="row mb-3">

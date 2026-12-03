@@ -116,7 +116,7 @@
                     <div class="rt-toast-text" style="margin-top:6px;font-size:14px;opacity:0.9;"></div>
                 </div>`;
             toast.querySelector('.rt-toast-text').textContent =
-                data.message?.message?.tipe || 'Ada pemberitahuan baru';
+                data.message?.message?.tipe || data.message?.tipe || 'Ada pemberitahuan baru';
             document.body.appendChild(toast);
 
             setTimeout(function () {

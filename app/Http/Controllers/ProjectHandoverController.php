@@ -9,6 +9,11 @@ use Illuminate\Http\JsonResponse;
 
 class ProjectHandoverController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     /**
      * Menampilkan antarmuka daftar Serah Terima Proyek.
      *
@@ -16,6 +21,8 @@ class ProjectHandoverController extends Controller
      */
     public function index()
     {
+        $this->authorize('viewAny', Project::class);
+
         return view('handover_project.index');
     }
 
@@ -28,6 +35,8 @@ class ProjectHandoverController extends Controller
      */
     public function getHandovers(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', Project::class);
+
         try {
             // Memuat proyek beserta relasi tugas, serah terima, klien, dan PM
             $projects = Project::with([
@@ -71,57 +80,20 @@ class ProjectHandoverController extends Controller
         }
     }
 
-    /**
-     * Mengunggah dokumen BAST dan memperbarui status serah terima.
-     *
-     * @param Request $request
-     * @param int $projectId
-     * @return JsonResponse
-     */
-    /**
-     * Mengunggah dokumen BAST dan memperbarui status proyek.
-     *
-     * @param Request $request
-     * @param int $id
-     * @return JsonResponse
-     */
-    /**
-     * Mengunggah dokumen BAST dan memperbarui status proyek.
-     * Hanya dapat dilakukan oleh SPV Sales, GM, atau Project Manager terkait.
-     *
-     * @param Request $request
-     * @param int $id
-     * @return JsonResponse
-     */
+
     public function uploadBast(Request $request, $id): JsonResponse
     {
+        // 1. Ambil data proyek & validasi otorisasi lewat ProjectPolicy (Spatie / PM)
+        $project = Project::with('administration.projectManager')->findOrFail($id);
+        $this->authorize('uploadBast', $project);
+
+        // 2. Validasi Dokumen
+        $request->validate([
+            'bast_file' => 'required|file|mimes:pdf,doc,docx,jpg,png|max:5120',
+        ]);
+
         try {
-            // 1. Ambil data proyek untuk mengecek siapa PM-nya
-            $project = Project::with('administration.projectManager')->findOrFail($id);
-
-            // 2. Identifikasi Pengguna yang sedang masuk (Login)
-            $currentUser = auth()->user();
-            $userRole = $currentUser->jabatan ?? '';
-            $currentKaryawanId = $currentUser->karyawan->kode_karyawan ?? null;
-            $pmId = $project->administration->projectManager->kode_karyawan ?? null;
-
-            // 3. Validasi Hak Akses (Otorisasi)
-            $isAuthorizedRole = in_array($userRole, ['SPV Sales', 'GM']);
-            $isPM = ($currentKaryawanId === $pmId);
-
-            if (!$isAuthorizedRole && !$isPM) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Akses ditolak. Hanya SPV Sales, GM, atau Project Manager yang diizinkan mengunggah dokumen BAST.'
-                ], 403);
-            }
-
-            // 4. Validasi Dokumen
-            $request->validate([
-                'bast_file' => 'required|file|mimes:pdf,doc,docx,jpg,png|max:5120',
-            ]);
-
-            // 5. Eksekusi Penyimpanan
+            // 3. Eksekusi Penyimpanan
             $filePath = $request->file('bast_file')->store('project_handovers', 'public');
 
             ProjectHandover::updateOrCreate(
@@ -143,8 +115,7 @@ class ProjectHandoverController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal mengunggah dokumen BAST.',
-                'error' => $e->getMessage()
+                'message' => 'Gagal mengunggah dokumen BAST.'
             ], 500);
         }
     }

@@ -10,6 +10,12 @@ use Carbon\Carbon;
 
 class ScheduleLogController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+        $this->middleware('permission:Akses Development');
+    }
+
     public function index(): View
     {
         return view('schedule.index');
@@ -22,17 +28,19 @@ class ScheduleLogController extends Controller
         $totalRecords = $query->count();
 
         if ($request->has('search') && !empty($request->input('search.value'))) {
-            $searchValue = $request->input('search.value');
-            $query->where('command_name', 'like', '%' . $searchValue . '%')
+            $searchValue = addcslashes((string) $request->input('search.value'), '\\%_');
+            $query->where(function ($q) use ($searchValue) {
+                $q->where('command_name', 'like', '%' . $searchValue . '%')
                   ->orWhere('status', 'like', '%' . $searchValue . '%')
                   ->orWhere('error_message', 'like', '%' . $searchValue . '%');
+            });
         }
 
         $filteredRecords = $query->count();
 
         if ($request->has('order')) {
-            $orderColumnIndex = $request->input('order.0.column');
-            $orderDirection = $request->input('order.0.dir');
+            $orderColumnIndex = (int) $request->input('order.0.column');
+            $orderDirection = strtolower((string) $request->input('order.0.dir', 'desc')) === 'asc' ? 'asc' : 'desc';
             
             $columns = ['id', 'command_name', 'status', 'error_message', 'execution_date'];
             
@@ -44,10 +52,10 @@ class ScheduleLogController extends Controller
         }
 
         if ($request->has('start') && $request->has('length')) {
-            $start = $request->input('start');
-            $length = $request->input('length');
+            $start = max(0, (int) $request->input('start'));
+            $length = (int) $request->input('length');
             if ($length != -1) {
-                $query->skip($start)->take($length);
+                $query->skip($start)->take(max(1, min($length, 500)));
             }
         }
 

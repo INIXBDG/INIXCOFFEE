@@ -540,12 +540,12 @@
                             });
                             table += `
                                 <tr>
-                                    <td><input type="checkbox" name="id_aktivitas[]" value="${a.id}"></td>
-                                    <td>${a.kontak || '-'}</td>
-                                    <td>${a.aktivitas || '-'}</td>
-                                    <td>${a.subject || '-'}</td>
-                                    <td>${a.deskripsi ?? '-'}</td>
-                                    <td>${waktu}</td>
+                                    <td><input type="checkbox" name="id_aktivitas[]" value="${window.escapeHtml(a.id)}"></td>
+                                    <td>${window.escapeHtml(a.kontak || '-')}</td>
+                                    <td>${window.escapeHtml(a.aktivitas || '-')}</td>
+                                    <td>${window.escapeHtml(a.subject || '-')}</td>
+                                    <td>${window.escapeHtml(a.deskripsi ?? '-')}</td>
+                                    <td>${window.escapeHtml(waktu)}</td>
                                 </tr>
                             `;
                         });

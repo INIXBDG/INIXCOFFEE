@@ -26,6 +26,7 @@
 
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
 
     <!-- DataTables -->
     <link rel="stylesheet" href="{{ asset('assets/vendor/css/datatables.min.css') }}">

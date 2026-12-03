@@ -418,20 +418,20 @@
                                     html += '<tr style="background-color: rgba(0, 0, 0, 0.5); color: #fff">';
                                 }
                                 html += '<td>' + (index + 1) + '</td>';
-                                html += '<td>' + rkm.materi.nama_materi + '</td>';
+                                html += '<td>' + window.escapeHtml(rkm.materi.nama_materi) + '</td>';
                                 if (rkm.tanggal_awal == rkm.tanggal_akhir) {
-                                    html += '<td>' + moment(rkm.tanggal_awal).format('DD MMMM YYYY') + '</td>';
+                                    html += '<td>' + window.escapeHtml(moment(rkm.tanggal_awal).format('DD MMMM YYYY')) + '</td>';
                                 } else {
-                                    html += '<td>' + moment(rkm.tanggal_awal).format('DD MMMM YYYY') + ' s/d ' + moment(rkm.tanggal_akhir).format('DD MMMM YYYY') + '</td>';
+                                    html += '<td>' + window.escapeHtml(moment(rkm.tanggal_awal).format('DD MMMM YYYY')) + ' s/d ' + window.escapeHtml(moment(rkm.tanggal_akhir).format('DD MMMM YYYY')) + '</td>';
                                 }
                                 html += '<td>';
                                 rkm.perusahaan.forEach(function(perusahaan) {
-                                    html += perusahaan.nama_perusahaan + ', ';
+                                    html += window.escapeHtml(perusahaan.nama_perusahaan) + ', ';
                                 });
                                 html += '</td>';
                                 html += '<td>';
                                 rkm.sales.forEach(function(sales) {
-                                    html += sales.kode_karyawan + ', ';
+                                    html += window.escapeHtml(sales.kode_karyawan) + ', ';
                                 });
                                 html += '</td>';
                                 const examArray = rkm.exam ? String(rkm.exam).split(',').map(item => item.trim()) : [];
@@ -442,7 +442,7 @@
                                 html += '<td>';
                                 if (rkm.instruktur_all && rkm.instruktur_all.trim() !== '') {
                                     var instruktur_array = rkm.instruktur_all.split(', ');
-                                    html += instruktur_array[0];
+                                    html += window.escapeHtml(instruktur_array[0]);
                                 } else {
                                     html += 'Belum Ditentukan';
                                 }
@@ -454,18 +454,18 @@
                                     html += 'Ya';
                                 }
                                 html += '</td>';
-                                html += '<td>' + rkm.metode_kelas + '</td>';
+                                html += '<td>' + window.escapeHtml(rkm.metode_kelas) + '</td>';
                                 if (rkm.event == null || rkm.event == '-') {
                                     html += '<td>Belum Ditentukan</td>';
                                 } else {
-                                    html += '<td>' + rkm.event + '</td>';
+                                    html += '<td>' + window.escapeHtml(rkm.event) + '</td>';
                                 }
                                 if (rkm.ruang == null || rkm.ruang == '-') {
                                     html += '<td>Belum Ditentukan</td>';
                                 } else {
-                                    html += '<td>' + rkm.ruang + '</td>';
+                                    html += '<td>' + window.escapeHtml(rkm.ruang) + '</td>';
                                 }
-                                html += '<td>' + rkm.total_pax + '</td>';
+                                html += '<td>' + window.escapeHtml(rkm.total_pax) + '</td>';
                                 if (jabatan == 'Adm Sales' || jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales') {
                                     var kelasLabel = (rkm.authorize == '1' || rkm.authorize == 1)
                                         ? 'Authorize'
