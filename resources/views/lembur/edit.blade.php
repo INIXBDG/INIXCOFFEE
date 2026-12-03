@@ -223,7 +223,7 @@
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil',
-                text: {!! json_encode(session('success')) !!},
+                text: @json(session('success')),
                 confirmButtonText: 'Tutup'
             });
         @endif
@@ -232,7 +232,7 @@
             Swal.fire({
                 icon: 'error',
                 title: 'Gagal',
-                text: {!! json_encode(session('error')) !!},
+                text: @json(session('error')),
                 confirmButtonText: 'Tutup'
             });
         @endif

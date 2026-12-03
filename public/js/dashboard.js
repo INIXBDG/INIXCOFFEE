@@ -1,3 +1,13 @@
+const escapeHtml = window.escapeHtml || (window.escapeHtml = function (value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+});
+
 function initializeYearlySales() {
     let year = $('#tahun').val(); // Mengambil nilai dari dropdown
     if (year) {
@@ -372,7 +382,7 @@ function initializeDropdown(data) {
 
     // Tambahkan opsi ke dropdown untuk setiap sales_key unik
     $.each(salesKeys, function (index, key) {
-        $salesKeySelect.append(`<option value="${key}">${key}</option>`);
+        $salesKeySelect.append($('<option>').val(key).text(key));
     });
 
     // Simpan data asli ke global variable untuk digunakan kembali
@@ -1029,20 +1039,20 @@ function fetchTabInix(year) {
                         else if (item.rank === 3) rankBadgeClass = 'rank-pill-3';
 
                         const kodeHtml = item.kode_materi && item.kode_materi !== '-'
-                            ? `<span class="class-code-tag">${item.kode_materi}</span>`
+                            ? `<span class="class-code-tag">${escapeHtml(item.kode_materi)}</span>`
                             : '';
 
                         const row = `
                             <tr>
-                                <td class="text-center"><span class="rank-pill ${rankBadgeClass}">${item.rank}</span></td>
+                                <td class="text-center"><span class="rank-pill ${rankBadgeClass}">${escapeHtml(item.rank)}</span></td>
                                 <td>
                                     <div class="d-flex align-items-center">
-                                        <span class="fw-bold text-dark">${item.nama_materi}</span>
+                                        <span class="fw-bold text-dark">${escapeHtml(item.nama_materi)}</span>
                                         ${kodeHtml}
                                     </div>
                                 </td>
-                                <td class="text-center"><span class="badge bg-light text-muted border">${item.kategori || '-'}</span></td>
-                                <td class="text-center"><span class="class-total-badge">${item.total} Kali</span></td>
+                                <td class="text-center"><span class="badge bg-light text-muted border">${escapeHtml(item.kategori || '-')}</span></td>
+                                <td class="text-center"><span class="class-total-badge">${escapeHtml(item.total)} Kali</span></td>
                             </tr>
                         `;
                         tbody.append(row);
@@ -3053,10 +3063,10 @@ const getSlaClass = (val) => (val >= 90 ? 'text-success' : (val >= 80 ? 'text-wa
 
         } catch (err) {
             console.error('❌ Error SLA Digital:', err);
-            $('#digital_sla_period').html(`<span class="text-danger">⚠️ Gagal: ${err.message}</span>`);
+            $('#digital_sla_period').html(`<span class="text-danger">⚠️ Gagal: ${escapeHtml(err.message)}</span>`);
             $('#digital-ticket-res-sla, #digital-ticket-resp-sla, #digital-ticket-avg').text('-').addClass('text-muted');
             $('#digital-content-sla, #digital-content-total, #digital-weeks-met, #digital-weeks-total').text('-').addClass('text-muted');
-            $('#digital-weekly-table-body').html(`<tr><td colspan="4" class="text-center py-3 text-danger">Error: ${err.message}</td></tr>`);
+            $('#digital-weekly-table-body').html(`<tr><td colspan="4" class="text-center py-3 text-danger">Error: ${escapeHtml(err.message)}</td></tr>`);
         }
     }
 
@@ -3075,20 +3085,20 @@ const getSlaClass = (val) => (val >= 90 ? 'text-success' : (val >= 80 ? 'text-wa
 
             // Render label hari aktif jika ada dari controller
             const activeDaysLabel = row.active_days !== undefined
-                ? `<br><small class="text-muted">(${row.active_days} Hari Aktif)</small>`
+                ? `<br><small class="text-muted">(${escapeHtml(row.active_days)} Hari Aktif)</small>`
                 : '';
 
             const badgeClass = status === 'Met' ? 'bg-success' : (status === 'Missed' ? 'bg-warning text-dark' : 'bg-secondary');
 
             return `
                 <tr>
-                    <td>${period}</td>
-                    <td class="text-center fw-bold align-middle">${uploads}</td>
+                    <td>${escapeHtml(period)}</td>
+                    <td class="text-center fw-bold align-middle">${escapeHtml(uploads)}</td>
                     <td class="text-center align-middle">
-                        <strong>${target}</strong>
+                        <strong>${escapeHtml(target)}</strong>
                         ${activeDaysLabel}
                     </td>
-                    <td class="text-center align-middle"><span class="badge ${badgeClass}">${status}</span></td>
+                    <td class="text-center align-middle"><span class="badge ${badgeClass}">${escapeHtml(status)}</span></td>
                 </tr>
             `;
         }).join('');
@@ -3190,10 +3200,10 @@ $(document).ready(function () {
                     endDate.getMonth() === 11 && endDate.getDate() === 31;
                 
                 if (isFullYear) {
-                    el.innerHTML = `<strong>Tahun: ${year} - Semua Bulan</strong><br><small class="text-muted">(Data: ${filters.start.split(' ')[0]} s/d ${filters.end.split(' ')[0]})</small>`;
+                    el.innerHTML = `<strong>Tahun: ${escapeHtml(year)} - Semua Bulan</strong><br><small class="text-muted">(Data: ${escapeHtml(filters.start.split(' ')[0])} s/d ${escapeHtml(filters.end.split(' ')[0])})</small>`;
                 } else {
                     const namaBulan = startDate.toLocaleString('id-ID', { month: 'long' });
-                    el.innerHTML = `<strong>Bulan: ${namaBulan} ${year}</strong><br><small class="text-muted">(Data: ${filters.start.split(' ')[0]} s/d ${filters.end.split(' ')[0]})</small>`;
+                    el.innerHTML = `<strong>Bulan: ${escapeHtml(namaBulan)} ${escapeHtml(year)}</strong><br><small class="text-muted">(Data: ${escapeHtml(filters.start.split(' ')[0])} s/d ${escapeHtml(filters.end.split(' ')[0])})</small>`;
                 }
             }
         } catch (e) { console.error("Gagal update filter display", e); }
@@ -3249,7 +3259,8 @@ $(document).ready(function () {
             const tableBody = document.getElementById('sla-user-table-body'); tableBody.innerHTML = '';
             if (data.kpi.length === 0) { tableBody.innerHTML = '<tr><td colspan="6" class="text-center">Tidak ada data.</td></tr>'; return; }
             data.kpi.sort((a, b) => b.total_tickets - a.total_tickets).forEach(item => {
-                tableBody.innerHTML += `<tr><td><strong>${item.nama_programmer}</strong></td><td class="${getSlaClass(item.sla_resolution_compliance)}">${formatPercent(item.sla_resolution_compliance)}</td><td class="${getSlaClass(item.sla_response_compliance)}">${formatPercent(item.sla_response_compliance)}</td><td>${formatHours(item.avg_resolution_time)}</td><td><strong>${formatValue(item.total_tickets)}</strong></td><td><span class="badge bg-danger">H:${item.tickets_by_priority.High}</span> <span class="badge bg-warning">M:${item.tickets_by_priority.Medium}</span> <span class="badge bg-success">L:${item.tickets_by_priority.Low}</span></td></tr>`;
+                const p = item.tickets_by_priority || {};
+                tableBody.innerHTML += `<tr><td><strong>${escapeHtml(item.nama_programmer)}</strong></td><td class="${getSlaClass(item.sla_resolution_compliance)}">${escapeHtml(formatPercent(item.sla_resolution_compliance))}</td><td class="${getSlaClass(item.sla_response_compliance)}">${escapeHtml(formatPercent(item.sla_response_compliance))}</td><td>${escapeHtml(formatHours(item.avg_resolution_time))}</td><td><strong>${escapeHtml(formatValue(item.total_tickets))}</strong></td><td><span class="badge bg-danger">H:${escapeHtml(p.High ?? 0)}</span> <span class="badge bg-warning">M:${escapeHtml(p.Medium ?? 0)}</span> <span class="badge bg-success">L:${escapeHtml(p.Low ?? 0)}</span></td></tr>`;
             });
         } catch (error) { console.error('Gagal SLA Prog User:', error); }
     }
@@ -3268,7 +3279,8 @@ $(document).ready(function () {
             if (data.details.length === 0) { tableBody.innerHTML = '<tr><td colspan="6" class="text-center">Tidak ada insiden kritis.</td></tr>'; return; }
             data.details.forEach(item => {
                 const badge = item.sla_resolution_met ? '<span class="badge bg-success">Met</span>' : '<span class="badge bg-danger">Breached</span>';
-                tableBody.innerHTML += `<tr><td>${item.id}</td><td>${item.laporan.substring(0, 50)}...</td><td>${badge}</td><td>${formatHours(item.actual_resolution_hours)}</td><td>${item.actual_response_hours ? formatHours(item.actual_response_hours) : '-'}</td><td>${item.responder}</td></tr>`;
+                const laporanText = item.laporan ? String(item.laporan).substring(0, 50) : '-';
+                tableBody.innerHTML += `<tr><td>${escapeHtml(item.id)}</td><td>${escapeHtml(laporanText)}...</td><td>${badge}</td><td>${escapeHtml(formatHours(item.actual_resolution_hours))}</td><td>${item.actual_response_hours ? escapeHtml(formatHours(item.actual_response_hours)) : '-'}</td><td>${escapeHtml(item.responder)}</td></tr>`;
             });
         } catch (error) { console.error('Gagal SLA Prog Kritis:', error); }
     }
@@ -3316,7 +3328,8 @@ $(document).ready(function () {
             const tableBody = document.getElementById('ts-sla-user-table-body'); tableBody.innerHTML = '';
             if (data.kpi.length === 0) { tableBody.innerHTML = '<tr><td colspan="6" class="text-center">Tidak ada data.</td></tr>'; return; }
             data.kpi.sort((a, b) => b.total_tickets - a.total_tickets).forEach(item => {
-                tableBody.innerHTML += `<tr><td><strong>${item.nama_programmer}</strong></td><td class="${getSlaClass(item.sla_resolution_compliance)}">${formatPercent(item.sla_resolution_compliance)}</td><td class="${getSlaClass(item.sla_response_compliance)}">${formatPercent(item.sla_response_compliance)}</td><td>${formatHours(item.avg_resolution_time)}</td><td><strong>${formatValue(item.total_tickets)}</strong></td><td><span class="badge bg-danger">H:${item.tickets_by_priority.High}</span> <span class="badge bg-warning">M:${item.tickets_by_priority.Medium}</span></td></tr>`;
+                const p = item.tickets_by_priority || {};
+                tableBody.innerHTML += `<tr><td><strong>${escapeHtml(item.nama_programmer)}</strong></td><td class="${getSlaClass(item.sla_resolution_compliance)}">${escapeHtml(formatPercent(item.sla_resolution_compliance))}</td><td class="${getSlaClass(item.sla_response_compliance)}">${escapeHtml(formatPercent(item.sla_response_compliance))}</td><td>${escapeHtml(formatHours(item.avg_resolution_time))}</td><td><strong>${escapeHtml(formatValue(item.total_tickets))}</strong></td><td><span class="badge bg-danger">H:${escapeHtml(p.High ?? 0)}</span> <span class="badge bg-warning">M:${escapeHtml(p.Medium ?? 0)}</span></td></tr>`;
             });
         } catch (error) { console.error('Gagal SLA TS User:', error); }
     }
@@ -3335,7 +3348,8 @@ $(document).ready(function () {
             if (data.details.length === 0) { tableBody.innerHTML = '<tr><td colspan="6" class="text-center">Tidak ada insiden kritis.</td></tr>'; return; }
             data.details.forEach(item => {
                 const badge = item.sla_resolution_met ? '<span class="badge bg-success">Met</span>' : '<span class="badge bg-danger">Breached</span>';
-                tableBody.innerHTML += `<tr><td>${item.id}</td><td>${item.laporan.substring(0, 50)}...</td><td>${badge}</td><td>${formatHours(item.actual_resolution_hours)}</td><td>${item.actual_response_hours ? formatHours(item.actual_response_hours) : '-'}</td><td>${item.responder}</td></tr>`;
+                const laporanText = item.laporan ? String(item.laporan).substring(0, 50) : '-';
+                tableBody.innerHTML += `<tr><td>${escapeHtml(item.id)}</td><td>${escapeHtml(laporanText)}...</td><td>${badge}</td><td>${escapeHtml(formatHours(item.actual_resolution_hours))}</td><td>${item.actual_response_hours ? escapeHtml(formatHours(item.actual_response_hours)) : '-'}</td><td>${escapeHtml(item.responder)}</td></tr>`;
             });
         } catch (error) { console.error('Gagal SLA TS Kritis:', error); }
     }
@@ -3381,7 +3395,7 @@ $(document).ready(function () {
                     tableBody.append(`
                         <tr class="table-secondary">
                             <td colspan="6" class="fw-bold text-uppercase px-3 py-2">
-                                <i class="bi bi-bookmark-fill me-1"></i> ${stage}
+                                <i class="bi bi-bookmark-fill me-1"></i> ${escapeHtml(stage)}
                             </td>
                         </tr>
                     `);
@@ -3396,8 +3410,8 @@ $(document).ready(function () {
                             case 'On Progress': badge = '<span class="badge bg-info text-dark">On Progress</span>'; break;
                             default: badge = '<span class="badge bg-secondary">Pending</span>';
                         }
-                        const picBadge = item.pic !== '-' ? `<span class="badge bg-light text-dark border">${item.pic}</span>` : '<span class="text-muted">-</span>';
-                        tableBody.append(`<tr class="${rowClass}"><td class="fw-medium ps-4 align-middle">${item.activity}</td><td class="align-middle">${picBadge}</td><td class="text-center align-middle"><small class="text-muted fw-bold">${item.sla_label}</small></td><td class="text-center font-monospace small align-middle">${item.target_date}</td><td class="text-center font-monospace small fw-bold align-middle">${item.actual_date}</td><td class="text-center align-middle">${badge}</td></tr>`);
+                        const picBadge = item.pic !== '-' ? `<span class="badge bg-light text-dark border">${escapeHtml(item.pic)}</span>` : '<span class="text-muted">-</span>';
+                        tableBody.append(`<tr class="${rowClass}"><td class="fw-medium ps-4 align-middle">${escapeHtml(item.activity)}</td><td class="align-middle">${picBadge}</td><td class="text-center align-middle"><small class="text-muted fw-bold">${escapeHtml(item.sla_label)}</small></td><td class="text-center font-monospace small align-middle">${escapeHtml(item.target_date)}</td><td class="text-center font-monospace small fw-bold align-middle">${escapeHtml(item.actual_date)}</td><td class="text-center align-middle">${badge}</td></tr>`);
                     });
                 });
             }
@@ -3406,7 +3420,7 @@ $(document).ready(function () {
 
         } catch (error) {
             console.error('Gagal SLA Event:', error);
-            $('#event-sla-empty').html(`<p class="text-danger">Gagal memuat data: ${error.message}</p>`).show();
+            $('#event-sla-empty').html(`<p class="text-danger">Gagal memuat data: ${escapeHtml(error.message)}</p>`).show();
         }
     }
 

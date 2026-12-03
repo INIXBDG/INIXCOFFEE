@@ -38,6 +38,7 @@ class Kernel extends HttpKernel
             \App\Http\Middleware\VerifyCsrfToken::class,
             \App\Http\Middleware\DetectSessionExpired::class,
             \App\Http\Middleware\SessionTimeout::class,
+            \App\Http\Middleware\EnsureAccountIsActive::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\AlertCookieMiddleware::class,
         ],

@@ -523,9 +523,9 @@
                     ].filter(Boolean).join(', ');
 
                     targetElement.innerHTML = `
-                        <span title="${address}"><strong>${shortAddress}</strong></span><br>
-                            <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" class="ms-1 text-primary">
-                            <small class="text-muted">${data.address.city || data.address.town || data.address.village || ''}</small>
+                        <span title="${window.escapeHtml(address)}"><strong>${window.escapeHtml(shortAddress)}</strong></span><br>
+                            <a href="https://www.google.com/maps?q=${encodeURIComponent(lat)},${encodeURIComponent(lng)}" target="_blank" rel="noopener noreferrer" class="ms-1 text-primary">
+                            <small class="text-muted">${window.escapeHtml(data.address.city || data.address.town || data.address.village || '')}</small>
                         </a>
                     `;
                 }

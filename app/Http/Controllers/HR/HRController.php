@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use App\Models\InstrukturOl;
 use App\Models\RKM;
 use App\Models\Maintenance;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use \Illuminate\Support\Facades\Crypt;
 use App\Models\DataPasswordLog;
@@ -47,6 +48,8 @@ class HRController extends Controller
 
     public function __construct()
     {
+        $this->middleware('auth');
+        $this->middleware('permission:View HR');
         $this->presence = app(presenceController::class);
     }
 
@@ -60,7 +63,7 @@ class HRController extends Controller
 
     public function isHrd(): bool
     {
-        return auth()->check() && in_array(auth()->user()->jabatan, ['HRD', 'GM', 'Direktur Utama', 'Direktur'], true);
+        return auth()->check() && auth()->user()->can('View HR');
     }
 
     public function unlocked(): bool
@@ -75,6 +78,8 @@ class HRController extends Controller
 
     public function unlock(Request $request)
     {
+        abort_unless($this->isHrd(), 403);
+
         $request->validate(['password' => ['required', 'string']]);
 
         $master = $this->master();
@@ -151,6 +156,7 @@ class HRController extends Controller
 
         $data = $request->validate(
             [
+                'account_password' => ['required', 'string'],
                 'npwp'      => ['required', 'string', 'max:50'],
                 'nib'       => ['required', 'string', 'max:50'],
                 'tgl_akta'  => ['required', 'string', 'max:50'],
@@ -160,6 +166,7 @@ class HRController extends Controller
                 'password'  => ['required', 'string', 'min:8', 'max:50', 'confirmed'],
             ],
             [
+                'account_password.required' => 'Password akun Anda wajib diisi untuk verifikasi.',
                 'npwp.required'        => 'Pertanyaan 1 wajib diisi.',
                 'nib.required'         => 'Pertanyaan 2 wajib diisi.',
                 'tgl_akta.required'    => 'Pertanyaan 3 wajib diisi.',
@@ -172,6 +179,11 @@ class HRController extends Controller
                 'password.max'         => 'Password maksimal 50 karakter.',
             ],
         );
+
+        if (!Hash::check($data['account_password'], $user->getAuthPassword())) {
+            Log::warning('hr_gate: gagal verifikasi password akun saat lupa password', ['user' => $user->id]);
+            return response()->json(['message' => 'Password akun Anda salah.'], 422);
+        }
 
         $ua = (string) $request->userAgent();
         $nama = $user->nama_lengkap ?? ($user->name ?? ($user->email ?? 'ID ' . $user->id));
@@ -393,9 +405,11 @@ class HRController extends Controller
                 'maintenance_overview' => $this->getMaintenanceOverview($divisi),
             ]);
         } catch (\Exception $e) {
+            Log::error('HRController dashboard data error', ['error' => $e->getMessage()]);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal memuat data: ' . $e->getMessage(),
+                'message' => 'Gagal memuat data dashboard HR. Silakan coba lagi.',
             ], 500);
         }
     }

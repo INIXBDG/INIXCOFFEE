@@ -28,11 +28,32 @@ class ContactController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View CRM History Status', ['only' => ['allHistoryStatus', 'allHistoryStatusData']]);
-        $this->middleware('permission:View Contact CRM', ['only' => ['index', 'getPerusahaan', 'detail']]);
+        $this->middleware('permission:View CRM History Status', ['only' => ['allHistoryStatus', 'allHistoryStatusData', 'apiHistoryAnalytics']]);
+        $this->middleware('permission:View Contact CRM', ['only' => ['index', 'getPerusahaan', 'detail', 'exportPdf']]);
         $this->middleware('permission:Store Contact CRM', ['only' => ['store']]);
         $this->middleware('permission:Update Contact CRM', ['only' => ['update']]);
         $this->middleware('permission:Delete Contact CRM', ['only' => ['delete']]);
+    }
+
+    private function isSalesOnly(User $user): bool
+    {
+        return $user->hasRole('Sales') && !$user->hasAnyRole([
+            'Adm Sales',
+            'SPV Sales',
+            'GM',
+            'Direktur Utama',
+            'Direktur',
+            'Finance & Accounting',
+            'HRD',
+            'Super Admin',
+        ]);
+    }
+
+    private function ensureCanAccessPerusahaan(User $user, Perusahaan $perusahaan): void
+    {
+        if ($this->isSalesOnly($user) && (string) $perusahaan->sales_key !== (string) $user->id_sales) {
+            abort(403, 'Anda tidak memiliki akses ke perusahaan milik sales lain.');
+        }
     }
 
     public function index()
@@ -74,7 +95,7 @@ class ContactController extends Controller
             ];
 
             $orderColumn = $columns[$request->input('order.0.column', 0)] ?? 'id';
-            $orderDir = $request->input('order.0.dir', 'desc');
+            $orderDir = strtolower((string) $request->input('order.0.dir', 'desc')) === 'asc' ? 'asc' : 'desc';
 
             $query = Perusahaan::select(
                 'id',
@@ -88,11 +109,9 @@ class ContactController extends Controller
                 'sales_key'
             );
 
-            if ($user->jabatan === 'Sales') {
+            if ($this->isSalesOnly($user)) {
                 $query->where('sales_key', $user->id_sales);
-            }
-
-            if ($request->filled('sales_key')) {
+            } elseif ($request->filled('sales_key')) {
                 $query->where('sales_key', $request->input('sales_key'));
             }
 
@@ -163,10 +182,10 @@ class ContactController extends Controller
             ]);
 
         } catch (\Exception $e) {
+            Log::error('ContactController@getPerusahaan error', ['error' => $e->getMessage()]);
+
             return response()->json([
-                'error' => 'Kesalahan server',
-                'message' => $e->getMessage(),
-                'line' => $e->getLine()
+                'error' => 'Terjadi kesalahan pada server.',
             ], 500);
         }
     }
@@ -174,6 +193,7 @@ class ContactController extends Controller
     public function detail($id)
     {
         $data = Perusahaan::with(['contacts', 'peserta.latestRegistrasi.materi'])->where('id', $id)->firstOrFail();
+        $this->ensureCanAccessPerusahaan(Auth::user(), $data);
 
         $items = [];
 
@@ -253,14 +273,18 @@ class ContactController extends Controller
         // Handle upload foto_npwp, jika ada
         if ($request->hasFile('foto_npwp')) {
             $file = $request->file('foto_npwp');
-            $extension = $file->getClientOriginalExtension();
-            $filename = $validated['nama_perusahaan'] . '_npwp.' . $extension;
+            $filename = $file->hashName();
             $file->storeAs('public/npwp', $filename);
             $validated['foto_npwp'] = $filename;
         }
 
-        // Menambahkan id_sales dari input manual atau default dari user login
-        $id_sales = $request->input('id_sales', auth()->user()->id_sales ?? null);
+        // Hanya Adm Sales / SPV Sales yang boleh menetapkan id_sales secara manual
+        $user = auth()->user();
+        if ($user->hasAnyRole(['Adm Sales', 'SPV Sales']) && $request->filled('id_sales')) {
+            $id_sales = $request->input('id_sales');
+        } else {
+            $id_sales = $user->id_sales ?? null;
+        }
 
         $validated['sales_key'] = $id_sales;
 
@@ -283,7 +307,8 @@ class ContactController extends Controller
 
     public function delete($id)
     {
-        $contact = Perusahaan::where('id', $id)->first();
+        $contact = Perusahaan::findOrFail($id);
+        $this->ensureCanAccessPerusahaan(Auth::user(), $contact);
         $contact->delete();
 
         return back()->with([
@@ -293,6 +318,9 @@ class ContactController extends Controller
 
     public function update($id, Request $request)
     {
+        $contact = Perusahaan::findOrFail($id);
+        $this->ensureCanAccessPerusahaan(Auth::user(), $contact);
+
         $validated = $request->validate([
             'nama_perusahaan' => 'required|string|max:255',
             'kategori_perusahaan' => 'required|string|max:255',
@@ -305,8 +333,6 @@ class ContactController extends Controller
             'cp' => 'nullable|string|max:100',
             'foto_npwp' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
         ]);
-
-        $contact = Perusahaan::findOrFail($id);
 
         // Pencatatan riwayat menggunakan relasi tabel baru
         if (!empty($contact->status) && $contact->status !== $validated['status']) {
@@ -330,8 +356,7 @@ class ContactController extends Controller
 
         if ($request->hasFile('foto_npwp')) {
             $file = $request->file('foto_npwp');
-            $extension = $file->getClientOriginalExtension();
-            $filename = $validated['nama_perusahaan'] . '_npwp.' . $extension;
+            $filename = $file->hashName();
             $file->storeAs('public/npwp', $filename);
             $contact->foto_npwp = 'npwp/' . $filename;
         }
@@ -468,14 +493,9 @@ class ContactController extends Controller
     public function exportPdf(Request $request)
     {
         $user = Auth::user();
-        $allowedJabatan = [
-            'Adm Sales', 'SPV Sales', 'HRD', 'Finance & Accounting',
-            'GM', 'Sales', 'Direktur Utama', 'Direktur'
-        ];
-
         $salesName = null;
 
-        if ($user->jabatan === 'Sales') {
+        if ($this->isSalesOnly($user)) {
             $idSales = $user->id_sales;
             $baseQuery = Perusahaan::with('contacts')->where('sales_key', $idSales);
 
@@ -483,14 +503,12 @@ class ContactController extends Controller
             if ($user->karyawan) {
                 $salesName = $user->karyawan->nama_lengkap;
             }
-        } elseif (in_array($user->jabatan, $allowedJabatan)) {
-            $baseQuery = Perusahaan::with('contacts');
         } else {
-            abort(403, 'Anda tidak memiliki akses ke data ini.');
+            $baseQuery = Perusahaan::with('contacts');
         }
 
-        // Ekstraksi nama lengkap berdasarkan filter jika user bukan Sales
-        if ($request->filled('sales_key') && $user->jabatan !== 'Sales') {
+        // Ekstraksi nama lengkap berdasarkan filter jika user bukan Sales-only
+        if ($request->filled('sales_key') && !$this->isSalesOnly($user)) {
             $baseQuery->where('sales_key', $request->sales_key);
 
             $salesUser = User::with('karyawan')->where('id_sales', $request->sales_key)

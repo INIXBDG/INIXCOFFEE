@@ -70,13 +70,16 @@ class DataPasswordController extends Controller
         'sumber' => 'Sumber',
     ];
 
+    public function __construct()
+    {
+        $this->middleware('auth');
+        $this->middleware('permission:View HR')->except(['resetProgrammer']);
+        $this->middleware('permission:Akses Development')->only(['resetProgrammer']);
+    }
+
     private function isHrd(): bool
     {
-        return auth()->check() && in_array(
-            mb_strtolower(trim((string) auth()->user()->jabatan)),
-            self::HAK_AKSES,
-            true
-        );
+        return auth()->check() && auth()->user()->can('View HR');
     }
 
     private function master(): ?DataPassword
@@ -681,7 +684,10 @@ class DataPasswordController extends Controller
 
     private function isProgrammer(): bool
     {
-        return auth()->check() && auth()->user()->jabatan === self::PROGRAMMER;
+        return auth()->check() && (
+            auth()->user()->hasRole(self::PROGRAMMER)
+            || auth()->user()->can('Akses Development')
+        );
     }
 
     public function logCleanup(Request $request): JsonResponse

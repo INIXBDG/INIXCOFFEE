@@ -172,12 +172,12 @@
 
         @if(session('success'))
             sessionAlert.type = 'success';
-            sessionAlert.message = {!! json_encode(session('success')) !!};
+            sessionAlert.message = @json(session('success'));
         @endif
 
         @if(session('error'))
             sessionAlert.type = 'error';
-            sessionAlert.message = {!! json_encode(session('error')) !!};
+            sessionAlert.message = @json(session('error'));
         @endif
 
         function showSessionAlertIfNeeded() {

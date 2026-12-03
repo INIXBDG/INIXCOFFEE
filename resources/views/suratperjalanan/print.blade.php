@@ -145,26 +145,33 @@
             },
             "columns": [{
                     "data": "tanggal_berangkat",
-                    "visible": false
+                    "visible": false,
+                    "defaultContent": ""
                 },
                 {
-                    "data": "karyawan.nama_lengkap"
+                    "data": "karyawan.nama_lengkap",
+                    "defaultContent": "-"
                 },
                 {
-                    "data": "karyawan.divisi"
+                    "data": "karyawan.divisi",
+                    "defaultContent": "-"
                 },
                 {
                     "data": "karyawan.jabatan",
-                    "visible": false
+                    "visible": false,
+                    "defaultContent": "-"
                 },
                 {
-                    "data": "tipe"
+                    "data": "tipe",
+                    "defaultContent": "-"
                 },
                 {
-                    "data": "tujuan"
+                    "data": "tujuan",
+                    "defaultContent": "-"
                 },
                 {
-                    "data": "alasan"
+                    "data": "alasan",
+                    "defaultContent": "-"
                 },
                 {
                     "data": null,

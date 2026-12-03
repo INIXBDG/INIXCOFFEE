@@ -14,6 +14,25 @@ class karyawan extends Model
     use Notifiable;
     protected $appends = ['hashids'];
 
+    protected $hidden = [
+        'gaji',
+        'tunjangan_jabatan',
+        'nik',
+        'NPWP',
+        'rekening_maybank',
+        'rekening_bca',
+        'KTP',
+        'KK',
+        'SIM_A',
+        'SIM_B',
+        'SIM_C',
+        'Ijazah',
+        'CV',
+        'doc_kontrak',
+        'doc_probation',
+        'skema_gaji',
+    ];
+
     protected $casts = [
         'bpjs_status_changed_at' => 'datetime',
         'bpjs_deleted_at' => 'datetime',

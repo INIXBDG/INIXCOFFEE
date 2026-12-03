@@ -214,6 +214,8 @@ class TargetKPIController extends Controller
 
     public function cleaningDatabase()
     {
+        abort_unless(auth()->check() && auth()->user()->can('Akses Development'), 403, 'Unauthorized action.');
+
         try {
             DB::beginTransaction();
             DB::statement('SET FOREIGN_KEY_CHECKS=0;');

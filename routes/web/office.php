@@ -171,11 +171,11 @@ Route::prefix('office')->group(function () {
         Route::post('update/{id}', [ApprovalPendapatanController::class, 'update'])->name('update');
         Route::get('total-tahunan/{tahun}/{bulan}', [ApprovalPendapatanController::class, 'totalTahunan'])->name('total-tahunan');
         Route::get('/lock-status', [ApprovalPendapatanController::class, 'checkLockStatus'])->name('lock-status');
-        Route::post('/setup-lock', [ApprovalPendapatanController::class, 'setupLockPassword'])->name('setup-lock');
-        Route::post('/unlock', [ApprovalPendapatanController::class, 'unlock'])->name('unlock');
-        Route::post('/change-lock-password', [ApprovalPendapatanController::class, 'changeLockPassword'])->name('change-lock-password');
-        Route::post('/change-accounting-password', [ApprovalPendapatanController::class, 'changeAccountingPassword'])->name('change-accounting-password');
-        Route::post('/setup-accounting-password', [ApprovalPendapatanController::class, 'setupAccountingPassword'])->name('setup-accounting-password');
+        Route::post('/setup-lock', [ApprovalPendapatanController::class, 'setupLockPassword'])->middleware('throttle:5,1')->name('setup-lock');
+        Route::post('/unlock', [ApprovalPendapatanController::class, 'unlock'])->middleware('throttle:5,1')->name('unlock');
+        Route::post('/change-lock-password', [ApprovalPendapatanController::class, 'changeLockPassword'])->middleware('throttle:5,1')->name('change-lock-password');
+        Route::post('/change-accounting-password', [ApprovalPendapatanController::class, 'changeAccountingPassword'])->middleware('throttle:5,1')->name('change-accounting-password');
+        Route::post('/setup-accounting-password', [ApprovalPendapatanController::class, 'setupAccountingPassword'])->middleware('throttle:5,1')->name('setup-accounting-password');
         Route::post('/export-excel', [ApprovalPendapatanController::class, 'exportExcel'])->name('export.excel');
     });
 
@@ -187,11 +187,11 @@ Route::prefix('office')->group(function () {
         Route::post('/update-inline/{id_rkm}', [KomisiSalesController::class, 'updateInline'])->name('update-inline');
         Route::post('/update-row/{id_rkm}', [KomisiSalesController::class, 'updateRow'])->name('update-row');
         Route::get('/lock-status', [KomisiSalesController::class, 'checkLockStatus'])->name('lock-status');
-        Route::post('/unlock', [KomisiSalesController::class, 'unlock'])->name('unlock');
-        Route::post('/setup-lock', [KomisiSalesController::class, 'setupLockPassword'])->name('setup-lock');
-        Route::post('/change-lock-password', [KomisiSalesController::class, 'changeLockPassword'])->name('change-lock-password');
-        Route::post('/change-accounting-password', [KomisiSalesController::class, 'changeAccountingPassword'])->name('change-accounting-password');
-        Route::post('/setup-accounting-password', [KomisiSalesController::class, 'setupAccountingPassword'])->name('setup-accounting-password');
+        Route::post('/unlock', [KomisiSalesController::class, 'unlock'])->middleware('throttle:5,1')->name('unlock');
+        Route::post('/setup-lock', [KomisiSalesController::class, 'setupLockPassword'])->middleware('throttle:5,1')->name('setup-lock');
+        Route::post('/change-lock-password', [KomisiSalesController::class, 'changeLockPassword'])->middleware('throttle:5,1')->name('change-lock-password');
+        Route::post('/change-accounting-password', [KomisiSalesController::class, 'changeAccountingPassword'])->middleware('throttle:5,1')->name('change-accounting-password');
+        Route::post('/setup-accounting-password', [KomisiSalesController::class, 'setupAccountingPassword'])->middleware('throttle:5,1')->name('setup-accounting-password');
         Route::delete('/delete-row/{id_rkm}', [KomisiSalesController::class, 'deleteRow'])->name('delete-row');
     });
 

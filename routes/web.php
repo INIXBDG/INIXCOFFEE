@@ -125,7 +125,7 @@ Route::middleware(['auth'])->group(function () {
     )->name('csrf-token.refresh');
 
     Route::get('/forum', [ForumSSOController::class, 'redirect'])->name('forum.sso');
-    Route::get('/forum/logout', [ForumSSOController::class, 'logout']);
+    Route::post('/forum/logout', [ForumSSOController::class, 'logout'])->name('forum.logout');
     Route::post('/pusher/auth', [PusherAuthController::class, 'auth']);
 
     Route::get('/admin/layout-setting', [DashboardLayoutController::class, 'index'])->name('admin.layout-setting');
@@ -297,7 +297,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Kelas Analisis
-    Route::get('sinkronDataKelasAnalisis/{year}/{monthStart}/{monthEnd}', [KelasAnalisisController::class, 'sinkronDataKelasAnalisis'])->name('sinkronDataKelasAnalisis');
+    Route::post('sinkronDataKelasAnalisis/{year}/{monthStart}/{monthEnd}', [KelasAnalisisController::class, 'sinkronDataKelasAnalisis'])->name('sinkronDataKelasAnalisis');
     Route::get('analisisrkm/{year}/{monthStart}/{monthEnd}', [KelasAnalisisController::class, 'getRkmDataPerBulanPerMinggu']);
     Route::get('analisisrkm/{id}/create', [KelasAnalisisController::class, 'create']);
     Route::get('getAnalisisRKM/{year}/{month}/{week}', [KelasAnalisisController::class, 'getRkmDataByMonthAndWeek']);
@@ -621,7 +621,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('getMengajarInstruktur/{id}/{month}/{year}', [rekapInstrukturController::class, 'getMengajarInstruktur'])->name('getMengajarInstruktur');
     Route::get('cekLevel/{id}', [rekapInstrukturController::class, 'cekLevel'])->name('cekLevel');
     Route::get('getListMengajar/{bulan}/{tahun}', [rekapInstrukturController::class, 'getListMengajar'])->name('getListMengajar');
-    Route::get('sinkronData', [rekapInstrukturController::class, 'sinkronData'])->name('sinkronData');
+    Route::post('sinkronData', [rekapInstrukturController::class, 'sinkronData'])->name('sinkronData');
     Route::get('getTunjanganEdu/{id}/{month}/{year}', [rekapInstrukturController::class, 'getTunjanganEdu'])->name('getTunjanganEdu');
 
     // =========================================================================
@@ -646,7 +646,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('getOutstandingRKM/{year}/{month}', [OutstandingController::class, 'getOutstandingRKM'])->name('getOutstandingRKM');
     Route::get('getOutstandingPA', [OutstandingController::class, 'getOutstandingPA'])->name('getOutstandingPA');
     Route::get('/outstanding/{id}/detail', [OutstandingController::class, 'detailPA'])->name('detailDataOutstanding');
-    Route::get('singkronDataOutstandingRKM', [OutstandingController::class, 'singkronDataOutstanding'])->name('outstanding.singkronDataOutstanding');
+    Route::post('singkronDataOutstandingRKM', [OutstandingController::class, 'singkronDataOutstanding'])->name('outstanding.singkronDataOutstanding');
     Route::get('/outstanding/export/excel', [OutstandingController::class, 'exportExcel'])->name('outstanding.export.excel');
     Route::get('/outstanding/export/pdf', [OutstandingController::class, 'exportPdf'])->name('outstanding.export.pdf');
     Route::get('/download/dokumen/{id}', [OutstandingController::class, 'dokumenGabungan'])->name('dokumenGabungan');
@@ -717,6 +717,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/export-pdf', [ExpenseHubController::class, 'PDF'])->name('pdf');
         Route::put('/approved', [ExpenseHubController::class, 'approved'])->name('approved');
         Route::get('/show/{id}', [ExpenseHubController::class, 'show'])->name('show');
+        Route::get('/detail/{id}', [ExpenseHubController::class, 'show'])->name('detail');
         Route::delete('/destroy/{id}', [ExpenseHubController::class, 'destroy'])->name('destroy');
         Route::get('/invoice/{id}', [ExpenseHubController::class, 'invoice'])->name('invoice');
         Route::put('/updateinvoice/{id}', [ExpenseHubController::class, 'updateInvoice'])->name('updateInvoice');

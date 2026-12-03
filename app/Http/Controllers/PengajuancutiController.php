@@ -20,9 +20,85 @@ class PengajuancutiController extends Controller
 {
     private $pengajuanCutiGM = [4, 14, 29];
 
+    private const ATASAN_JABATANS = [
+        'SPV Sales',
+        'Office Manager',
+        'Education Manager',
+        'Koordinator Office',
+        'Koordinator ITSM',
+    ];
+
     public function __construct()
     {
         $this->middleware('auth');
+    }
+
+    private function getActiveUsersByRolesOrJabatan(array $roles)
+    {
+        return User::where('status_akun', '1')
+            ->where(function ($query) use ($roles) {
+                $query->whereIn('jabatan', $roles)
+                    ->orWhereHas('roles', function ($q) use ($roles) {
+                        $q->whereIn('name', $roles);
+                    })
+                    ->orWhereHas('karyawan', function ($q) use ($roles) {
+                        $q->whereIn('jabatan', $roles);
+                    });
+            })
+            ->get();
+    }
+
+    private function resolveApproverUsersForKaryawan(karyawan $karyawan)
+    {
+        $jabatan = trim((string) $karyawan->jabatan);
+        $divisi = trim((string) $karyawan->divisi);
+
+        if ($jabatan === 'GM' || $jabatan === 'General Manager') {
+            $targetRoles = ['Direktur Utama', 'Direktur'];
+        } elseif (
+            in_array($jabatan, self::ATASAN_JABATANS, true)
+            || in_array((int) $karyawan->id, $this->pengajuanCutiGM, true)
+        ) {
+            $targetRoles = ['GM'];
+        } else {
+            switch ($divisi) {
+                case 'IT Service Management':
+                    $targetRoles = ['Koordinator ITSM'];
+                    break;
+
+                case 'Education':
+                    $targetRoles = ['Education Manager'];
+                    break;
+
+                case 'Sales & Marketing':
+                    $targetRoles = ['SPV Sales'];
+                    break;
+
+                case 'Office':
+                    $targetRoles = ['Koordinator Office', 'Office Manager', 'GM'];
+                    break;
+
+                case 'Direksi':
+                    $targetRoles = ['Direktur Utama', 'Direktur', 'GM'];
+                    break;
+
+                default:
+                    $targetRoles = ['GM'];
+                    break;
+            }
+        }
+
+        $approvers = $this->getActiveUsersByRolesOrJabatan($targetRoles)
+            ->reject(fn ($u) => (int) $u->karyawan_id === (int) $karyawan->id)
+            ->unique('id');
+
+        if ($approvers->isEmpty() && !in_array('GM', $targetRoles, true)) {
+            $approvers = $this->getActiveUsersByRolesOrJabatan(['GM'])
+                ->reject(fn ($u) => (int) $u->karyawan_id === (int) $karyawan->id)
+                ->unique('id');
+        }
+
+        return $approvers;
     }
 
     public function index()
@@ -44,9 +120,10 @@ class PengajuancutiController extends Controller
         } elseif ($jabatan == 'GM') {
             $pengajuancuti = pengajuancuti::with('karyawan')->whereHas('karyawan', function ($query) {
                 $query->where('divisi', 'Office')
-                    ->orWhereIn('id', $this->pengajuanCutiGM);
+                    ->orWhereIn('id', $this->pengajuanCutiGM)
+                    ->orWhereIn('jabatan', self::ATASAN_JABATANS);
             })->latest()->get();
-        } elseif ($jabatan == 'HRD' || $jabatan == 'Koordinator Office') {
+        } elseif ($jabatan == 'HRD' || $jabatan == 'Koordinator Office' || $jabatan == 'Direktur Utama' || $jabatan == 'Direktur') {
             $pengajuancuti = pengajuancuti::with('karyawan')->latest()->get();
         } else {
             $pengajuancuti = pengajuancuti::with('karyawan')->whereHas('karyawan', function ($query) use ($user) {
@@ -159,92 +236,51 @@ class PengajuancutiController extends Controller
             'approval_manager' => '0',
         ]);
 
-        // Retrieve users based on the filtered list of kode_karyawan
+        // Kirim notifikasi ke atasan aktif sesuai divisi & jabatan pemohon
         $karyawan = karyawan::findOrFail($request->id_karyawan);
-        $divisi = $karyawan->divisi;
-        $jabatan = $karyawan->jabatan;
+        $approvers = $this->resolveApproverUsersForKaryawan($karyawan);
 
-        $Offman = karyawan::where('jabatan', 'Office Manager')->first();
-        $kooroff = karyawan::where('jabatan', 'Koordinator Office')->first();
-        $koorSO = karyawan::where('jabatan', 'Koordinator ITSM')->first();
-        $Eduman = karyawan::where('jabatan', 'Education Manager')->first();
-        $SPVSales = karyawan::where('jabatan', 'SPV Sales')->first();
-        $GM = karyawan::where('jabatan', 'GM')->first();
-        $users = []; // Start with the current karyawan's kode_karyawan
-
-        switch ($jabatan) {
-            case 'SPV Sales':
-            case 'Office Manager':
-            case 'Education Manager':
-            case 'Koordinator Office':
-            case 'Koordinator ITSM':
-                $users[] = $GM->kode_karyawan; // GM
-                break;
-
-            default:
-                switch ($divisi) {
-                    case 'Education':
-                        $users[] = $Eduman->kode_karyawan; // Eduman
-                        break;
-
-                    case 'Sales & Marketing':
-                        $users[] = $SPVSales->kode_karyawan; // SPVSales
-                        break;
-
-                    case 'Office':
-                        // $users[] = $Offman->kode_karyawan; // Offman
-                        $users[] = $kooroff->kode_karyawan; // Offman
-                        break;
-                    case 'Office':
-                        // $users[] = $Offman->kode_karyawan; // Offman
-                        $users[] = $koorSO->kode_karyawan; // Offman
-                        break;
-                }
-                break;
-        }
-
-        // Retrieve users based on the filtered list of kode_karyawan
-        $users = User::whereHas('karyawan', function ($query) use ($users) {
-            $query->whereIn('kode_karyawan', $users);
-        })->get();
-
-        // Send notifications
-        $data = $request->except('surat_sakit');
+        $data = array_merge($request->except('surat_sakit'), [
+            'nama_lengkap' => $karyawan->nama_lengkap,
+        ]);
         $type = 'Mengajukan Cuti';
         $path = '/pengajuancuti';
 
-        foreach ($users as $user) {
+        foreach ($approvers as $approver) {
             NotificationFacade::send(
-                $user,
-                new PengajuanCutiNotification($data, $path, $type, $user->id)
+                $approver,
+                new PengajuanCutiNotification($data, $path, $type, $approver->id)
             );
         }
 
         $people = [];
-        // Add the backup karyawan values from the request, excluding '-' values
-        if ($request->backup_karyawan1 !== '-') {
+        // Add the backup karyawan values from the request, excluding empty/'-' values
+        if (!empty($request->backup_karyawan1) && $request->backup_karyawan1 !== '-') {
             $people[] = $request->backup_karyawan1;
         }
 
-        if ($request->backup_karyawan2 !== '-') {
+        if (!empty($request->backup_karyawan2) && $request->backup_karyawan2 !== '-') {
             $people[] = $request->backup_karyawan2;
         }
 
-        // Retrieve users based on the filtered list of kode_karyawan
-        $users = User::whereHas('karyawan', function ($query) use ($people) {
-            $query->whereIn('kode_karyawan', $people);
-        })->get();
+        $backupUsers = !empty($people)
+            ? User::where('status_akun', '1')
+                ->whereHas('karyawan', function ($query) use ($people) {
+                    $query->whereIn('kode_karyawan', $people);
+                })
+                ->get()
+                ->reject(fn ($u) => (int) $u->karyawan_id === (int) $karyawan->id)
+                ->unique('id')
+            : collect();
 
-        // Send notifications
-        $data = $request->except('surat_sakit');
-        $type = 'Meminta anda untuk menggantikan posisi nya dikarenakan';
-        $path = '/pengajuancuti';
+        $backupType = 'Meminta anda untuk menggantikan posisi nya dikarenakan';
 
-        foreach ($users as $user) {
-            $receiverId = $user->id;
-            NotificationFacade::send($user, new CutiExchangeNotification($data, $path, $type, $receiverId));
+        foreach ($backupUsers as $backupUser) {
+            NotificationFacade::send(
+                $backupUser,
+                new CutiExchangeNotification($data, $path, $backupType, $backupUser->id)
+            );
         }
-
 
         return redirect()->route('pengajuancuti.index')->with(['success' => 'Data Berhasil Disimpan!']);
     }
@@ -252,13 +288,22 @@ class PengajuancutiController extends Controller
     public function show($id)
     {
         $suratperjalanan = pengajuancuti::with('karyawan')->findOrFail($id);
-        // return $suratperjalanan;
         $divisi = $suratperjalanan->karyawan->divisi;
         $jabatan = $suratperjalanan->karyawan->jabatan;
-        if ($jabatan === 'SPV Sales' || $jabatan === 'Office Manager' || $jabatan === 'Education Manager' || $jabatan === 'Koordinator Office') {
+        $manager = null;
+
+        if ($jabatan === 'GM' || $jabatan === 'General Manager') {
+            $manager = karyawan::where('jabatan', 'Direktur Utama')->first();
+        } elseif (
+            in_array($jabatan, self::ATASAN_JABATANS, true)
+            || in_array((int) $suratperjalanan->id_karyawan, $this->pengajuanCutiGM, true)
+        ) {
             $manager = karyawan::where('jabatan', 'GM')->first();
         } elseif ($divisi == 'Office') {
-            $manager = karyawan::where('jabatan', 'Koordinator Office')->first();
+            $manager = karyawan::where('jabatan', 'Koordinator Office')
+                ->whereHas('user', fn ($q) => $q->where('status_akun', '1'))
+                ->first()
+                ?? karyawan::where('jabatan', 'GM')->first();
         } elseif ($divisi == 'IT Service Management') {
             $manager = karyawan::where('jabatan', 'Koordinator ITSM')->first();
         } elseif ($divisi == 'Sales & Marketing') {
@@ -266,9 +311,15 @@ class PengajuancutiController extends Controller
         } elseif ($divisi == 'Education') {
             $manager = karyawan::where('jabatan', 'Education Manager')->first();
         }
-        $hrd = karyawan::where('jabatan', 'HRD')->first();
-        // $office_manager = karyawan::where('jabatan', 'Office Manager')->first();
-        $office_manager = karyawan::where('jabatan', 'Koordinator Office')->first();
+
+        $hrd = karyawan::where('jabatan', 'HRD')
+            ->whereHas('user', fn ($q) => $q->where('status_akun', '1'))
+            ->first()
+            ?? karyawan::where('jabatan', 'HRD')->first();
+        $office_manager = karyawan::where('jabatan', 'Koordinator Office')
+            ->whereHas('user', fn ($q) => $q->where('status_akun', '1'))
+            ->first()
+            ?? karyawan::where('jabatan', 'GM')->first();
         $orang1 = karyawan::where('kode_karyawan', $suratperjalanan->backup_karyawan1)->first();
         $orang1 = $orang1->nama_lengkap ?? '-';
         $orang2 = karyawan::where('kode_karyawan', $suratperjalanan->backup_karyawan2)->first();
@@ -280,8 +331,11 @@ class PengajuancutiController extends Controller
     public function update(Request $request, $id)
     {
         $post = pengajuancuti::findOrFail($id);
-        $jabatan = auth()->user()->jabatan;
+        $actor = auth()->user();
+        $isHrAdmin = $actor->hasAnyPermission(['Rekap Cuti', 'View HR']) || $actor->hasAnyRole(['HRD', 'GM', 'Direktur Utama', 'Direktur']);
         if ($request->has('jenis_update') && $request->jenis_update == 'edit_data') {
+            $isOwner = (int) $post->id_karyawan === (int) $actor->karyawan_id;
+            abort_unless($isOwner || $isHrAdmin, 403, 'Anda tidak diizinkan mengubah pengajuan cuti ini.');
 
             $rules = [
                 'alasan'      => 'required|string',
@@ -355,12 +409,18 @@ class PengajuancutiController extends Controller
 
         $bolehApprove = false;
 
-        if (in_array($jabatan, ['Office Manager', 'Koordinator Office', 'Education Manager', 'SPV Sales', 'Koordinator ITSM'])) {
-            $bolehApprove = true;
-        } elseif ($jabatan == 'GM') {
-            $karyawanYangMengajukan = karyawan::findOrFail($post->id_karyawan);
-            if ($karyawanYangMengajukan->divisi === 'Office' || in_array($karyawanYangMengajukan->id, $this->pengajuanCutiGM)) {
+        if ((int) $post->id_karyawan !== (int) $actor->karyawan_id) {
+            if ($actor->can('Approval Cuti') || $actor->hasAnyRole(['Office Manager', 'Koordinator Office', 'Education Manager', 'SPV Sales', 'Koordinator ITSM', 'Direktur Utama', 'Direktur'])) {
                 $bolehApprove = true;
+            } elseif ($actor->hasRole('GM')) {
+                $karyawanYangMengajukan = karyawan::findOrFail($post->id_karyawan);
+                if (
+                    $karyawanYangMengajukan->divisi === 'Office'
+                    || in_array((int) $karyawanYangMengajukan->id, $this->pengajuanCutiGM, true)
+                    || in_array($karyawanYangMengajukan->jabatan, self::ATASAN_JABATANS, true)
+                ) {
+                    $bolehApprove = true;
+                }
             }
         }
 
@@ -379,33 +439,39 @@ class PengajuancutiController extends Controller
         ]);
 
         // Proses Pengurangan Kuota & Notifikasi
-        $karyawan = karyawan::findOrFail($post->id_karyawan);
-        $HRD = karyawan::where('jabatan', 'HRD')->first();
+        $karyawan = karyawan::with('user')->findOrFail($post->id_karyawan);
 
-        if ($post->tipe === 'Cuti' && $post->approval_manager === '1') {
+        if ($post->tipe === 'Cuti' && (string) $post->approval_manager === '1') {
             $durasi = $post->durasi;
             $karyawan->decrement('cuti', $durasi);
         }
 
-        $users = User::whereHas('karyawan', function ($query) use ($karyawan, $HRD) {
-            $query->whereIn('kode_karyawan', [$karyawan->kode_karyawan, $HRD->kode_karyawan]);
-        })->get();
+        $recipients = collect();
+        if ($karyawan->user && (string) $karyawan->user->status_akun === '1') {
+            $recipients->push($karyawan->user);
+        }
+        foreach ($this->getActiveUsersByRolesOrJabatan(['HRD']) as $hrdUser) {
+            $recipients->push($hrdUser);
+        }
+
+        $recipients = $recipients
+            ->unique('id')
+            ->reject(fn ($recipient) => (int) $recipient->id === (int) $actor->id);
 
         $data = $post;
         $to = $karyawan->nama_lengkap;
         $path = '/pengajuancuti';
 
-        foreach ($users as $user) {
-            $receiverId = $user->id;
-            NotificationFacade::send($user, new ApprovalCutiNotification($data, $path, $to, $receiverId));
+        foreach ($recipients as $recipient) {
+            NotificationFacade::send($recipient, new ApprovalCutiNotification($data, $path, $to, $recipient->id));
         }
 
         if ($request->ajax()) {
             return response()->json(['success' => 'Status Approval diperbarui!']);
         }
 
-        $lastPage = $request->input('last_page', 0);
-        return redirect()->route('pengajuancuti.index') . '?page=' . ($lastPage + 1);
+        $lastPage = (int) $request->input('last_page', 0);
+        return redirect()->to(route('pengajuancuti.index') . '?page=' . ($lastPage + 1));
     }
 
 
@@ -418,6 +484,11 @@ class PengajuancutiController extends Controller
     public function destroy($id)
     {
         $post = pengajuancuti::with('karyawan')->findOrFail($id);
+        $actor = auth()->user();
+        $isOwnerPending = (int) $post->id_karyawan === (int) $actor->karyawan_id && (string) $post->approval_manager === '0';
+        $isHrAdmin = $actor->hasAnyPermission(['Rekap Cuti', 'View HR']) || $actor->hasAnyRole(['HRD', 'GM', 'Direktur Utama', 'Direktur']);
+
+        abort_unless($isOwnerPending || $isHrAdmin, 403, 'Anda tidak diizinkan menghapus pengajuan cuti ini.');
 
         $cuti = $post->karyawan->cuti;
         $tambah_cuti = $post->durasi;

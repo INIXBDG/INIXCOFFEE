@@ -240,24 +240,43 @@ class apiController extends Controller
 
     public function getUserall()
     {
-        // $registrasi = Registrasi::with('rkm', 'peserta.perusahaan', 'materi')->get();
-        $user = User::with('karyawan')->where('status_akun', '1')->get();
+        $actor = auth()->user();
+        abort_unless(
+            $actor !== null && $actor->hasAnyPermission([
+                'View DataKaryawan',
+                'View RekapAbsensi',
+                'View Tunjangan',
+                'Create Tunjangan',
+                'View HR',
+                'Managament Gaji',
+                'Akses Development',
+            ]),
+            403,
+            'Anda tidak memiliki izin untuk mengakses daftar karyawan.'
+        );
+
+        $user = User::select(['id', 'username', 'jabatan', 'status_akun', 'karyawan_id', 'id_instruktur', 'id_sales'])
+            ->with(['karyawan:id,nip,nama_lengkap,jabatan,divisi,kode_karyawan,cuti,status_aktif'])
+            ->where('status_akun', '1')
+            ->get();
 
         return response()->json([
             'success' => true,
-            'message' => 'List perusahaan',
+            'message' => 'List karyawan',
             'data' => $user,
         ]);
     }
 
     public function getUserProject()
     {
-        // $registrasi = Registrasi::with('rkm', 'peserta.perusahaan', 'materi')->get();
-        $user = karyawan::with('user')->whereIn('divisi', ['Education', 'IT Service Management'])->get();
+        $user = karyawan::select(['id', 'nama_lengkap', 'jabatan', 'divisi', 'kode_karyawan'])
+            ->with(['user:id,username,jabatan,karyawan_id,status_akun'])
+            ->whereIn('divisi', ['Education', 'IT Service Management'])
+            ->get();
 
         return response()->json([
             'success' => true,
-            'message' => 'List perusahaan',
+            'message' => 'List user project',
             'data' => $user,
         ]);
     }

@@ -30,6 +30,7 @@ class ThrController extends Controller
 
     public function __construct()
     {
+        $this->middleware(['auth', 'permission:View HR|Managament Gaji']);
         $this->middleware(function ($request, $next) {
             $this->ensureColumns();
             return $next($request);
@@ -112,7 +113,7 @@ class ThrController extends Controller
             return response()->json(
                 [
                     'status' => 'error',
-                    'message' => 'Gagal memuat daftar periode THR: ' . $e->getMessage(),
+                    'message' => 'Gagal memuat daftar periode THR. Silakan coba lagi.',
                 ],
                 500,
             );

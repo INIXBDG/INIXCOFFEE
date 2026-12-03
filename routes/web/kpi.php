@@ -66,7 +66,9 @@ Route::prefix('kpi-data')->name('kpi.')->group(function () {
     Route::get('/assistant-routes', [TargetKPIController::class, 'getAssistantRoutesByJabatan'])->name('assistantRoutes');
     Route::post('/update-manual-value', [TargetKPIController::class, 'manualValue'])->name('manualValue');
     Route::post('/update-gap-kompetensi', [TargetKPIController::class, 'updateGapKompetensi'])->name('updateGapKompetensi');
-    Route::get('/cleaning-database', [TargetKPIController::class, 'cleaningDatabase'])->name('cleaningDatabase');
+    Route::post('/cleaning-database', [TargetKPIController::class, 'cleaningDatabase'])
+        ->middleware('permission:Akses Development')
+        ->name('cleaningDatabase');
 
     Route::prefix('karyawan')->name('karyawan.')->group(function () {
         Route::get('/get', [TargetKPIController::class, 'getDataTarget'])->name('get');

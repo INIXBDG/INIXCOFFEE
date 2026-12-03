@@ -42,6 +42,7 @@ class payrollController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View HR|Managament Gaji');
     }
 
     public function index()
@@ -111,9 +112,11 @@ class payrollController extends Controller
                 ],
             ]);
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Payroll getData error', ['error' => $e->getMessage()]);
+
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal memuat data payroll: ' . $e->getMessage(),
+                'message' => 'Gagal memuat data payroll. Silakan coba lagi.',
             ], 500);
         }
     }

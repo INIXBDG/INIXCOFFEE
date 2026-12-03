@@ -105,12 +105,15 @@
                             data-bs-target="#modalBuatTarget">
                             <i class="fa-solid fa-plus"></i> <span>Buat Target Baru</span>
                         </button>
-                        @if (Auth()->user()->jabatan === 'Koordinator ITSM')
-                            <a href="{{ route('kpi.cleaningDatabase') }}" class="btn-action warning"
-                                onclick="return confirm('Apakah Anda BENAR-BENAR yakin ingin menghapus SELURUH data dari tabel database? Tindakan ini permanen dan tidak dapat dibatalkan!');">
-                                <i class="fa-solid fa-broom"></i> <span>Database Cleaning</span>
-                            </a>
-                        @endif
+                        @can('Akses Development')
+                            <form method="POST" action="{{ route('kpi.cleaningDatabase') }}" class="d-inline"
+                                onsubmit="return confirm('Apakah Anda BENAR-BENAR yakin ingin menghapus SELURUH data dari tabel database? Tindakan ini permanen dan tidak dapat dibatalkan!');">
+                                @csrf
+                                <button type="submit" class="btn-action warning">
+                                    <i class="fa-solid fa-broom"></i> <span>Database Cleaning</span>
+                                </button>
+                            </form>
+                        @endcan
                         <button type="button" class="btn-action success" data-bs-toggle="modal"
                             data-bs-target="#ModalImport">
                             <i class="fa-solid fa-file-import"></i> <span>Import Data</span>

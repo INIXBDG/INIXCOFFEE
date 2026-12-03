@@ -79,6 +79,7 @@ class MasterKaryawanController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View HR');
     }
 
     public function index()
@@ -960,6 +961,10 @@ class MasterKaryawanController extends Controller
     private function guard(): ?JsonResponse
     {
         $hr = app(\App\Http\Controllers\HR\HRController::class);
+
+        if (!$hr->isHrd()) {
+            return response()->json(['message' => 'Akses ditolak.'], 403);
+        }
 
         if (!$hr->unlocked()) {
             return response()->json(['message' => 'Terkunci.'], 423);

@@ -245,17 +245,18 @@
                             </small>`;
 
                             // Evaluasi status duplikat
+                            var safeNama = window.escapeHtml(data);
                             if (row.isDuplicate) {
-                                return `<span class="text-danger fw-bold">${data} (Duplikat)</span>` + countBadge;
+                                return `<span class="text-danger fw-bold">${safeNama} (Duplikat)</span>` + countBadge;
                             } else {
-                                return `<span class="fw-bold">${data}</span>` + countBadge;
+                                return `<span class="fw-bold">${safeNama}</span>` + countBadge;
                             }
                         }
                     },
                     
-                    { "data": "kategori_perusahaan" },
-                    { "data": "lokasi" },
-                    { "data": "sales_key" },
+                    { "data": "kategori_perusahaan", "render": $.fn.dataTable.render.text() },
+                    { "data": "lokasi", "render": $.fn.dataTable.render.text() },
+                    { "data": "sales_key", "render": $.fn.dataTable.render.text() },
                     {
                         "data": null,
                         "render": function(data, type, row) {

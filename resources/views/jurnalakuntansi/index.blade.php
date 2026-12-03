@@ -950,53 +950,54 @@
                     var akunText = data.no_accounting ? (data.no_accounting.no + ' - ' + data.no_accounting.nama_akun) : (data.no_akun || '-');
                     var tglTransaksi = new Date(data.tanggal_transaksi).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
 
+                    var esc = window.escapeHtml;
                     var html = '<h6 class="fw-bold text-primary border-bottom pb-2 mb-3"><i class="fas fa-file-invoice-dollar me-2"></i>Informasi Utama Transaksi</h6>';
                     html += '<table class="table table-bordered table-striped table-sm mb-4">';
-                    html += `<tr><th width="35%" class="bg-light">Nomor KK</th><td>${data.nomor_kk || '-'}</td></tr>`;
-                    html += `<tr><th class="bg-light">Tanggal Transaksi</th><td>${tglTransaksi}</td></tr>`;
+                    html += `<tr><th width="35%" class="bg-light">Nomor KK</th><td>${esc(data.nomor_kk || '-')}</td></tr>`;
+                    html += `<tr><th class="bg-light">Tanggal Transaksi</th><td>${esc(tglTransaksi)}</td></tr>`;
 
-                    let keterangan = data.keterangan || '-';
+                    let keteranganHtml = esc(data.keterangan || '-');
                     try {
                         let parsed = JSON.parse(data.keterangan);
 
                         if (Array.isArray(parsed)) {
-                            keterangan = parsed[0] || '-';
+                            keteranganHtml = esc(parsed[0] || '-');
 
                             if (parsed.length > 1) {
-                                keterangan += '<br>';
+                                keteranganHtml += '<br>';
 
                                 parsed.slice(1).forEach(function (item) {
-                                    keterangan += `${item}<br>`;
+                                    keteranganHtml += `${esc(item)}<br>`;
                                 });
                             }
                         }
                     } catch (e) {
                         console.log('Keterangan bukan JSON, menggunakan string biasa.');
                     }
-                    html += `<tr><th class="bg-light">Keterangan</th> <td>${keterangan}</td></tr>`;
+                    html += `<tr><th class="bg-light">Keterangan</th> <td>${keteranganHtml}</td></tr>`;
 
-                    html += `<tr><th class="bg-light">No. Akun</th><td>${akunText}</td></tr>`;
-                    html += `<tr><th class="bg-light">Debit</th><td class="text-success fw-bold">${formatRupiah(data.debit)}</td></tr>`;
-                    html += `<tr><th class="bg-light">Kredit</th><td class="text-danger fw-bold">${formatRupiah(data.kredit)}</td></tr>`;
+                    html += `<tr><th class="bg-light">No. Akun</th><td>${esc(akunText)}</td></tr>`;
+                    html += `<tr><th class="bg-light">Debit</th><td class="text-success fw-bold">${esc(formatRupiah(data.debit))}</td></tr>`;
+                    html += `<tr><th class="bg-light">Kredit</th><td class="text-danger fw-bold">${esc(formatRupiah(data.kredit))}</td></tr>`;
                     html += '</table>';
 
                     if (data.list_pengajuan && data.list_pengajuan.length > 0) {
                         html += `<h6 class="fw-bold text-success border-bottom pb-2 mt-4 mb-3"><i class="fas fa-box-open me-2"></i>Detail Referensi: Pengajuan Barang (${data.list_pengajuan.length})</h6>`;
                         data.list_pengajuan.forEach((pengajuan, index) => {
-                            if (data.list_pengajuan.length > 1) html += `<div class="bg-light p-2 mb-2 border-start border-success border-4 fw-bold">Pengajuan #${index + 1} (ID: ${pengajuan.id})</div>`;
+                            if (data.list_pengajuan.length > 1) html += `<div class="bg-light p-2 mb-2 border-start border-success border-4 fw-bold">Pengajuan #${index + 1} (ID: ${esc(pengajuan.id)})</div>`;
                             html += '<table class="table table-bordered table-sm mb-3">';
-                            html += `<tr><th width="35%" class="bg-light">Pemohon</th><td>${pengajuan.karyawan.nama_lengkap ?? '-'}</td></tr>`;
-                            html += `<tr><th width="35%" class="bg-light">Tipe</th><td>${pengajuan.tipe || '-'}</td></tr>`;
-                            html += `<tr><th class="bg-light">Tgl Pencairan</th><td>${pengajuan.tanggal_pencairan || '-'}</td></tr>`;
-                            if (pengajuan.invoice) html += `<tr><th class="bg-light">Invoice</th><td><a href="/storage/${pengajuan.invoice}" target="_blank" class="btn btn-xs btn-primary py-0">Lihat File</a></td></tr>`;
-                            if (pengajuan.bukti) html += `<tr><th class="bg-light">Bukti</th><td><a href="/storage/${pengajuan.bukti}" target="_blank" class="btn btn-xs btn-primary py-0">Lihat File</a></td></tr>`;
+                            html += `<tr><th width="35%" class="bg-light">Pemohon</th><td>${esc(pengajuan.karyawan?.nama_lengkap ?? '-')}</td></tr>`;
+                            html += `<tr><th width="35%" class="bg-light">Tipe</th><td>${esc(pengajuan.tipe || '-')}</td></tr>`;
+                            html += `<tr><th class="bg-light">Tgl Pencairan</th><td>${esc(pengajuan.tanggal_pencairan || '-')}</td></tr>`;
+                            if (pengajuan.invoice) html += `<tr><th class="bg-light">Invoice</th><td><a href="/storage/${esc(encodeURI(String(pengajuan.invoice)))}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary py-0">Lihat File</a></td></tr>`;
+                            if (pengajuan.bukti) html += `<tr><th class="bg-light">Bukti</th><td><a href="/storage/${esc(encodeURI(String(pengajuan.bukti)))}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary py-0">Lihat File</a></td></tr>`;
                             html += '</table>';
                             if (pengajuan.detail && pengajuan.detail.length > 0) {
                                 html += '<div class="ms-3 mb-4"><table class="table table-bordered table-sm align-middle text-center" style="font-size:0.85rem;">';
                                 html += '<thead class="table-secondary"><tr><th>Nama Barang</th><th>Qty</th><th>Harga</th><th>Total</th></tr></thead><tbody>';
                                 pengajuan.detail.forEach(det => {
                                     let subtotal = parseFloat(det.qty) * parseFloat(det.harga);
-                                    html += `<tr><td class="text-start">${det.nama_barang}</td><td>${det.qty}</td><td class="text-end">${formatRupiah(det.harga)}</td><td class="text-end fw-bold">${formatRupiah(subtotal)}</td></tr>`;
+                                    html += `<tr><td class="text-start">${esc(det.nama_barang)}</td><td>${esc(det.qty)}</td><td class="text-end">${esc(formatRupiah(det.harga))}</td><td class="text-end fw-bold">${esc(formatRupiah(subtotal))}</td></tr>`;
                                 });
                                 html += '</tbody></table></div>';
                             }
@@ -1011,10 +1012,12 @@
                             let val = data.net_sales[key];
                             if (!val || key === 'id' || key.includes('id_') || key === 'bukti') continue;
                             let label = key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-                            if (currencyKeys.includes(key)) val = `<span class="fw-bold text-dark">${formatRupiah(val)}</span>`;
-                            html += `<tr><th width="35%" class="bg-light">${label}</th><td>${val}</td></tr>`;
+                            let renderedVal = currencyKeys.includes(key)
+                                ? `<span class="fw-bold text-dark">${esc(formatRupiah(val))}</span>`
+                                : esc(val);
+                            html += `<tr><th width="35%" class="bg-light">${esc(label)}</th><td>${renderedVal}</td></tr>`;
                         }
-                        if (data.net_sales.bukti) html += `<tr><th width="35%" class="bg-light">Bukti Transaksi</th><td><a href="/storage/${data.net_sales.bukti}" target="_blank" class="btn btn-sm btn-info">Lihat File</a></td></tr>`;
+                        if (data.net_sales.bukti) html += `<tr><th width="35%" class="bg-light">Bukti Transaksi</th><td><a href="/storage/${esc(encodeURI(String(data.net_sales.bukti)))}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-info">Lihat File</a></td></tr>`;
                         html += '</tbody></table>';
                     }
 
@@ -1023,14 +1026,14 @@
                         html += `<h6 class="fw-bold text-danger border-bottom pb-2 mt-4 mb-3"><i class="fas fa-plane-departure me-2"></i>Detail Referensi: Surat Perjalanan</h6>`;
                         html += '<table class="table table-bordered table-sm mb-4"><tbody>';
                         let sp = data.surat_perjalanan;
-                        html += `<tr><th width="35%" class="bg-light">Nama Karyawan</th><td>${sp.karyawan ? sp.karyawan.nama_lengkap : '-'}</td></tr>`;
-                        html += `<tr><th width="35%" class="bg-light">Divisi</th><td>${sp.karyawan ? sp.karyawan.divisi : '-'}</td></tr>`;
-                        html += `<tr><th class="bg-light">Tipe</th><td>${sp.tipe || '-'}</td></tr>`;
-                        html += `<tr><th class="bg-light">Tujuan</th><td>${sp.tujuan || '-'}</td></tr>`;
-                        html += `<tr><th class="bg-light">Alasan</th><td>${sp.alasan || '-'}</td></tr>`;
-                        html += `<tr><th class="bg-light">Tanggal Berangkat</th><td>${sp.tanggal_berangkat ? new Date(sp.tanggal_berangkat).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '-'}</td></tr>`;
-                        html += `<tr><th class="bg-light">Tanggal Pulang</th><td>${sp.tanggal_pulang ? new Date(sp.tanggal_pulang).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '-'}</td></tr>`;
-                        html += `<tr><th class="bg-light">Total</th><td class="fw-bold text-danger">${formatRupiah(sp.total)}</td></tr>`;
+                        html += `<tr><th width="35%" class="bg-light">Nama Karyawan</th><td>${esc(sp.karyawan ? sp.karyawan.nama_lengkap : '-')}</td></tr>`;
+                        html += `<tr><th width="35%" class="bg-light">Divisi</th><td>${esc(sp.karyawan ? sp.karyawan.divisi : '-')}</td></tr>`;
+                        html += `<tr><th class="bg-light">Tipe</th><td>${esc(sp.tipe || '-')}</td></tr>`;
+                        html += `<tr><th class="bg-light">Tujuan</th><td>${esc(sp.tujuan || '-')}</td></tr>`;
+                        html += `<tr><th class="bg-light">Alasan</th><td>${esc(sp.alasan || '-')}</td></tr>`;
+                        html += `<tr><th class="bg-light">Tanggal Berangkat</th><td>${esc(sp.tanggal_berangkat ? new Date(sp.tanggal_berangkat).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '-')}</td></tr>`;
+                        html += `<tr><th class="bg-light">Tanggal Pulang</th><td>${esc(sp.tanggal_pulang ? new Date(sp.tanggal_pulang).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' }) : '-')}</td></tr>`;
+                        html += `<tr><th class="bg-light">Total</th><td class="fw-bold text-danger">${esc(formatRupiah(sp.total))}</td></tr>`;
                         html += '</tbody></table>';
                     }
 
