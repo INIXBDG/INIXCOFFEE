@@ -208,7 +208,7 @@ class feedbackController extends Controller
 
 				'pelayanan' => $avg([
 					$feedback->P1, $feedback->P2, $feedback->P3, $feedback->P4,
-					$feedback->P5, $feedback->P6, $feedback->P7
+					$feedback->P5, $feedback->P6, $feedback->P7, $feedback->P8
 				]),
 
 				'fasilitas' => $avg([

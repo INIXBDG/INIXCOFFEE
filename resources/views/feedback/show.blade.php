@@ -13,7 +13,7 @@
                     @endif
                 <h5 class="card-title">Detail Feedbacks</h5>
                     {{-- {{ $post }} --}}
-                        @foreach($post as $groupIndex => $group)
+                    @foreach($post as $groupIndex => $group)
                         <div class="row" style="height: 500px">
                             <div class="col-lg-5 col-md-12 col-sm-12">
                                 <!-- Data Materi dan Pelaksanaan -->
@@ -240,6 +240,10 @@
                                                                     <tr>
                                                                         <td style="text-align: left;">Kualitas makanan dan minuman</td>
                                                                         <td>{{ $feedback['datafeedbacks']['P7'] }}</td>
+                                                                    </tr>
+                                                                    <tr>
+                                                                        <td style="text-align: left;">Layanan Antar Jemput Peserta</td>
+                                                                        <td>{{ $feedback['datafeedbacks']['P8'] }}</td>
                                                                     </tr>
                                                                     <tr>
                                                                         <td style="text-align: left;"><h5>Fasilitas Laboratorium</h5></td>
