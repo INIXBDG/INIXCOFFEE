@@ -206,8 +206,9 @@ class FeedbackAPIController extends Controller
     public function cekSouvenir($id, $ids)
     {
         $sopenir = souvenirpeserta::where('id_rkm', $id)->where('id_regist', $ids)->first();
-        $NoneSouvenir = RKM::findOrFail($id);
-        if($NoneSouvenir->souvenir == false){
+        $rkm = RKM::findOrFail($id); // findOrFail sudah melempar 404 kalau data tidak ada
+
+        if (!$rkm->souvenir) {
             return response()->json([
                 'status' => 'skipped',
                 'title' => 'Selamat!',
@@ -221,67 +222,70 @@ class FeedbackAPIController extends Controller
                 'title' => 'Mohon Maaf',
                 'text' => 'Anda sudah mengisi feedback/souvenir ini, silahkan ke halaman utama!',
             ], 500);
-        } else {
-            $rkm = RKM::findOrFail($id);
-            $harga_jual = intval($rkm->harga_jual);
+        }
 
-            if($rkm){
-                $souvenirs = souvenir::where('min_harga_pelatihan', '<=', $harga_jual)
-                    ->where('max_harga_pelatihan', '>=', $harga_jual)
+        $harga_jual = intval($rkm->harga_jual);
+
+        $adaAllItem = souvenir::where('nama_souvenir', 'All Item')
+            ->where('min_harga_pelatihan', '<=', $harga_jual)
+            ->where('max_harga_pelatihan', '>=', $harga_jual)
+            ->exists();
+
+        if ($adaAllItem) {
+            $souvenirs = souvenir::where('nama_souvenir', '!=', 'All Item')
+                ->where('nama_souvenir', '!=', 'TEST')
+                ->where('stok', '>', 0)
+                ->orderBy('min_harga_pelatihan', 'asc')
+                ->get();
+        } else {
+            $souvenirs = souvenir::where('min_harga_pelatihan', '<=', $harga_jual)
+                ->where('max_harga_pelatihan', '>=', $harga_jual)
+                ->where('stok', '>', 0)
+                ->orderBy('min_harga_pelatihan', 'asc')
+                ->get();
+
+            // Fallback kalau tidak ada tier yang cocok
+            if ($souvenirs->isEmpty()) {
+                $souvenirs = souvenir::whereBetween('min_harga_pelatihan', [6000000, 15000000])
                     ->where('stok', '>', 0)
                     ->orderBy('min_harga_pelatihan', 'asc')
                     ->get();
-
-                if ($souvenirs->isEmpty()) {
-                    $souvenirs = souvenir::whereBetween('min_harga_pelatihan', [6000000, 15000000])
-                        ->where('stok', '>', 0)
-                        ->orderBy('min_harga_pelatihan', 'asc')
-                        ->get();
-                }
             }
-
-            // =======================================================
-            // CASE: Tidak Sesuai
-            // =======================================================
-            else {
-                return response()->json([
-                    'status' => 'error',
-                    'title' => 'Mohon Maaf',
-                    'text' => 'Data tidak sesuai. Silahkan Hubungi Administrator!',
-                ], 500);
-            }
-
-            // =======================================================
-            // Grouping souvenir berdasarkan nama + size
-            // =======================================================
-            $groupedSouvenirs = [];
-
-            foreach ($souvenirs as $souvenir) {
-                $namaBase = explode(' - ', $souvenir->nama_souvenir);
-                $baseName = $namaBase[0];
-                $size = isset($namaBase[1]) ? trim($namaBase[1]) : null;
-
-                if (!isset($groupedSouvenirs[$baseName])) {
-                    $groupedSouvenirs[$baseName] = [
-                        'nama_souvenir' => $baseName,
-                        'harga' => $souvenir->harga,
-                        'min_harga_pelatihan' => $souvenir->min_harga_pelatihan,
-                        'max_harga_pelatihan' => $souvenir->max_harga_pelatihan,
-                        'stok' => $souvenir->stok,
-                        'foto' => base64_encode($souvenir->blob_foto),
-                        'sizes' => []
-                    ];
-                }
-
-                if ($size) {
-                    $groupedSouvenirs[$baseName]['sizes'][] = [
-                        'size' => $size,
-                        'stok' => (int) $souvenir->stok
-                    ];
-                }
-            }
-
-            return response()->json(array_values($groupedSouvenirs));
         }
+
+        // =======================================================
+        // Grouping souvenir berdasarkan nama + size
+        // =======================================================
+        $groupedSouvenirs = [];
+
+        foreach ($souvenirs as $souvenir) {
+            $namaBase = explode(' - ', $souvenir->nama_souvenir);
+            $baseName = $namaBase[0];
+            $size = isset($namaBase[1]) ? trim($namaBase[1]) : null;
+
+            if (!isset($groupedSouvenirs[$baseName])) {
+                $groupedSouvenirs[$baseName] = [
+                    'nama_souvenir' => $baseName,
+                    'harga' => $souvenir->harga,
+                    'min_harga_pelatihan' => $souvenir->min_harga_pelatihan,
+                    'max_harga_pelatihan' => $souvenir->max_harga_pelatihan,
+                    'stok' => 0,
+                    'foto' => base64_encode($souvenir->blob_foto ?? ''),
+                    'sizes' => [],
+                ];
+            }
+
+            // Total stok = jumlah semua size
+            $groupedSouvenirs[$baseName]['stok'] += (int) $souvenir->stok;
+
+            if ($size) {
+                $groupedSouvenirs[$baseName]['sizes'][] = [
+                    'size' => $size,
+                    'stok' => (int) $souvenir->stok,
+                ];
+            }
+        }
+
+        return response()->json(array_values($groupedSouvenirs));
     }
 }
