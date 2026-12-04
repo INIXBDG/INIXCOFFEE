@@ -2,7 +2,7 @@
 
 @section('office_contents')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
-    
+
     <link rel="stylesheet" href="https://cdn.datatables.net/2.0.8/css/dataTables.bootstrap5.css">
     <script src="https://cdn.datatables.net/2.0.8/js/dataTables.js"></script>
     <script src="https://cdn.datatables.net/2.0.8/js/dataTables.bootstrap5.js"></script>
@@ -140,6 +140,23 @@
             text-align: right;
         }
 
+        .bukti-thumb {
+            width: 48px;
+            height: 48px;
+            object-fit: cover;
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+            cursor: zoom-in;
+        }
+
+        .bukti-thumb:hover {
+            opacity: .85;
+        }
+
+        #tableKeluar tr.table-active td {
+            background: #eef5ff;
+        }
+
         @media (max-width: 768px) {
             .editable {
                 min-width: 100px !important;
@@ -203,6 +220,7 @@
                                 <th>Notes</th>
                                 <th>PIC</th>
                                 <th>Updated</th>
+                                <th>Bukti</th>
                                 <th>Aksi</th>
                             </tr>
                         </thead>
@@ -263,6 +281,7 @@
                                 <th>Selisih</th>
                                 <th>Notes</th>
                                 <th>PIC</th>
+                                <th>Bukti</th>
                             </tr>
                         </thead>
                         <tbody id="tableStockOpnameLog"></tbody>
@@ -272,51 +291,26 @@
         </div>
         <div class="tab-pane fade" id="keluar" role="tabpanel" aria-labelledby="keluar-tab">
             <div class="stock-card">
-                <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
                     <h6 class="mb-0">Catat Stock Keluar</h6>
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddRow">
-                        <i class="fas fa-plus"></i> Tambah Baris
-                    </button>
+                    <input type="search" id="searchKeluar" class="form-control form-control-sm" style="max-width:240px"
+                        placeholder="Cari barang...">
                 </div>
-                <form id="formStockKeluar">
+                <form id="formStockKeluar" enctype="multipart/form-data">
                     @csrf
                     <div class="table-responsive">
                         <table class="table align-middle" id="tableKeluar">
                             <thead>
                                 <tr>
-                                    <th width="40%">Barang</th>
-                                    <th width="20%">Stock Saat Ini</th>
-                                    <th width="15%">Qty Keluar</th>
-                                    <th width="25%">Catatan</th>
-                                    <th width="5%"></th>
+                                    <th width="5%">Pilih</th>
+                                    <th width="25%">Barang</th>
+                                    <th width="12%">Stock Saat Ini</th>
+                                    <th width="13%">Qty Keluar</th>
+                                    <th width="20%">Catatan</th>
+                                    <th width="25%">Bukti</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                <tr class="row-keluar">
-                                    <td>
-                                        <select name="barang_id[]" class="form-select select-barang" required>
-                                            <option value="">-- Pilih Barang --</option>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <span class="badge bg-light text-dark current-stock">0</span>
-                                    </td>
-                                    <td>
-                                        <input type="number" name="qty_keluar[]" class="form-control qty-input"
-                                            min="1" placeholder="0" required>
-                                    </td>
-                                    <td>
-                                        <input type="text" name="notes_keluar[]" class="form-control"
-                                            placeholder="Opsional">
-                                    </td>
-                                    <td>
-                                        <button type="button" class="btn btn-sm btn-outline-danger btn-remove-row"
-                                            title="Hapus baris">
-                                            <i class="fas fa-trash"></i>
-                                        </button>
-                                    </td>
-                                </tr>
-                            </tbody>
+                            <tbody></tbody>
                         </table>
                     </div>
                     <div class="d-flex justify-content-end gap-2 mt-3">
@@ -353,12 +347,8 @@
                         <div class="form-group mt-3">
                             <label>Kategori</label>
 
-                            <input type="text"
-                                name="kategori"
-                                class="form-control"
-                                list="kategoriList"
-                                placeholder="Pilih atau ketik kategori"
-                                required>
+                            <input type="text" name="kategori" class="form-control" list="kategoriList"
+                                placeholder="Pilih atau ketik kategori" required>
 
                             <datalist id="kategoriList">
                                 <option value="Kebutuhan Kantor">
@@ -369,12 +359,8 @@
                         <div class="form-group mt-3">
                             <label>Satuan</label>
 
-                            <input type="text"
-                                name="satuan"
-                                class="form-control"
-                                list="satuanList"
-                                placeholder="Pilih atau ketik satuan"
-                                required>
+                            <input type="text" name="satuan" class="form-control" list="satuanList"
+                                placeholder="Pilih atau ketik satuan" required>
 
                             <datalist id="satuanList">
                                 <option value="Pcs">
@@ -394,6 +380,10 @@
                                     </option>
                                 @endforeach
                             </select>
+                        </div>
+                        <div class="form-group mt-3">
+                            <label>Bukti Stock Awal <span class="text-danger">*</span></label>
+                            <input type="file" name="bukti" class="form-control" accept="image/*" required>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -443,13 +433,8 @@
                         <div class="form-group mt-3">
                             <label>Kategori</label>
 
-                            <input type="text"
-                                name="kategori"
-                                id="edit_kategori"
-                                class="form-control"
-                                list="editKategoriList"
-                                placeholder="Pilih atau ketik kategori"
-                                required>
+                            <input type="text" name="kategori" id="edit_kategori" class="form-control"
+                                list="editKategoriList" placeholder="Pilih atau ketik kategori" required>
 
                             <datalist id="editKategoriList">
                                 <option value="Kebutuhan Kantor">
@@ -460,13 +445,8 @@
                         <div class="form-group mt-3">
                             <label>Satuan</label>
 
-                            <input type="text"
-                                name="satuan"
-                                id="edit_satuan"
-                                class="form-control"
-                                list="editSatuanList"
-                                placeholder="Pilih atau ketik satuan"
-                                required>
+                            <input type="text" name="satuan" id="edit_satuan" class="form-control"
+                                list="editSatuanList" placeholder="Pilih atau ketik satuan" required>
 
                             <datalist id="editSatuanList">
                                 <option value="Pcs">
@@ -487,6 +467,10 @@
                                     <option value="{{ $k->kode_karyawan }}">{{ $k->nama_lengkap }}</option>
                                 @endforeach
                             </select>
+                        </div>
+                        <div class="form-group mt-3">
+                            <label>Bukti <small class="text-muted">(wajib jika Stock Awal diubah)</small></label>
+                            <input type="file" name="bukti" id="edit_bukti" class="form-control" accept="image/*">
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -537,6 +521,49 @@
     </div>
     <div id="toastNotification" class="toast-notification"></div>
 
+    <!-- Upload bukti (untuk inline stock masuk & baseline) -->
+    <div class="modal fade" id="modalBukti" tabindex="-1" data-bs-backdrop="static">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form id="formBukti">
+                    <div class="modal-header">
+                        <h5 class="modal-title">Upload Bukti</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p id="buktiInfo" class="text-muted small"></p>
+                        <input type="file" id="buktiFile" class="form-control" accept="image/*" required>
+                        <img id="buktiPreviewInput" class="img-fluid rounded mt-3 d-none">
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-primary">Simpan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lihat bukti -->
+    <div class="modal fade" id="modalPreviewBukti" tabindex="-1">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Bukti</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body text-center">
+                    <img id="previewBuktiImg" class="img-fluid rounded">
+                </div>
+                <div class="modal-footer">
+                    <a id="previewBuktiOpen" target="_blank" class="btn btn-outline-secondary btn-sm">
+                        Buka ukuran penuh
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/moment.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/locale/id.min.js"></script>
     <script>
@@ -544,12 +571,13 @@
     </script>
     <script>
         $(document).ready(function() {
-            let oldValue = '';
             let tableStock = null;
             let tableLog = null;
+            let pendingBukti = null;
+            const CSRF = $('meta[name="csrf-token"]').attr('content');
 
             function showLoading() {
-                $('#loadingOverlay').fadeIn();
+                $('#loadingOverlay').css('display', 'flex').hide().fadeIn();
             }
 
             function hideLoading() {
@@ -566,7 +594,7 @@
                 const toast = $(`
                     <div class="toast align-items-center text-white border-0" role="alert" aria-live="assertive" aria-atomic="true" style="background: ${colors[type]}">
                         <div class="d-flex">
-                            <div class="toast-body">${message}</div>
+                            <div class="toast-body">${esc(message)}</div>
                             <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
                         </div>
                     </div>
@@ -578,6 +606,59 @@
                 bsToast.show();
             }
 
+            function esc(s) {
+                return String(s ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function numberFormat(num) {
+                return new Intl.NumberFormat('id-ID').format(num);
+            }
+
+            function errMsg(xhr, fallback) {
+                const errs = xhr.responseJSON?.errors;
+                if (errs) return Object.values(errs)[0][0];
+                return xhr.responseJSON?.error || xhr.responseJSON?.message || fallback;
+            }
+
+            function buktiCell(url, empty = '-') {
+                if (!url) return `<span class="text-muted">${empty}</span>`;
+                return `<img src="${esc(url)}" data-src="${esc(url)}" class="bukti-thumb" alt="Bukti">`;
+            }
+
+            function initTooltips() {
+                var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+                tooltipTriggerList.forEach(function(tooltipTriggerEl) {
+                    bootstrap.Tooltip.getInstance(tooltipTriggerEl)?.dispose();
+                    new bootstrap.Tooltip(tooltipTriggerEl);
+                });
+            }
+
+            function reloadLogTable() {
+                loadLog();
+            }
+
+            function renderKeluar(data) {
+                let html = '';
+                data.forEach(function(item) {
+                    html += `
+                        <tr class="row-keluar">
+                            <td><input type="checkbox" class="form-check-input chk-keluar" value="${item.id}"></td>
+                            <td>${esc(item.nama_barang)}<div class="small text-muted">${esc(item.kode_barang)}</div></td>
+                            <td><span class="badge bg-light text-dark border current-stock">${numberFormat(item.stock_sekarang)}</span></td>
+                            <td><input type="number" class="form-control qty-input" min="1" max="${item.stock_sekarang}" placeholder="0" disabled></td>
+                            <td><input type="text" class="form-control notes-input" maxlength="255" placeholder="Opsional" disabled></td>
+                            <td><input type="file" class="form-control bukti-input" accept="image/*" disabled></td>
+                        </tr>`;
+                });
+                $('#tableKeluar tbody').html(html || '<tr><td colspan="6" class="text-center text-muted py-4">Belum ada barang</td></tr>');
+                $('#searchKeluar').val('');
+            }
+
             function reloadTableStock() {
                 showLoading();
                 $.ajax({
@@ -587,36 +668,36 @@
                         let html = '';
 
                         if (response.length === 0) {
-                            html =
-                                `<tr><td colspan="13" class="text-center py-5 text-muted">Belum ada data stock opname</td></tr>`;
+                            html = `<tr><td colspan="14" class="text-center py-5 text-muted">Belum ada data stock opname</td></tr>`;
                         } else {
                             response.forEach(function(item, index) {
                                 html += `
-                            <tr>
-                                <td>${index + 1}</td>
-                                <td>${item.kode_barang}</td>
-                                <td class="editable" contenteditable="true" data-id="${item.id}" data-field="nama_barang">${item.nama_barang}</td>
-                                <td><span class="badge bg-light text-dark border">${numberFormat(item.stock_awal)}</span></td>
-                                <td class="editable" contenteditable="true" data-id="${item.id}" data-field="stock_masuk" data-placeholder="Isi stock masuk">${item.stock_masuk}</td>
-                                <td><span class="badge bg-secondary text-white">${numberFormat(item.stock_keluar)}</span></td>
-                                <td><span class="badge bg-primary">${numberFormat(item.stock_sekarang)}</span></td>
-                                <td class="editable" contenteditable="true" data-id="${item.id}" data-field="kategori">${item.kategori}</td>
-                                <td class="editable" contenteditable="true" data-id="${item.id}" data-field="satuan">${item.satuan}</td>
-                                <td class="editable" style="min-width: 300px; max-width: 300px; white-space: normal;" contenteditable="true" data-id="${item.id}" data-field="notes" data-placeholder="Kosong">${item.notes || ''}</td>
-                                <td>${item.picData?.nama_lengkap || ''}</td>
-                                <td>${item.updated_at ? moment(item.updated_at).locale('id').fromNow() : '-'}</td>
-                                <td>
-                                    <div class="input-group mb-3">
-                                        <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Action</button>
-                                        <ul class="dropdown-menu">
-                                            <li><button type="button" class="dropdown-item btnEdit" data-bs-toggle="modal" data-bs-target="#modalEditBarang" data-id="${item.id}" data-kode="${item.kode_barang}" data-nama="${item.nama_barang}" data-stock_awal="${item.stock_awal}" data-stock_masuk="${item.stock_masuk}" data-stock_keluar="${item.stock_keluar}" data-kategori="${item.kategori}" data-satuan="${item.satuan}" data-notes="${item.notes}" data-pic="${item.pic}"><i class="fas fa-edit"></i> Edit</button></li>
-                                            <li><button type="button" class="dropdown-item btnSyncBaseline" data-id="${item.id}" data-stock="${item.stock_awal}"><i class="fas fa-sync"></i> Jadikan Baseline</button></li>
-                                            <li><button type="button" class="dropdown-item btnDelete" data-id="${item.id}"><i class="fas fa-trash"></i> Hapus</button></li>
-                                        </ul>
-                                    </div>
-                                </td>
-                            </tr>
-                        `;
+                                    <tr>
+                                        <td>${index + 1}</td>
+                                        <td>${esc(item.kode_barang)}</td>
+                                        <td class="editable" contenteditable="true" data-id="${item.id}" data-field="nama_barang">${esc(item.nama_barang)}</td>
+                                        <td><span class="badge bg-light text-dark border">${numberFormat(item.stock_awal)}</span></td>
+                                        <td class="editable" contenteditable="true" data-id="${item.id}" data-field="stock_masuk" data-placeholder="Isi stock masuk">${item.stock_masuk}</td>
+                                        <td><span class="badge bg-secondary text-white">${numberFormat(item.stock_keluar)}</span></td>
+                                        <td><span class="badge bg-primary">${numberFormat(item.stock_sekarang)}</span></td>
+                                        <td class="editable" contenteditable="true" data-id="${item.id}" data-field="kategori">${esc(item.kategori)}</td>
+                                        <td class="editable" contenteditable="true" data-id="${item.id}" data-field="satuan">${esc(item.satuan)}</td>
+                                        <td class="editable" style="min-width: 300px; max-width: 300px; white-space: normal;" contenteditable="true" data-id="${item.id}" data-field="notes" data-placeholder="Kosong">${esc(item.notes)}</td>
+                                        <td>${esc(item.picData?.nama_lengkap)}</td>
+                                        <td>${item.updated_at ? moment(item.updated_at).locale('id').fromNow() : '-'}</td>
+                                        <td>${buktiCell(item.bukti_url)}</td>
+                                        <td>
+                                            <div class="input-group mb-3">
+                                                <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Action</button>
+                                                <ul class="dropdown-menu">
+                                                    <li><button type="button" class="dropdown-item btnEdit" data-bs-toggle="modal" data-bs-target="#modalEditBarang" data-id="${item.id}" data-kode="${esc(item.kode_barang)}" data-nama="${esc(item.nama_barang)}" data-stock_awal="${item.stock_awal}" data-stock_masuk="${item.stock_masuk}" data-stock_keluar="${item.stock_keluar}" data-kategori="${esc(item.kategori)}" data-satuan="${esc(item.satuan)}" data-notes="${esc(item.notes)}" data-pic="${esc(item.pic)}"><i class="fas fa-edit"></i> Edit</button></li>
+                                                    <li><button type="button" class="dropdown-item btnSyncBaseline" data-id="${item.id}" data-stock="${item.stock_awal}"><i class="fas fa-sync"></i> Jadikan Baseline</button></li>
+                                                    <li><button type="button" class="dropdown-item btnDelete" data-id="${item.id}"><i class="fas fa-trash"></i> Hapus</button></li>
+                                                </ul>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `;
                             });
                         }
 
@@ -644,6 +725,7 @@
                         });
 
                         bindEditableEvents();
+                        renderKeluar(response);
                         initTooltips();
                         hideLoading();
                     },
@@ -654,20 +736,18 @@
                 });
             }
 
-            function numberFormat(num) {
-                return new Intl.NumberFormat('id-ID').format(num);
-            }
-
-            function initTooltips() {
-                var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
-                tooltipTriggerList.forEach(function(tooltipTriggerEl) {
-                    bootstrap.Tooltip.getInstance(tooltipTriggerEl)?.dispose();
-                    new bootstrap.Tooltip(tooltipTriggerEl);
-                });
-            }
-
-            function reloadLogTable() {
-                loadLog();
+            function askBukti(info, url, data, onCancel, onSuccess) {
+                pendingBukti = {
+                    url: url,
+                    data: data,
+                    onCancel: onCancel,
+                    onSuccess: onSuccess,
+                    done: false
+                };
+                $('#buktiInfo').text(info);
+                $('#formBukti')[0].reset();
+                $('#buktiPreviewInput').addClass('d-none').attr('src', '');
+                $('#modalBukti').modal('show');
             }
 
             function bindEditableEvents() {
@@ -682,7 +762,7 @@
 
                 function saveCell(cell, forceSave = false) {
                     if (!cell || !cell.length) return;
-                    
+
                     const newValue = stripHtml(cell[0]);
                     const id = cell.data('id');
                     const field = cell.data('field');
@@ -700,6 +780,27 @@
                             cell.removeClass('saving');
                             return;
                         }
+
+                        const prev = oldValue;
+                        cell.addClass('saving');
+
+                        askBukti(
+                            `Ubah Stock Masuk dari ${prev} menjadi ${numVal}. Upload bukti untuk melanjutkan.`,
+                            "{{ route('office.stockOpname.inlineUpdate') }}", {
+                                id: id,
+                                field: field,
+                                value: numVal
+                            },
+                            function() {
+                                cell.text(prev);
+                                cell.removeClass('saving');
+                            },
+                            function() {
+                                reloadTableStock();
+                                reloadLogTable();
+                            }
+                        );
+                        return;
                     }
 
                     cell.addClass('saving');
@@ -708,21 +809,17 @@
                         url: "{{ route('office.stockOpname.inlineUpdate') }}",
                         type: "POST",
                         data: {
-                            _token: $('meta[name="csrf-token"]').attr('content'),
+                            _token: CSRF,
                             id: id,
                             field: field,
                             value: newValue
                         },
-                        success: function(response) {
+                        success: function() {
                             cell.removeClass('saving').addClass('saved');
                             setTimeout(() => cell.removeClass('saved'), 1200);
-                            if (field === 'stock_masuk') {
-                                reloadTableStock();
-                                reloadLogTable();
-                            }
                         },
-                        error: function() {
-                            showToast('Gagal update data', 'error');
+                        error: function(xhr) {
+                            showToast(errMsg(xhr, 'Gagal update data'), 'error');
                             cell.text(oldValue);
                             cell.removeClass('saving');
                         }
@@ -751,7 +848,10 @@
                     setInputMode(currentCell);
 
                     setTimeout(() => {
-                        this.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        this.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center'
+                        });
                     }, 300);
                 });
 
@@ -790,146 +890,6 @@
                 });
             }
 
-            bindEditableEvents();
-            initTooltips();
-
-            $('#formTambahBarang').off('submit').on('submit', function(e) {
-                e.preventDefault();
-                showLoading();
-
-                $.ajax({
-                    url: "{{ route('office.stockOpname.store') }}",
-                    type: "POST",
-                    data: $(this).serialize(),
-                    success: function(response) {
-                        showToast('Barang berhasil ditambahkan');
-                        $('#modalTambahBarang').modal('hide');
-                        $('#formTambahBarang')[0].reset();
-                        reloadTableStock();
-                        reloadLogTable();
-                    },
-                    error: function(xhr) {
-                        showToast(xhr.responseJSON?.message || 'Gagal menambah barang',
-                            'error');
-                        hideLoading();
-                    }
-                });
-            });
-
-            $('#refreshButton').on('click', function(e) {
-                e.preventDefault();
-                loadLog();
-            });
-
-            $(document).on('click', '.btnEdit', function() {
-                $('#edit_id').val($(this).data('id'));
-                $('#edit_kode_barang').val($(this).data('kode'));
-                $('#edit_nama_barang').val($(this).data('nama'));
-                $('#edit_stock_awal').val($(this).data('stock_awal'));
-                $('#edit_stock_masuk').val($(this).data('stock_masuk'));
-                $('#edit_stock_keluar').val($(this).data('stock_keluar'));
-                $('#edit_kategori').val($(this).data('kategori'));
-                $('#edit_satuan').val($(this).data('satuan'));
-                $('#edit_notes').val($(this).data('notes'));
-                $('#edit_pic').val($(this).data('pic'));
-            });
-
-            $('#formEditBarang').off('submit').on('submit', function(e) {
-                e.preventDefault();
-                showLoading();
-
-                $.ajax({
-                    url: "{{ route('office.stockOpname.update') }}",
-                    type: "POST",
-                    data: $(this).serialize(),
-                    success: function(response) {
-                        showToast('Data berhasil diupdate');
-                        $('#modalEditBarang').modal('hide');
-                        reloadTableStock();
-                        reloadLogTable();
-                    },
-                    error: function(xhr) {
-                        showToast(xhr.responseJSON?.message || 'Gagal update data', 'error');
-                        hideLoading();
-                    }
-                });
-            });
-
-            $(document).on('click', '.btnSyncBaseline', function() {
-                let id = $(this).data('id');
-                let newBaseline = $(this).data('stock');
-
-                showLoading();
-                $.ajax({
-                    url: "{{ route('office.stockOpname.syncBaseline') }}",
-                    type: "POST",
-                    data: {
-                        _token: $('meta[name="csrf-token"]').attr('content'),
-                        id: id,
-                        stock_awal: newBaseline
-                    },
-                    success: function(response) {
-                        showToast('Baseline berhasil diperbarui');
-                        reloadTableStock();
-                    },
-                    error: function() {
-                        showToast('Gagal memperbarui baseline', 'error');
-                        hideLoading();
-                    }
-                });
-            });
-
-            $(document).on('click', '.btnDelete', function() {
-                if (!confirm('Hapus barang ini?')) return;
-
-                let id = $(this).data('id');
-                showLoading();
-
-                $.ajax({
-                    url: "{{ route('office.stockOpname.delete', '') }}/" + id,
-                    type: "DELETE",
-                    headers: {
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                    },
-                    success: function(response) {
-                        showToast('Barang berhasil dihapus');
-                        reloadTableStock();
-                        reloadLogTable();
-                    },
-                    error: function() {
-                        showToast('Gagal menghapus barang', 'error');
-                        hideLoading();
-                    }
-                });
-            });
-
-            $('#formCleanLog').off('submit').on('submit', function(e) {
-                e.preventDefault();
-
-                if (!confirm(
-                        'Yakin ingin menghapus log stock opname? Data yang dihapus tidak bisa dikembalikan!'
-                    )) {
-                    return;
-                }
-
-                showLoading();
-
-                $.ajax({
-                    url: "{{ route('office.stockOpname.cleanLog') }}",
-                    type: "POST",
-                    data: $(this).serialize(),
-                    success: function(response) {
-                        showToast(response.message || 'Log berhasil dihapus');
-                        $('#modalCleanLog').modal('hide');
-                        reloadLogTable();
-                    },
-                    error: function(xhr) {
-                        showToast(xhr.responseJSON?.message || 'Gagal menghapus log', 'error');
-                        hideLoading();
-                    }
-                });
-            });
-
             function loadLog() {
                 showLoading();
 
@@ -937,27 +897,31 @@
                     url: "{{ route('office.stockOpname.getLog') }}",
                     type: 'GET',
                     success: function(response) {
-
                         let html = '';
 
+                        const jenisMap = {
+                            masuk: '<span class="badge bg-success">Masuk</span>',
+                            keluar: '<span class="badge bg-danger">Keluar</span>',
+                            awal: '<span class="badge bg-info text-dark">Stock Awal</span>'
+                        };
+
                         response.forEach(function(item, index) {
-                            const jenisLabel = item.jenis_transaksi === 'masuk' ?
-                                '<span class="badge bg-success">Masuk</span>' :
-                                '<span class="badge bg-danger">Keluar</span>';
+                            const jenisLabel = jenisMap[item.jenis_transaksi] ?? esc(item.jenis_transaksi);
 
                             html += `
-                    <tr>
-                        <td>${index + 1}</td>
-                        <td>${item.updated_at ? moment(item.updated_at).locale('id').format('DD MMMM YYYY HH:mm') : '-'}</td>
-                        <td>${item.barang?.nama_barang ?? '-'}</td>
-                        <td>${jenisLabel}</td>
-                        <td>${item.stock_sebelumnya ?? 0}</td>
-                        <td>${item.stock_hari_ini ?? 0}</td>
-                        <td>${item.selisih ?? 0}</td>
-                        <td>${item.notes ?? '-'}</td>
-                        <td>${item.karyawan?.nama_lengkap ?? '-'}</td>
-                    </tr>
-                `;
+                                <tr>
+                                    <td>${index + 1}</td>
+                                    <td>${item.updated_at ? moment(item.updated_at).locale('id').format('DD MMMM YYYY HH:mm') : '-'}</td>
+                                    <td>${esc(item.barang?.nama_barang ?? '-')}</td>
+                                    <td>${jenisLabel}</td>
+                                    <td>${item.stock_sebelumnya ?? 0}</td>
+                                    <td>${item.stock_hari_ini ?? 0}</td>
+                                    <td>${item.selisih ?? 0}</td>
+                                    <td>${esc(item.notes ?? '-')}</td>
+                                    <td>${esc(item.karyawan?.nama_lengkap ?? '-')}</td>
+                                    <td>${buktiCell(item.bukti_url)}</td>
+                                </tr>
+                            `;
                         });
 
                         if ($.fn.DataTable.isDataTable('#tableLog')) {
@@ -993,160 +957,289 @@
                 });
             }
 
-            $('#profile-tab, #keluar-tab').on('shown.bs.tab', function() {
+            $('#buktiFile').on('change', function() {
+                const f = this.files[0];
+                if (f) {
+                    $('#buktiPreviewInput').attr('src', URL.createObjectURL(f)).removeClass('d-none');
+                }
+            });
+
+            $('#modalBukti').on('hidden.bs.modal', function() {
+                if (pendingBukti && !pendingBukti.done && pendingBukti.onCancel) {
+                    pendingBukti.onCancel();
+                }
+                pendingBukti = null;
+            });
+
+            $('#formBukti').on('submit', function(e) {
+                e.preventDefault();
+                if (!pendingBukti) return;
+
+                const p = pendingBukti;
+                const fd = new FormData();
+                fd.append('_token', CSRF);
+                Object.entries(p.data).forEach(function([k, v]) {
+                    fd.append(k, v);
+                });
+                fd.append('bukti', $('#buktiFile')[0].files[0]);
+
+                showLoading();
+                $.ajax({
+                    url: p.url,
+                    type: 'POST',
+                    data: fd,
+                    processData: false,
+                    contentType: false,
+                    success: function() {
+                        p.done = true;
+                        $('#modalBukti').modal('hide');
+                        hideLoading();
+                        showToast('Data & bukti berhasil disimpan');
+                        if (p.onSuccess) p.onSuccess();
+                    },
+                    error: function(xhr) {
+                        showToast(errMsg(xhr, 'Gagal menyimpan'), 'error');
+                        hideLoading();
+                    }
+                });
+            });
+
+            $(document).on('click', '.bukti-thumb', function() {
+                const src = $(this).data('src');
+                $('#previewBuktiImg').attr('src', src);
+                $('#previewBuktiOpen').attr('href', src);
+                $('#modalPreviewBukti').modal('show');
+            });
+
+            $('#formTambahBarang').off('submit').on('submit', function(e) {
+                e.preventDefault();
+                showLoading();
+
+                $.ajax({
+                    url: "{{ route('office.stockOpname.store') }}",
+                    type: "POST",
+                    data: new FormData(this),
+                    processData: false,
+                    contentType: false,
+                    success: function() {
+                        showToast('Barang berhasil ditambahkan');
+                        $('#modalTambahBarang').modal('hide');
+                        $('#formTambahBarang')[0].reset();
+                        reloadTableStock();
+                        reloadLogTable();
+                    },
+                    error: function(xhr) {
+                        showToast(errMsg(xhr, 'Gagal menambah barang'), 'error');
+                        hideLoading();
+                    }
+                });
+            });
+
+            $('#refreshButton').on('click', function(e) {
+                e.preventDefault();
                 loadLog();
             });
 
-            $('#btnAddRow').on('click', function() {
-                const newRow = `
-                    <tr class="row-keluar">
-                        <td>
-                            <select name="barang_id[]" class="form-select select-barang" required>
-                                <option value="">-- Pilih Barang --</option>
-                            </select>
-                        </td>
-                        <td><span class="badge bg-light text-dark current-stock">0</span></td>
-                        <td>
-                            <input type="number" name="qty_keluar[]" class="form-control qty-input" 
-                                   min="1" placeholder="0" required>
-                        </td>
-                        <td>
-                            <input type="text" name="notes_keluar[]" class="form-control" placeholder="Opsional">
-                        </td>
-                        <td>
-                            <button type="button" class="btn btn-sm btn-outline-danger btn-remove-row">
-                                <i class="fas fa-trash"></i>
-                            </button>
-                        </td>
-                    </tr>
-                `;
-                $('#tableKeluar tbody').append(newRow);
-                populateSelects();
-                bindSelectEvent();
-                bindRemoveEvent();
+            $(document).on('click', '.btnEdit', function() {
+                $('#edit_id').val($(this).data('id'));
+                $('#edit_kode_barang').val($(this).data('kode'));
+                $('#edit_nama_barang').val($(this).data('nama'));
+                $('#edit_stock_awal').val($(this).data('stock_awal')).data('orig', $(this).data('stock_awal'));
+                $('#edit_stock_masuk').val($(this).data('stock_masuk'));
+                $('#edit_stock_keluar').val($(this).data('stock_keluar'));
+                $('#edit_kategori').val($(this).data('kategori'));
+                $('#edit_satuan').val($(this).data('satuan'));
+                $('#edit_notes').val($(this).data('notes'));
+                $('#edit_pic').val($(this).data('pic'));
+                $('#edit_bukti').val('');
             });
 
-            function populateSelects() {
-                const options =
-                    `@foreach ($barang as $b)<option value="{{ $b->id }}" data-stock="{{ $b->stock_sekarang }}" data-nama="{{ $b->nama_barang }}">{{ $b->nama_barang }}</option>@endforeach`;
-                $('.select-barang').each(function() {
-                    const currentVal = $(this).val();
-                    $(this).html('<option value="">-- Pilih Barang --</option>' + options);
-                    if (currentVal) $(this).val(currentVal);
-                });
-            }
+            $('#formEditBarang').off('submit').on('submit', function(e) {
+                e.preventDefault();
 
-            function bindRemoveEvent() {
-                $(document).off('click', '.btn-remove-row').on('click', '.btn-remove-row', function() {
-                    const rows = $('#tableKeluar tbody tr');
-                    if (rows.length > 1) {
-                        $(this).closest('tr').fadeOut(200, function() {
-                            $(this).remove();
-                        });
-                    } else {
-                        showToast('Minimal harus ada 1 baris', 'warning');
+                const berubah = parseInt($('#edit_stock_awal').val()) !== parseInt($('#edit_stock_awal').data('orig'));
+                if (berubah && !$('#edit_bukti')[0].files.length) {
+                    showToast('Stock awal diubah, bukti wajib diupload', 'warning');
+                    return;
+                }
+
+                showLoading();
+                $.ajax({
+                    url: "{{ route('office.stockOpname.update') }}",
+                    type: "POST",
+                    data: new FormData(this),
+                    processData: false,
+                    contentType: false,
+                    success: function() {
+                        showToast('Data berhasil diupdate');
+                        $('#modalEditBarang').modal('hide');
+                        reloadTableStock();
+                        reloadLogTable();
+                    },
+                    error: function(xhr) {
+                        showToast(errMsg(xhr, 'Gagal update data'), 'error');
+                        hideLoading();
                     }
                 });
-            }
+            });
 
-            function bindSelectEvent() {
-                $(document).off('change', '.select-barang').on('change', '.select-barang', function() {
-                    const option = $(this).find('option:selected');
-                    const stock = option.data('stock') ?? 0;
-                    $(this).closest('tr').find('.current-stock').text(numberFormat(stock));
-                    $(this).closest('tr').find('.qty-input').val('');
+            $(document).on('click', '.btnSyncBaseline', function() {
+                askBukti(
+                    'Jadikan stock ini sebagai baseline. Upload bukti untuk melanjutkan.',
+                    "{{ route('office.stockOpname.syncBaseline') }}", {
+                        id: $(this).data('id'),
+                        stock_awal: $(this).data('stock')
+                    },
+                    null,
+                    function() {
+                        reloadTableStock();
+                        reloadLogTable();
+                    }
+                );
+            });
+
+            $(document).on('click', '.btnDelete', function() {
+                if (!confirm('Hapus barang ini?')) return;
+
+                let id = $(this).data('id');
+                showLoading();
+
+                $.ajax({
+                    url: "{{ route('office.stockOpname.delete', '') }}/" + id,
+                    type: "DELETE",
+                    headers: {
+                        'X-CSRF-TOKEN': CSRF
+                    },
+                    success: function() {
+                        showToast('Barang berhasil dihapus');
+                        reloadTableStock();
+                        reloadLogTable();
+                    },
+                    error: function() {
+                        showToast('Gagal menghapus barang', 'error');
+                        hideLoading();
+                    }
                 });
-            }
+            });
+
+            $('#formCleanLog').off('submit').on('submit', function(e) {
+                e.preventDefault();
+
+                if (!confirm('Yakin ingin menghapus log stock opname? Data yang dihapus tidak bisa dikembalikan!')) {
+                    return;
+                }
+
+                showLoading();
+
+                $.ajax({
+                    url: "{{ route('office.stockOpname.cleanLog') }}",
+                    type: "POST",
+                    data: $(this).serialize(),
+                    success: function(response) {
+                        showToast(response.message || 'Log berhasil dihapus');
+                        $('#modalCleanLog').modal('hide');
+                        reloadTableStock();
+                        reloadLogTable();
+                    },
+                    error: function(xhr) {
+                        showToast(errMsg(xhr, 'Gagal menghapus log'), 'error');
+                        hideLoading();
+                    }
+                });
+            });
+
+            $('#profile-tab').on('shown.bs.tab', function() {
+                loadLog();
+            });
+
+            $(document).on('change', '.chk-keluar', function() {
+                const row = $(this).closest('tr');
+                const on = this.checked;
+                const inputs = row.find('.qty-input, .notes-input, .bukti-input');
+
+                inputs.prop('disabled', !on);
+                row.find('.qty-input, .bukti-input').prop('required', on);
+                row.toggleClass('table-active', on);
+
+                if (on) {
+                    row.find('.qty-input').focus();
+                } else {
+                    inputs.val('');
+                }
+            });
+
+            $('#searchKeluar').on('input', function() {
+                const q = this.value.toLowerCase();
+                $('#tableKeluar tbody tr').each(function() {
+                    $(this).toggle($(this).find('td:eq(1)').text().toLowerCase().includes(q));
+                });
+            });
 
             $('#btnResetForm').on('click', function() {
-                $('#tableKeluar tbody').html(`
-                    <tr class="row-keluar">
-                        <td>
-                            <select name="barang_id[]" class="form-select select-barang" required>
-                                <option value="">-- Pilih Barang --</option>
-                            </select>
-                        </td>
-                        <td><span class="badge bg-light text-dark current-stock">0</span></td>
-                        <td>
-                            <input type="number" name="qty_keluar[]" class="form-control qty-input" 
-                                   min="1" placeholder="0" required>
-                        </td>
-                        <td>
-                            <input type="text" name="notes_keluar[]" class="form-control" placeholder="Opsional">
-                        </td>
-                        <td>
-                            <button type="button" class="btn btn-sm btn-outline-danger btn-remove-row">
-                                <i class="fas fa-trash"></i>
-                            </button>
-                        </td>
-                    </tr>
-                `);
-                populateSelects();
-                bindSelectEvent();
-                bindRemoveEvent();
+                $('.chk-keluar:checked').prop('checked', false).trigger('change');
+                $('#searchKeluar').val('').trigger('input');
             });
 
             $('#formStockKeluar').off('submit').on('submit', function(e) {
                 e.preventDefault();
 
-                const rows = $('#tableKeluar tbody tr');
-                let isValid = true;
-                let items = [];
+                const checked = $('.chk-keluar:checked');
+                if (!checked.length) {
+                    showToast('Centang minimal 1 barang', 'warning');
+                    return;
+                }
 
-                rows.each(function() {
-                    const barangId = $(this).find('select[name="barang_id[]"]').val();
-                    const qty = parseInt($(this).find('input[name="qty_keluar[]"]').val());
-                    const notes = $(this).find('input[name="notes_keluar[]"]').val() || '';
-                    const currentStock = parseInt($(this).find('.current-stock').text().replace(
-                        /\./g, '')) || 0;
+                const fd = new FormData();
+                let valid = true;
 
-                    if (!barangId) {
-                        isValid = false;
-                        showToast('Pilih barang terlebih dahulu', 'warning');
-                        return false;
-                    }
+                checked.each(function(i) {
+                    const row = $(this).closest('tr');
+                    const nama = row.find('td:eq(1)').contents().first().text().trim();
+                    const qty = parseInt(row.find('.qty-input').val());
+                    const stock = parseInt(row.find('.current-stock').text().replace(/\./g, '')) || 0;
+                    const file = row.find('.bukti-input')[0].files[0];
 
                     if (!qty || qty <= 0) {
-                        isValid = false;
-                        showToast('Qty keluar harus diisi dan lebih dari 0', 'warning');
+                        showToast(`Qty keluar "${nama}" harus diisi`, 'warning');
+                        valid = false;
+                        return false;
+                    }
+                    if (qty > stock) {
+                        showToast(`Qty keluar "${nama}" melebihi stock tersedia`, 'error');
+                        valid = false;
+                        return false;
+                    }
+                    if (!file) {
+                        showToast(`Bukti "${nama}" wajib diupload`, 'warning');
+                        valid = false;
                         return false;
                     }
 
-                    if (qty > currentStock) {
-                        showToast('Qty keluar melebihi stock tersedia', 'error');
-                        isValid = false;
-                        return false;
-                    }
-
-                    items.push({
-                        barang_id: barangId,
-                        qty_keluar: qty,
-                        notes_keluar: notes
-                    });
+                    fd.append(`items[${i}][barang_id]`, this.value);
+                    fd.append(`items[${i}][qty_keluar]`, qty);
+                    fd.append(`items[${i}][notes_keluar]`, row.find('.notes-input').val() || '');
+                    fd.append(`items[${i}][bukti]`, file);
                 });
 
-                if (!isValid || items.length === 0) return;
+                if (!valid) return;
 
                 showLoading();
-
                 $.ajax({
                     url: "{{ route('office.stockOpname.storeKeluar') }}",
                     type: "POST",
-                    contentType: 'application/json',
-                    data: JSON.stringify({
-                        _token: $('meta[name="csrf-token"]').attr('content'),
-                        items: items
-                    }),
+                    headers: {
+                        'X-CSRF-TOKEN': CSRF
+                    },
+                    data: fd,
+                    processData: false,
+                    contentType: false,
                     success: function(response) {
-                        showToast(response.message || 'Stock keluar berhasil dicatat',
-                            'success');
-                        $('#btnResetForm').trigger('click');
+                        showToast(response.message || 'Stock keluar berhasil dicatat');
                         reloadTableStock();
                         reloadLogTable();
                     },
                     error: function(xhr) {
-                        showToast(xhr.responseJSON?.error || xhr.responseJSON?.message ||
-                            'Gagal mencatat stock keluar', 'error');
+                        showToast(errMsg(xhr, 'Gagal mencatat stock keluar'), 'error');
                         hideLoading();
                     }
                 });
@@ -1154,9 +1247,6 @@
 
             reloadTableStock();
             loadLog();
-            populateSelects();
-            bindSelectEvent();
-            bindRemoveEvent();
         });
     </script>
 @endsection

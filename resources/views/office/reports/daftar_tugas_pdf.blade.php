@@ -29,18 +29,13 @@
             font-style: italic;
         }
 
-        .meta {
-            margin-bottom: 10px;
-            font-size: 8px;
-        }
-
-        table {
+        table.data {
             width: 100%;
             border-collapse: collapse;
             margin-top: 8px;
         }
 
-        th {
+        table.data th {
             background: #f5f5f5;
             padding: 6px 4px;
             text-align: left;
@@ -49,15 +44,11 @@
             font-size: 8px;
         }
 
-        td {
+        table.data td {
             padding: 5px 4px;
             border: 1px solid #ccc;
             vertical-align: top;
             font-size: 8px;
-        }
-
-        .text-right {
-            text-align: right;
         }
 
         .text-center {
@@ -68,7 +59,6 @@
             background: #d4edda;
             color: #155724;
             padding: 2px 5px;
-            border-radius: 3px;
             font-weight: bold;
         }
 
@@ -76,14 +66,12 @@
             background: #fff3cd;
             color: #856404;
             padding: 2px 5px;
-            border-radius: 3px;
             font-weight: bold;
         }
 
         .badge {
             display: inline-block;
             padding: 2px 6px;
-            border-radius: 3px;
             font-size: 7px;
             font-weight: bold;
         }
@@ -118,49 +106,22 @@
             color: #856404;
         }
 
-        .summary-box {
-            margin: 15px 0;
-            padding: 10px;
+        table.summary {
+            width: 40%;
+            border-collapse: collapse;
+            margin: 10px 0;
             background: #f8f9fa;
             border-left: 4px solid #0d6efd;
         }
 
-        .summary-box h4 {
-            margin: 0 0 8px 0;
-            font-size: 10px;
-        }
-
-        .summary-item {
-            display: flex;
-            justify-content: space-between;
-            margin: 3px 0;
+        table.summary td {
+            padding: 4px 8px;
             font-size: 8px;
         }
 
-        .page-break {
-            page-break-before: always;
-        }
-
-        .signature {
-            margin-top: 30px;
-            display: flex;
-            justify-content: space-between;
-        }
-
-        .signature-box {
-            text-align: center;
-            width: 45%;
-        }
-
-        .signature-box .line {
-            border-top: 1px solid #333;
-            margin: 30px 0 3px;
-            padding-top: 2px;
-        }
-
-        .signature-box p {
-            margin: 2px 0;
-            font-size: 8px;
+        table.summary td.val {
+            text-align: right;
+            font-weight: bold;
         }
 
         .no-bukti {
@@ -176,121 +137,149 @@
 </head>
 
 <body>
+    @php
+        $badgeOf = fn($t) => match ($t) {
+            'Harian' => 'badge-harian',
+            'Mingguan' => 'badge-mingguan',
+            'Bulanan' => 'badge-bulanan',
+            'Quartal' => 'badge-quartal',
+            'Semester' => 'badge-semester',
+            'Tahunan' => 'badge-tahunan',
+            default => '',
+        };
+        $fmt = fn($d, $f = 'd/m/Y') => $d ? \Carbon\Carbon::parse($d)->translatedFormat($f) : '-';
+    @endphp
+
     <div class="header">
         <h2>LAPORAN {{ $reportType === 'kategori' ? 'KATEGORI TUGAS' : 'PELAKSANAAN TUGAS' }} OFFICE BOY</h2>
         <p>Office Management System</p>
-        <p>{{ $reportType === 'kategori' ? '' : 'Periode: ' . ($startDate ? \Carbon\Carbon::parse($startDate)->format('d F Y') : 'Awal') . ' s/d ' . ($endDate ? \Carbon\Carbon::parse($endDate)->format('d F Y') : 'Sekarang') }}
-        </p>
-        <p>Export: {{ \Carbon\Carbon::now()->format('d F Y H:i:s') }} | User:
+        @if ($reportType !== 'kategori')
+            <p>Periode: {{ $startDate ? $fmt($startDate, 'd F Y') : 'Awal' }} s/d
+                {{ $endDate ? $fmt($endDate, 'd F Y') : 'Sekarang' }}</p>
+        @endif
+        <p>Export: {{ \Carbon\Carbon::now()->translatedFormat('d F Y H:i:s') }} | User:
             {{ auth()->user()->karyawan->nama_lengkap ?? auth()->user()->username }}</p>
     </div>
 
     @if ($reportType !== 'kategori')
-        <div class="summary-box">
-            <h4>📊 RINGKASAN EKSEKUSI</h4>
-            <div class="summary-item"><span>Total Tugas:</span><strong>{{ $totalTugas }}</strong></div>
-            <div class="summary-item"><span>✅ Selesai:</span><strong class="text-success">{{ $totalSelesai }}</strong>
-            </div>
-            <div class="summary-item"><span>⏳ Pending:</span><strong class="text-warning">{{ $totalPending }}</strong>
-            </div>
-            <div class="summary-item"><span>📈 Completion
-                    Rate:</span><strong>{{ $totalTugas > 0 ? round(($totalSelesai / $totalTugas) * 100, 1) : 0 }}%</strong>
-            </div>
-        </div>
+        <table class="summary">
+            <tr>
+                <td colspan="2"><strong>RINGKASAN EKSEKUSI</strong></td>
+            </tr>
+            <tr>
+                <td>Total Tugas</td>
+                <td class="val">{{ $totalTugas }}</td>
+            </tr>
+            <tr>
+                <td>Selesai</td>
+                <td class="val">{{ $totalSelesai }}</td>
+            </tr>
+            <tr>
+                <td>Pending</td>
+                <td class="val">{{ $totalPending }}</td>
+            </tr>
+            <tr>
+                <td>Completion Rate</td>
+                <td class="val">{{ $totalTugas > 0 ? round(($totalSelesai / $totalTugas) * 100, 1) : 0 }}%</td>
+            </tr>
+        </table>
     @endif
 
-    <table>
+    <table class="data">
         @if ($reportType === 'kategori')
             <thead>
                 <tr>
                     <th width="5%">No</th>
-                    <th width="25%">Nama Tugas</th>
+                    <th width="30%">Nama Tugas</th>
                     <th width="12%">Tipe</th>
+                    <th width="12%">Shift</th>
+                    <th width="19%">PIC</th>
                     <th width="12%">Dibuat</th>
-                    <th width="11%">Total</th>
+                    <th width="10%">Total</th>
                 </tr>
             </thead>
             <tbody>
-                @php $no = 1; @endphp
                 @foreach ($data as $item)
-                    @php
-                        $totalInstance = $item->kontrolTugas
-                            ? $item->kontrolTugas->count()
-                            : \App\Models\KontrolTugas::where('id_DaftarTugas', $item->id)->count();
-                        $badgeClass = match ($item->Tipe) {
-                            'Harian' => 'badge-harian',
-                            'Mingguan' => 'badge-mingguan',
-                            'Bulanan' => 'badge-bulanan',
-                            'Quartal' => 'badge-quartal',
-                            'Semester' => 'badge-semester',
-                            'Tahunan' => 'badge-tahunan',
-                            default => '',
-                        };
-                    @endphp
                     <tr>
-                        <td class="text-center">{{ $no++ }}</td>
+                        <td class="text-center">{{ $loop->iteration }}</td>
                         <td>{{ $item->judul_kategori }}</td>
-                        <td class="text-center"><span class="badge {{ $badgeClass }}">{{ $item->Tipe }}</span>
-                        </td>
-                        <td class="text-center">{{ \Carbon\Carbon::parse($item->created_at)->format('d/m/Y') }}</td>
-                        <td class="text-center">{{ $totalInstance }}</td>
+                        <td class="text-center"><span
+                                class="badge {{ $badgeOf($item->Tipe) }}">{{ $item->Tipe }}</span></td>
+                        <td class="text-center">{{ $item->tipe_turunan ?: '-' }}</td>
+                        <td>{{ $item->karyawan?->nama_lengkap ?? '-' }}</td>
+                        <td class="text-center">{{ $fmt($item->created_at) }}</td>
+                        <td class="text-center">{{ $counts[$item->id] ?? 0 }}</td>
                     </tr>
                 @endforeach
             </tbody>
         @else
             <thead>
                 <tr>
-                    <th width="5%">No</th>
-                    <th width="12%">Assign</th>
-                    <th width="20%">Tugas</th>
-                    <th width="10%">Tipe</th>
-                    <th width="15%">Office Boy</th>
-                    <th width="12%">Deadline</th>
-                    <th width="10%">Status</th>
-                    <th width="11%">Bukti</th>
-                    <th width="15%">Selesai</th>
+                    <th width="4%">No</th>
+                    <th width="9%">Assign</th>
+                    <th width="19%">Tugas</th>
+                    <th width="9%">Tipe</th>
+                    <th width="8%">Shift</th>
+                    <th width="13%">Office Boy</th>
+                    <th width="9%">Deadline</th>
+                    <th width="9%">Status</th>
+                    <th width="9%">Bukti</th>
+                    <th width="11%">Selesai</th>
                 </tr>
             </thead>
             <tbody>
-                @php $no = 1; @endphp
                 @foreach ($data as $item)
                     @php
-                        $statusClass = $item->status == 1 ? 'status-selesai' : 'status-pending';
-                        $statusText = $item->status == 1 ? '✓ Selesai' : '⏳ Pending';
-                        $badgeClass = match ($item->kategoriDaftarTugas?->Tipe) {
-                            'Harian' => 'badge-harian',
-                            'Mingguan' => 'badge-mingguan',
-                            'Bulanan' => 'badge-bulanan',
-                            'Quartal' => 'badge-quartal',
-                            'Semester' => 'badge-semester',
-                            'Tahunan' => 'badge-tahunan',
-                            default => '',
-                        };
+                        $b =
+                            is_string($item->bukti) && str_starts_with($item->bukti, '{')
+                                ? (json_decode($item->bukti, true) ?:
+                                [])
+                                : (is_array($item->bukti)
+                                    ? $item->bukti
+                                    : []);
+                        $hasBefore =
+                            !empty($b['before']) ||
+                            (is_string($item->bukti) && $item->bukti && !str_starts_with($item->bukti, '{'));
+                        $hasAfter = !empty($b['after']);
+                        $buktiText = $hasAfter
+                            ? ($hasBefore
+                                ? 'Before + After'
+                                : 'After')
+                            : ($hasBefore
+                                ? 'Before saja'
+                                : null);
+                        $selesaiTgl =
+                            $item->status == 1
+                                ? (!empty($b['tanggal_selesai'])
+                                    ? $fmt($b['tanggal_selesai'], 'd/m/Y') .
+                                        (!empty($b['waktu_selesai']) ? ' ' . substr($b['waktu_selesai'], 0, 5) : '')
+                                    : ($item->updated_at
+                                        ? $fmt($item->updated_at, 'd/m/Y H:i')
+                                        : '-'))
+                                : '-';
                     @endphp
                     <tr>
-                        <td class="text-center">{{ $no++ }}</td>
-                        <td>{{ \Carbon\Carbon::parse($item->created_at)->format('d/m') }}</td>
+                        <td class="text-center">{{ $loop->iteration }}</td>
+                        <td class="text-center">{{ $fmt($item->created_at) }}</td>
                         <td>{{ $item->kategoriDaftarTugas?->judul_kategori ?? '-' }}</td>
                         <td class="text-center"><span
-                                class="badge {{ $badgeClass }}">{{ $item->kategoriDaftarTugas?->Tipe ?? '-' }}</span>
+                                class="badge {{ $badgeOf($item->kategoriDaftarTugas?->Tipe) }}">{{ $item->kategoriDaftarTugas?->Tipe ?? '-' }}</span>
                         </td>
+                        <td class="text-center">{{ $item->kategoriDaftarTugas?->tipe_turunan ?: '-' }}</td>
                         <td>{{ $item->karyawan?->nama_lengkap ?? '-' }}</td>
-                        <td class="text-center">{{ \Carbon\Carbon::parse($item->Deadline_Date)->format('d/m/Y') }}</td>
-                        <td class="text-center"><span class="{{ $statusClass }}">{{ $statusText }}</span></td>
+                        <td class="text-center">{{ $fmt($item->Deadline_Date) }}</td>
                         <td class="text-center">
-                            @if ($item->bukti)
-                                <span class="has-bukti">✓ Ada</span>
+                            <span
+                                class="{{ $item->status == 1 ? 'status-selesai' : 'status-pending' }}">{{ $item->status == 1 ? 'Selesai' : 'Pending' }}</span>
+                        </td>
+                        <td class="text-center">
+                            @if ($buktiText)
+                                <span class="has-bukti">{{ $buktiText }}</span>
                             @else
                                 <span class="no-bukti">-</span>
                             @endif
                         </td>
-                        <td class="text-center">
-                            @if ($item->status == 1 && $item->updated_at)
-                                {{ \Carbon\Carbon::parse($item->updated_at)->format('d/m H:i') }}
-                            @else
-                                -
-                            @endif
-                        </td>
+                        <td class="text-center">{{ $selesaiTgl }}</td>
                     </tr>
                 @endforeach
             </tbody>
