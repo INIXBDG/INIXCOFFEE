@@ -14,6 +14,8 @@ Route::get('activity-log', [KPIDatabaseKPIController::class, 'activityLog'])->na
 Route::get('activity-log/data', [KPIDatabaseKPIController::class, 'getActivityChart'])->name('activity.log.chart');
 Route::get('project/table-data', [KPIDatabaseKPIController::class, 'indexProject'])->name('project.index');
 Route::get('project/control-project', [KPIDatabaseKPIController::class, 'controlProject'])->name('project.control');
+Route::get('/penilaian/partial/detail', [KPIDatabaseKPIController::class, 'partialDetail'])->name('penilaian.partial.detail');
+Route::post('/penilaian/partial/fix', [KPIDatabaseKPIController::class, 'fixPartial'])->name('penilaian.partial.fix');
 
 Route::prefix('kpi-data')->name('kpi.')->group(function () {
     Route::prefix('data-target')->name('dataTarget.')->group(function () {

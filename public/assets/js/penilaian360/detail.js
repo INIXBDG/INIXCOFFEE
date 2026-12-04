@@ -1,6 +1,8 @@
 let globalEvaluators = [];
 let globalKriteria = [];
 let globalEvaluated = {};
+let globalChart = null;
+let globalAbsensi = {};
 let globalTahun = '';
 let chartTahunIni = null;
 let chartAllYears = null;
@@ -397,3 +399,4 @@ function tampilkanChartSkorTahunan(chartTahunan) {
         }
     });
 }
+Object.assign(window, { pengubahFormat, loadData, renderTabel, loadChartData, tampilkanChartSkorTahunan });
