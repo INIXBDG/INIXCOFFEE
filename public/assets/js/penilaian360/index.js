@@ -337,6 +337,7 @@
                             `<span class="badge badge-modern badge-kode">${item.kode_form_label}</span>`,
                             item.tahun,
                             `<div class="d-flex gap-2">
+                                ${item.has_partial ? `<button type="button" class="btn-table-action edit btn-fix-partial" data-kode="${item.kode_form}" data-id="${item.id_karyawan}" title="Perbaiki penilaian setengah jadi"><i class="fa-solid fa-screwdriver-wrench"></i></button>` : ''}
                                 <button type="button" class="btn-table-action share btn-share-action" data-kode="${item.kode_form}" data-id="${item.id_karyawan}" title="Share"><i class="fa-solid fa-paper-plane"></i></button>
                                 <a href="/penilaian/detail/data-penilaian/${item.kode_form}/${item.id_karyawan}/${window.PENILAIAN_CONFIG.tipe}" class="btn-table-action edit" title="Detail"><i class="fa-solid fa-magnifying-glass"></i></a>
                                 <button type="button" class="btn-table-action clean btn-clean" data-kode_form="${item.kode_form}" data-id_karyawan="${item.id_karyawan}" data-jenis_penilaian="${jenis}" data-tahun="${item.tahun}" data-jenis_form="${window.PENILAIAN_CONFIG.tipe}" title="Bersihkan"><i class="fa-solid fa-brush"></i></button>
@@ -372,6 +373,106 @@
                 $('#skeletonPenilaian').addClass('d-none');
             }
         });
+    }
+
+    function escHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    $(document).on('click', '.btn-fix-partial', function () {
+        bukaPerbaikiPenilaian($(this).data('kode'), $(this).data('id'));
+    });
+
+    function bukaPerbaikiPenilaian(kodeForm, idEvaluated) {
+        $.get(window.PENILAIAN_CONFIG.partialDetailRoute, { kode_form: kodeForm, id_evaluated: idEvaluated })
+            .done(function (res) {
+                if (!res.groups || res.groups.length === 0) {
+                    Swal.fire('Info', 'Tidak ada penilaian setengah jadi pada form ini.', 'info');
+                    return;
+                }
+
+                let html = '<div style="text-align:left;max-height:60vh;overflow:auto;padding-right:6px">';
+                res.groups.forEach(g => {
+                    html += `<div class="mb-3 p-3 border rounded">
+                        <div class="fw-bold">${escHtml(g.evaluator)}
+                            <small class="text-muted">(${escHtml(g.jenis_penilaian)})</small></div>
+                        <small class="text-muted d-block mb-2">${g.sudah_terisi} baris sudah terisi, ${g.items.length} belum</small>`;
+
+                    g.items.forEach(it => {
+                        let input;
+                        const nilaiLama = (it.nilai_lama !== null && it.nilai_lama !== undefined) ? String(it.nilai_lama) : '';
+                        const pesanLama = it.pesan_lama ?? '';
+                        if (it.tipe === 'textarea') {
+                            input = `<textarea class="form-control form-control-sm fix-pesan" rows="2">${escHtml(pesanLama)}</textarea>`;
+                        } else if (it.opsi.length > 0 && (it.tipe === 'radio' || it.tipe === 'select')) {
+                            const adaCocok = it.opsi.some(o => String(o.nilai) === nilaiLama);
+                            input = `<select class="form-select form-select-sm fix-nilai"><option value="">-- Pilih --</option>` +
+                                (nilaiLama !== '' && !adaCocok ? `<option value="${escHtml(nilaiLama)}" selected>${escHtml(nilaiLama)} (nilai tersimpan)</option>` : '') +
+                                it.opsi.map(o => `<option value="${escHtml(o.nilai)}" ${String(o.nilai) === nilaiLama ? 'selected' : ''}>${escHtml(o.ket)} (${escHtml(o.nilai)})</option>`).join('') +
+                                `</select>`;
+                        } else {
+                            input = `<input type="number" class="form-control form-control-sm fix-nilai" placeholder="Nilai" value="${escHtml(nilaiLama)}">`;
+                        }
+
+                        html += `<div class="fix-item mb-2" data-id="${it.id}">
+                            <label class="small fw-semibold">${escHtml(it.judul)}
+                                <span class="text-muted">[${escHtml(it.tipe)}${it.bobot !== null ? ', bobot ' + escHtml(it.bobot) + '%' : ''}]</span></label>
+                            ${input}
+                            <div class="form-check mt-1">
+                                <input type="checkbox" class="form-check-input fix-skip">
+                                <label class="form-check-label small">Tandai selesai tanpa nilai</label>
+                            </div>
+                        </div>`;
+                    });
+                    html += '</div>';
+                });
+                html += '</div>';
+
+                Swal.fire({
+                    title: 'Perbaiki Penilaian',
+                    html: html,
+                    width: 800,
+                    showCancelButton: true,
+                    confirmButtonText: 'Simpan Perbaikan',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#6366f1',
+                    preConfirm: () => {
+                        const items = [];
+                        document.querySelectorAll('.swal2-html-container .fix-item').forEach(el => {
+                            const nilaiEl = el.querySelector('.fix-nilai');
+                            const pesanEl = el.querySelector('.fix-pesan');
+                            const nilai = nilaiEl ? nilaiEl.value : '';
+                            const pesan = pesanEl ? pesanEl.value : '';
+                            const skip = el.querySelector('.fix-skip').checked;
+                            if (nilai !== '' || pesan.trim() !== '' || skip) {
+                                items.push({ id: el.dataset.id, nilai: nilai, pesan: pesan, skip: skip ? 1 : 0 });
+                            }
+                        });
+                        if (items.length === 0) {
+                            Swal.showValidationMessage('Isi minimal satu baris, atau centang "Tandai selesai tanpa nilai".');
+                            return false;
+                        }
+                        return $.ajax({
+                            url: window.PENILAIAN_CONFIG.partialFixRoute,
+                            type: 'POST',
+                            data: {
+                                _token: window.PENILAIAN_CONFIG.csrfToken,
+                                kode_form: kodeForm,
+                                id_evaluated: idEvaluated,
+                                items: items
+                            }
+                        }).catch(xhr => {
+                            Swal.showValidationMessage(xhr.responseJSON?.message || 'Gagal menyimpan');
+                        });
+                    }
+                }).then(r => {
+                    if (r.isConfirmed && r.value) {
+                        Swal.fire({ icon: 'success', title: 'Berhasil', text: r.value.message, timer: 1500, showConfirmButton: false });
+                        loadData();
+                    }
+                });
+            })
+            .fail(xhr => Swal.fire('Error', xhr.responseJSON?.message || 'Gagal memuat data', 'error'));
     }
 
     window.loadData = loadData;

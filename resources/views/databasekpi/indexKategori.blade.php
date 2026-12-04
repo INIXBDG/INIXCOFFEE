@@ -153,6 +153,8 @@
             tipe: "{{ $tipe }}",
             getDataRoute: "{{ route('penilaian.get.data') }}",
             shareFormRoute: "{{ route('penilaian.shareForm') }}",
+            partialDetailRoute: "{{ route('penilaian.partial.detail') }}",
+            partialFixRoute: "{{ route('penilaian.partial.fix') }}",
             csrfToken: "{{ csrf_token() }}"
         };
     </script>

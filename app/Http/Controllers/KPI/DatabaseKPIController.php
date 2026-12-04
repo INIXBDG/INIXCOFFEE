@@ -262,6 +262,126 @@ class DatabaseKPIController extends Controller
         ]);
     }
 
+    private function bolehPerbaikiPenilaian(): bool
+    {
+        return in_array(auth()->user()->jabatan, ['HRD', 'GM', 'Direktur Utama', 'Koordinator ITSM']);
+    }
+
+    public function partialDetail(Request $request)
+    {
+        if (!$this->bolehPerbaikiPenilaian()) {
+            return response()->json(['message' => 'Tidak punya akses'], 403);
+        }
+
+        $request->validate([
+            'kode_form'    => 'required|string',
+            'id_evaluated' => 'required|integer',
+        ]);
+
+        $rows = nilaiKPI::where('kode_form', $request->kode_form)
+            ->where('id_evaluated', $request->id_evaluated)
+            ->get();
+
+        $groups = $rows->groupBy(fn($n) => $n->id_evaluator . '|' . $n->jenis_penilaian)
+            ->filter(fn($g) => $g->contains(fn($n) => (string) $n->status === '0')
+                && $g->contains(fn($n) => (string) $n->status === '1'));
+
+        if ($groups->isEmpty()) {
+            return response()->json(['groups' => []]);
+        }
+
+        $kategori = kategoriKPI::whereIn('kode_kategori', $rows->pluck('kode_kategori')->unique())
+            ->with('tipeKategoriTabels')
+            ->get()
+            ->keyBy(fn($k) => $k->kode_kategori . '|' . $k->judul_kategori);
+
+        $namaEvaluator = karyawan::whereIn('id', $rows->pluck('id_evaluator')->unique())
+            ->pluck('nama_lengkap', 'id');
+
+        $result = $groups->map(function ($g, $key) use ($kategori, $namaEvaluator) {
+            [$idEvaluator, $jenis] = explode('|', $key, 2);
+
+            $items = $g->filter(fn($n) => (string) $n->status === '0')->map(function ($n) use ($kategori) {
+                $kat = $kategori->get($n->kode_kategori . '|' . $n->name_variabel);
+                return [
+                    'id'         => $n->id,
+                    'nilai_lama' => $n->nilai,
+                    'pesan_lama' => $n->pesan,
+                    'judul'      => $n->name_variabel,
+                    'tipe'    => $kat->tipe_kategori ?? 'number',
+                    'bobot'   => $kat->bobot ?? null,
+                    'opsi'    => $kat ? $kat->tipeKategoriTabels->map(fn($t) => [
+                        'ket'   => $t->ket_tipe,
+                        'nilai' => $t->nilai_ket_tipe,
+                    ])->values() : [],
+                ];
+            })->values();
+
+            return [
+                'id_evaluator'    => (int) $idEvaluator,
+                'evaluator'       => $namaEvaluator[$idEvaluator] ?? '-',
+                'jenis_penilaian' => $jenis,
+                'sudah_terisi'    => $g->filter(fn($n) => (string) $n->status === '1')->count(),
+                'items'           => $items,
+            ];
+        })->values();
+
+        return response()->json(['groups' => $result]);
+    }
+
+    public function fixPartial(Request $request)
+    {
+        if (!$this->bolehPerbaikiPenilaian()) {
+            return response()->json(['message' => 'Tidak punya akses'], 403);
+        }
+
+        $request->validate([
+            'kode_form'      => 'required|string',
+            'id_evaluated'   => 'required|integer',
+            'items'          => 'required|array|min:1',
+            'items.*.id'     => 'required|integer',
+            'items.*.nilai'  => 'nullable|numeric',
+            'items.*.pesan'  => 'nullable|string',
+            'items.*.skip'   => 'nullable|boolean',
+        ]);
+
+        $items = collect($request->items)->keyBy('id');
+
+        $rows = nilaiKPI::whereIn('id', $items->keys())
+            ->where('kode_form', $request->kode_form)
+            ->where('id_evaluated', $request->id_evaluated)
+            ->where('status', 0)
+            ->get();
+
+        $diperbaiki = 0;
+
+        DB::transaction(function () use ($rows, $items, &$diperbaiki) {
+            foreach ($rows as $row) {
+                $in = $items[$row->id];
+                $skip = !empty($in['skip']);
+                $nilai = isset($in['nilai']) && $in['nilai'] !== '' ? (int) $in['nilai'] : null;
+                $pesan = isset($in['pesan']) && trim($in['pesan']) !== '' ? $in['pesan'] : null;
+
+                if (!$skip && $nilai === null && $pesan === null) {
+                    continue;
+                }
+
+                $row->nilai = $nilai ?? $row->nilai;
+                $row->pesan = $pesan ?? $row->pesan;
+                $row->status = '1';
+                $row->finished_at = now();
+                $row->save();
+                $diperbaiki++;
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => "{$diperbaiki} baris berhasil diperbaiki",
+            'diperbaiki' => $diperbaiki,
+        ]);
+    }
+
     public function getActivityChart()
     {
         try {
@@ -1944,6 +2064,13 @@ class DatabaseKPIController extends Controller
             ->whereIn('kode_form', $allKodeForms)
             ->get();
 
+            $partialMap = $allNilaiKPI
+                ->groupBy(fn($n) => $n->kode_form . '|' . $n->id_evaluated)
+                ->map(fn($rows) => $rows
+                    ->groupBy(fn($n) => $n->id_evaluator . '|' . $n->jenis_penilaian)
+                    ->contains(fn($g) => $g->contains(fn($n) => (string) $n->status === '0')
+                        && $g->contains(fn($n) => (string) $n->status === '1')));
+                        
         foreach ($dataFormPenilaianCollection as $formPenilaian) {
             if ($filterDivisi && $formPenilaian->karyawan->divisi !== $filterDivisi) continue;
 
@@ -2010,6 +2137,7 @@ class DatabaseKPIController extends Controller
                     'id_evaluator'       => $evaluatorIds,
                     'detail_kategori'    => [],
                     'status'             => $status,
+                    'has_partial'        => (bool) $partialMap->get($kodeFormGlobal . '|' . $formPenilaian->id_karyawan, false),
                 ];
             }
 
