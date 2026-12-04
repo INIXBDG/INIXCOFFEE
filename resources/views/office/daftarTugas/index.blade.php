@@ -208,6 +208,71 @@
             flex-direction: column;
             gap: 8px;
         }
+
+        .bukti-preview,
+        .zoomable {
+            cursor: zoom-in;
+        }
+
+        .lightbox {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, .93);
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .lightbox.d-none {
+            display: none !important;
+        }
+
+        .lightbox-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+        }
+
+        .lightbox-title {
+            color: #fff;
+            font-size: 14px;
+            font-weight: 600;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .lightbox-stage {
+            flex: 1;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+            cursor: grab;
+        }
+
+        .lightbox-stage.dragging {
+            cursor: grabbing;
+        }
+
+        #lbImg {
+            max-width: 100%;
+            max-height: 100%;
+            transform-origin: center center;
+            user-select: none;
+            -webkit-user-drag: none;
+            will-change: transform;
+        }
+
+        .lightbox-hint {
+            text-align: center;
+            color: rgba(255, 255, 255, .6);
+            font-size: 12px;
+            padding: 6px 0 12px;
+        }
     </style>
     <div class="container-fluid py-4">
         @if (session('success'))
@@ -227,11 +292,6 @@
                     data-bs-target="#createModal">
                     <i class="bx bx-plus"></i>Buat Kategori Baru
                 </button>
-                <label class="btn btn-outline-warning px-3 shadow-sm d-flex align-items-center gap-2 mb-0" style="cursor:pointer">
-                    <i class="bx bx-camera"></i> Foto Cepat (Cache)
-                    <span class="badge bg-warning text-dark" id="cacheBadge">0</span>
-                    <input type="file" id="inputCachePage" accept="image/*" capture="environment" class="d-none">
-                </label>
                 <div class="btn-group">
                     <button class="btn btn-outline-primary px-3 shadow-sm d-flex align-items-center gap-2" type="button"
                         data-bs-toggle="dropdown">
@@ -891,7 +951,7 @@
     </div>
 
     <div class="modal fade" id="modalUploadBukti" tabindex="-1" data-bs-backdrop="static">
-        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <form id="formUploadBukti" enctype="multipart/form-data">
                     @csrf
@@ -906,65 +966,29 @@
                             <input type="text" id="uploadTugasNama" class="form-control-plaintext fw-bold" readonly>
                         </div>
 
-                        <div class="btn-group w-100 mb-3" role="group">
-                            <input type="radio" class="btn-check" name="uploadMode" id="modeLangsung" value="langsung" checked>
-                            <label class="btn btn-outline-primary" for="modeLangsung"><i class="bx bx-camera me-1"></i>Mode 1 - Foto Langsung</label>
-                            <input type="radio" class="btn-check" name="uploadMode" id="modeCache" value="cache">
-                            <label class="btn btn-outline-warning" for="modeCache"><i class="bx bx-hdd me-1"></i>Mode 2 - Foto dari Cache</label>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Foto After</label>
+                            <input type="file" class="form-control" id="inputBuktiAfter" accept="image/*" capture="environment">
+                            <div class="form-text">Klik untuk buka kamera • JPG/PNG • Max 5MB</div>
                         </div>
 
-                        <div id="sectionModeLangsung" class="p-3 border rounded-3 mb-3 bg-light bg-opacity-50">
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold">Foto Before</label>
-                                <input type="file" class="form-control" id="inputBuktiBefore" accept="image/*" capture="environment">
+                        <div class="p-3 border rounded-3">
+                            <div class="fw-semibold text-success mb-1">Foto After</div>
+                            <div class="small text-muted mb-2" id="timeAfter">Waktu Selesai: -</div>
+                            <div id="previewAfterContainer" class="d-none text-center position-relative">
+                                <img id="imagePreviewAfter" src="" class="img-fluid rounded shadow-sm zoomable" style="max-height:240px">
+                                <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 rounded-circle d-none" id="btnClearAfter" style="width:28px;height:28px;padding:0">✕</button>
                             </div>
-                            <div class="mb-0">
-                                <label class="form-label fw-semibold">Foto After</label>
-                                <input type="file" class="form-control" id="inputBuktiAfter" accept="image/*" capture="environment" disabled>
-                                <div class="form-text" id="hintAfterLangsung">Upload Foto Before terlebih dahulu</div>
-                            </div>
+                            <div id="emptyAfter" class="alert alert-secondary small mb-0">Belum ada foto</div>
                         </div>
 
-                        <div id="sectionModeCache" class="p-3 border rounded-3 mb-3 bg-light bg-opacity-50 d-none">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <label class="form-label fw-semibold mb-0">Foto di Cache Sementara</label>
-                                <label class="btn btn-sm btn-warning mb-0" style="cursor:pointer">
-                                    <i class="bx bx-camera me-1"></i>Ambil Foto
-                                    <input type="file" id="inputCacheModal" accept="image/*" capture="environment" class="d-none">
-                                </label>
-                            </div>
-                            <div class="form-text mb-2">Waktu otomatis mengikuti jam foto diambil. Foto terhapus dari cache setelah berhasil diupload.</div>
-                            <div id="cacheList"></div>
-                        </div>
-
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <div class="p-3 border rounded-3 h-100">
-                                    <div class="fw-semibold text-primary mb-1">Foto Before</div>
-                                    <div class="small text-muted mb-2" id="timeBefore">Waktu Mulai: -</div>
-                                    <div id="previewBeforeContainer" class="d-none text-center position-relative">
-                                        <img id="imagePreviewBefore" src="" class="img-fluid rounded shadow-sm" style="max-height:200px">
-                                        <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 rounded-circle btn-clear-up d-none" data-type="before" id="btnClearBefore" style="width:28px;height:28px;padding:0">✕</button>
-                                    </div>
-                                    <div id="emptyBefore" class="alert alert-secondary small mb-0">Belum ada foto</div>
-                                </div>
-                            </div>
-                            <div class="col-md-6">
-                                <div class="p-3 border rounded-3 h-100">
-                                    <div class="fw-semibold text-success mb-1">Foto After</div>
-                                    <div class="small text-muted mb-2" id="timeAfter">Waktu Selesai: -</div>
-                                    <div id="previewAfterContainer" class="d-none text-center position-relative">
-                                        <img id="imagePreviewAfter" src="" class="img-fluid rounded shadow-sm" style="max-height:200px">
-                                        <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-2 rounded-circle btn-clear-up d-none" data-type="after" id="btnClearAfter" style="width:28px;height:28px;padding:0">✕</button>
-                                    </div>
-                                    <div id="emptyAfter" class="alert alert-secondary small mb-0">Belum ada foto</div>
-                                </div>
-                            </div>
+                        <div id="infoBeforeLama" class="alert alert-secondary small mt-3 mb-0 d-none">
+                            <i class="bx bx-info-circle me-1"></i>Tugas ini punya Foto Before lama. Foto tersebut tetap tersimpan.
                         </div>
 
                         <div class="alert alert-info small mt-3 mb-0">
                             <i class="bx bx-info-circle me-1"></i>
-                            Waktu mulai dan selesai terisi otomatis. Jika Foto After diupload, tugas otomatis ditandai <strong>Selesai</strong>.
+                            Waktu selesai terisi otomatis. Setelah Foto After diupload, tugas otomatis ditandai <strong>Selesai</strong>.
                         </div>
                     </div>
                     <div class="modal-footer bg-light">
@@ -991,6 +1015,7 @@
                         <div class="spinner-border text-primary" role="status"></div>
                     </div>
                 </div>
+                <div class="px-3 pb-2 small text-muted text-center">Klik foto untuk memperbesar</div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Tutup</button>
                 </div>
@@ -1162,6 +1187,23 @@
         </div>
     @endcan
 
+    <div id="lightbox" class="lightbox d-none">
+        <div class="lightbox-bar">
+            <span class="lightbox-title" id="lbTitle"></span>
+            <div class="btn-group btn-group-sm flex-shrink-0">
+                <button type="button" class="btn btn-light" id="lbZoomOut" title="Perkecil"><i class="bx bx-zoom-out"></i></button>
+                <button type="button" class="btn btn-light" id="lbZoomIn" title="Perbesar"><i class="bx bx-zoom-in"></i></button>
+                <button type="button" class="btn btn-light" id="lbReset" title="Reset"><i class="bx bx-reset"></i></button>
+                <a class="btn btn-light" id="lbOpen" target="_blank" rel="noopener" title="Buka ukuran penuh"><i class="bx bx-link-external"></i></a>
+                <button type="button" class="btn btn-danger" id="lbClose" title="Tutup"><i class="bx bx-x"></i></button>
+            </div>
+        </div>
+        <div class="lightbox-stage" id="lbStage">
+            <img id="lbImg" alt="Bukti" draggable="false">
+        </div>
+        <div class="lightbox-hint">Scroll / cubit untuk zoom • Geser untuk memindahkan • Klik dua kali untuk zoom cepat</div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
@@ -1259,30 +1301,30 @@
                 const hasBefore = !!data.before;
                 const hasAfter = !!data.after;
 
-                if (hasBefore && hasAfter) {
+                if (hasAfter) {
                     return {
                         class: 'both',
-                        text: 'Before + After',
+                        text: hasBefore ? 'Before + After' : 'After',
                         rowClass: '',
                         canCheck: true,
                         canView: true,
                         canUpload: false,
                         isComplete: true,
-                        hasBefore: true,
+                        hasBefore: hasBefore,
                         hasAfter: true
                     };
                 }
-                if (hasBefore || hasAfter) {
+                if (hasBefore) {
                     return {
                         class: 'partial',
-                        text: '1 Foto',
+                        text: 'Before saja',
                         rowClass: 'table-warning',
                         canCheck: false,
                         canView: true,
                         canUpload: true,
                         isComplete: false,
-                        hasBefore: hasBefore,
-                        hasAfter: hasAfter
+                        hasBefore: true,
+                        hasAfter: false
                     };
                 }
                 return {
@@ -1902,129 +1944,41 @@
                 reopenCreateModalIfNeeded();
             });
 
-            const CACHE_DB = 'bukti_cache_db';
-            const CACHE_STORE = 'photos';
-            const CACHE_TTL = 3 * 24 * 60 * 60 * 1000;
-
-            function cacheOpen() {
-                return new Promise((resolve, reject) => {
-                    if (!window.indexedDB) {
-                        reject(new Error('Browser tidak mendukung penyimpanan cache'));
-                        return;
-                    }
-                    const req = indexedDB.open(CACHE_DB, 1);
-                    req.onupgradeneeded = () => {
-                        req.result.createObjectStore(CACHE_STORE, { keyPath: 'id', autoIncrement: true });
-                    };
-                    req.onsuccess = () => resolve(req.result);
-                    req.onerror = () => reject(req.error);
-                });
-            }
-
-            async function cacheTx(mode, fn) {
-                const db = await cacheOpen();
-                return new Promise((resolve, reject) => {
-                    const tx = db.transaction(CACHE_STORE, mode);
-                    const store = tx.objectStore(CACHE_STORE);
-                    const rq = fn(store);
-                    tx.oncomplete = () => {
-                        db.close();
-                        resolve(rq ? rq.result : null);
-                    };
-                    tx.onerror = () => {
-                        db.close();
-                        reject(tx.error);
-                    };
-                    tx.onabort = () => {
-                        db.close();
-                        reject(tx.error);
-                    };
-                });
-            }
-
-            function cacheAdd(blob, takenAt) {
-                return cacheTx('readwrite', st => st.add({ blob: blob, takenAt: takenAt }));
-            }
-
-            function cacheAll() {
-                return cacheTx('readonly', st => st.getAll());
-            }
-
-            function cacheDelete(id) {
-                return cacheTx('readwrite', st => st.delete(id));
-            }
-
-            async function cachePurgeOld() {
-                try {
-                    const all = await cacheAll();
-                    const limit = Date.now() - CACHE_TTL;
-                    for (const it of all || []) {
-                        if (it.takenAt < limit) await cacheDelete(it.id);
-                    }
-                } catch (e) {}
-            }
-
             function formatHM(ts) {
                 const d = new Date(ts);
                 return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
             }
 
-            const upState = {
-                existing: { before: null, after: null, waktu_mulai: null, waktu_selesai: null },
-                before: null,
-                after: null
-            };
-            let upObjectUrls = [];
-            let cacheListUrls = [];
+            let upAfter = null;
+            let upExisting = { before: null, after: null, waktu_mulai: null, waktu_selesai: null };
+            let upUrl = null;
 
-            function revokeUpUrls() {
-                upObjectUrls.forEach(u => URL.revokeObjectURL(u));
-                upObjectUrls = [];
+            function revokeUpUrl() {
+                if (upUrl) {
+                    URL.revokeObjectURL(upUrl);
+                    upUrl = null;
+                }
             }
 
             function resetUpState(existing) {
-                revokeUpUrls();
-                upState.existing = existing;
-                upState.before = null;
-                upState.after = null;
-            }
-
-            function hasBeforeAvailable() {
-                return !!(upState.before || upState.existing.before);
+                revokeUpUrl();
+                upExisting = existing;
+                upAfter = null;
             }
 
             function renderUpload() {
-                revokeUpUrls();
+                revokeUpUrl();
 
-                let beforeSrc = null;
-                let afterSrc = null;
-
-                if (upState.before) {
-                    beforeSrc = URL.createObjectURL(upState.before.blob);
-                    upObjectUrls.push(beforeSrc);
-                } else if (upState.existing.before) {
-                    beforeSrc = `/storage/${upState.existing.before}`;
+                let src = null;
+                if (upAfter) {
+                    upUrl = URL.createObjectURL(upAfter.blob);
+                    src = upUrl;
+                } else if (upExisting.after) {
+                    src = `/storage/${upExisting.after}`;
                 }
 
-                if (upState.after) {
-                    afterSrc = URL.createObjectURL(upState.after.blob);
-                    upObjectUrls.push(afterSrc);
-                } else if (upState.existing.after) {
-                    afterSrc = `/storage/${upState.existing.after}`;
-                }
-
-                if (beforeSrc) {
-                    $('#imagePreviewBefore').attr('src', beforeSrc);
-                    $('#previewBeforeContainer').removeClass('d-none');
-                    $('#emptyBefore').addClass('d-none');
-                } else {
-                    $('#imagePreviewBefore').attr('src', '');
-                    $('#previewBeforeContainer').addClass('d-none');
-                    $('#emptyBefore').removeClass('d-none');
-                }
-
-                if (afterSrc) {
-                    $('#imagePreviewAfter').attr('src', afterSrc);
+                if (src) {
+                    $('#imagePreviewAfter').attr('src', src);
                     $('#previewAfterContainer').removeClass('d-none');
                     $('#emptyAfter').addClass('d-none');
                 } else {
@@ -2033,202 +1987,43 @@
                     $('#emptyAfter').removeClass('d-none');
                 }
 
-                $('#btnClearBefore').toggleClass('d-none', !upState.before);
-                $('#btnClearAfter').toggleClass('d-none', !upState.after);
-
-                let waktuMulai = '-';
-                if (upState.before) waktuMulai = formatHM(upState.before.takenAt) + ' WIB (otomatis)';
-                else if (upState.existing.waktu_mulai) waktuMulai = upState.existing.waktu_mulai + ' WIB';
+                $('#btnClearAfter').toggleClass('d-none', !upAfter);
 
                 let waktuSelesai = '-';
-                if (upState.after) waktuSelesai = formatHM(upState.after.takenAt) + ' WIB (otomatis)';
-                else if (upState.existing.waktu_selesai) waktuSelesai = upState.existing.waktu_selesai + ' WIB';
-
-                $('#timeBefore').text('Waktu Mulai: ' + waktuMulai);
+                if (upAfter) waktuSelesai = formatHM(upAfter.takenAt) + ' WIB (otomatis)';
+                else if (upExisting.waktu_selesai) waktuSelesai = upExisting.waktu_selesai + ' WIB';
                 $('#timeAfter').text('Waktu Selesai: ' + waktuSelesai);
 
-                const canAfter = hasBeforeAvailable();
-                $('#inputBuktiAfter').prop('disabled', !canAfter);
-                $('#hintAfterLangsung').text(canAfter ? 'Klik untuk buka kamera • JPG/PNG • Max 5MB' : 'Upload Foto Before terlebih dahulu');
+                $('#infoBeforeLama').toggleClass('d-none', !upExisting.before);
             }
-
-            async function renderCacheList() {
-                cacheListUrls.forEach(u => URL.revokeObjectURL(u));
-                cacheListUrls = [];
-
-                let items = [];
-                try {
-                    items = (await cacheAll()) || [];
-                } catch (e) {
-                    items = [];
-                }
-
-                $('#cacheBadge').text(items.length);
-
-                const list = $('#cacheList');
-                if (!items.length) {
-                    list.html('<div class="text-center text-muted small py-3">Belum ada foto di cache</div>');
-                    return;
-                }
-
-                items.sort((a, b) => b.takenAt - a.takenAt);
-                list.empty();
-
-                items.forEach(it => {
-                    const url = URL.createObjectURL(it.blob);
-                    cacheListUrls.push(url);
-                    const d = new Date(it.takenAt);
-                    const tgl = d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
-                    list.append(`
-                        <div class="cache-item" data-id="${it.id}">
-                            <img src="${url}" alt="cache">
-                            <div class="flex-grow-1 small">
-                                <div class="fw-semibold">${formatHM(it.takenAt)} WIB</div>
-                                <div class="text-muted">${tgl}</div>
-                            </div>
-                            <div class="btn-group btn-group-sm">
-                                <button type="button" class="btn btn-outline-primary btn-cache-pick" data-type="before" data-id="${it.id}">Before</button>
-                                <button type="button" class="btn btn-outline-success btn-cache-pick" data-type="after" data-id="${it.id}">After</button>
-                                <button type="button" class="btn btn-outline-danger btn-cache-del" data-id="${it.id}"><i class="bx bx-trash"></i></button>
-                            </div>
-                        </div>
-                    `);
-                });
-            }
-
-            async function handleCacheCapture(input) {
-                const file = input.files && input.files[0];
-                if (!file) return;
-                try {
-                    const takenAt = file.lastModified && Math.abs(Date.now() - file.lastModified) < 24 * 60 * 60 * 1000 ? file.lastModified : Date.now();
-                    const compressed = await compressImage(file, 1280, 0.85);
-                    await cacheAdd(compressed, takenAt);
-                    await renderCacheList();
-                    showNotification('Berhasil', 'Foto disimpan ke cache sementara', 'success');
-                } catch (e) {
-                    showNotification('Gagal', e.message || 'Gagal menyimpan foto ke cache', 'danger');
-                } finally {
-                    input.value = '';
-                }
-            }
-
-            $('#inputCachePage, #inputCacheModal').on('change', function() {
-                handleCacheCapture(this);
-            });
-
-            $(document).on('click', '.btn-cache-pick', async function() {
-                const id = Number($(this).data('id'));
-                const type = $(this).data('type');
-                try {
-                    const all = (await cacheAll()) || [];
-                    const item = all.find(x => x.id === id);
-                    if (!item) {
-                        showNotification('Gagal', 'Foto cache tidak ditemukan', 'danger');
-                        renderCacheList();
-                        return;
-                    }
-                    if (type === 'after' && !hasBeforeAvailable()) {
-                        showNotification('Peringatan', 'Pilih Foto Before terlebih dahulu', 'warning');
-                        return;
-                    }
-                    const payload = { blob: item.blob, takenAt: item.takenAt, cacheId: item.id };
-                    if (type === 'before') {
-                        if (upState.after && upState.after.cacheId === item.id) upState.after = null;
-                        upState.before = payload;
-                    } else {
-                        if (upState.before && upState.before.cacheId === item.id) {
-                            showNotification('Peringatan', 'Foto yang sama tidak boleh dipakai untuk Before dan After', 'warning');
-                            return;
-                        }
-                        upState.after = payload;
-                    }
-                    renderUpload();
-                } catch (e) {
-                    showNotification('Gagal', 'Gagal membaca cache', 'danger');
-                }
-            });
-
-            $(document).on('click', '.btn-cache-del', async function() {
-                const id = Number($(this).data('id'));
-                try {
-                    await cacheDelete(id);
-                    if (upState.before && upState.before.cacheId === id) upState.before = null;
-                    if (upState.after && upState.after.cacheId === id) upState.after = null;
-                    if (!hasBeforeAvailable()) upState.after = null;
-                    renderUpload();
-                    renderCacheList();
-                } catch (e) {
-                    showNotification('Gagal', 'Gagal menghapus foto cache', 'danger');
-                }
-            });
-
-            $('input[name="uploadMode"]').on('change', function() {
-                const mode = $('input[name="uploadMode"]:checked').val();
-                $('#sectionModeLangsung').toggleClass('d-none', mode !== 'langsung');
-                $('#sectionModeCache').toggleClass('d-none', mode !== 'cache');
-                if (mode === 'cache') renderCacheList();
-            });
-
-            $('#inputBuktiBefore').on('change', function() {
-                const file = this.files[0];
-                if (file) {
-                    upState.before = { blob: file, takenAt: Date.now(), cacheId: null };
-                }
-                this.value = '';
-                renderUpload();
-            });
 
             $('#inputBuktiAfter').on('change', function() {
                 const file = this.files[0];
                 if (file) {
-                    if (!hasBeforeAvailable()) {
-                        showNotification('Peringatan', 'Upload Foto Before terlebih dahulu', 'warning');
-                        this.value = '';
-                        return;
-                    }
-                    upState.after = { blob: file, takenAt: Date.now(), cacheId: null };
+                    upAfter = { blob: file, takenAt: Date.now() };
                 }
                 this.value = '';
                 renderUpload();
             });
 
-            $(document).on('click', '.btn-clear-up', function() {
-                const type = $(this).data('type');
-                if (type === 'before') {
-                    upState.before = null;
-                    if (!upState.existing.before) upState.after = null;
-                } else {
-                    upState.after = null;
-                }
+            $('#btnClearAfter').on('click', function() {
+                upAfter = null;
                 renderUpload();
             });
 
             $(document).on('click', '.btn-uploadBukti', function() {
-                const taskId = $(this).data('id');
-                const judul = $(this).data('judul');
-                const existingBukti = parseBukti($(this).data('bukti'));
-
-                $('#uploadTugasId').val(taskId);
-                $('#uploadTugasNama').val(judul);
-                $('#modeLangsung').prop('checked', true).trigger('change');
-
-                resetUpState(existingBukti);
+                $('#uploadTugasId').val($(this).data('id'));
+                $('#uploadTugasNama').val($(this).data('judul'));
+                resetUpState(parseBukti($(this).data('bukti')));
                 renderUpload();
-                renderCacheList();
-
                 getModal('modalUploadBukti').show();
             });
 
             $('#formUploadBukti').off('submit').on('submit', async function(e) {
                 e.preventDefault();
 
-                if (!upState.before && !upState.after) {
-                    showNotification('Peringatan', 'Ambil atau pilih minimal satu foto untuk diupload', 'warning');
-                    return;
-                }
-
-                if (upState.after && !hasBeforeAvailable()) {
-                    showNotification('Peringatan', 'Foto Before wajib ada sebelum Foto After', 'warning');
+                if (!upAfter) {
+                    showNotification('Peringatan', 'Ambil Foto After terlebih dahulu', 'warning');
                     return;
                 }
 
@@ -2238,46 +2033,22 @@
 
                 btn.prop('disabled', true);
                 sp.removeClass('d-none');
-                txt.text('Memproses...');
+                txt.text('Memproses Foto...');
 
                 try {
+                    const compressed = await compressImage(upAfter.blob, 1280, 0.85);
+                    const fileAfter = new File([compressed], 'after_' + Date.now() + '.jpg', { type: 'image/jpeg' });
+
                     const fd = new FormData();
                     fd.append('_token', $('meta[name="csrf-token"]').attr('content'));
                     fd.append('tugas_id', $('#uploadTugasId').val());
-
-                    const usedCacheIds = [];
-
-                    if (upState.before) {
-                        txt.text('Memproses Foto Before...');
-                        let f = upState.before.blob;
-                        if (upState.before.cacheId === null) {
-                            f = await compressImage(f, 1280, 0.85);
-                        } else {
-                            usedCacheIds.push(upState.before.cacheId);
-                        }
-                        const fileBefore = new File([f], 'before_' + Date.now() + '.jpg', { type: 'image/jpeg' });
-                        fd.append('bukti_before', fileBefore);
-                        fd.append('waktu_mulai', formatHM(upState.before.takenAt));
-                        fd.append('tanggal_mulai', formatYMD(upState.before.takenAt));
-                    }
-
-                    if (upState.after) {
-                        txt.text('Memproses Foto After...');
-                        let f = upState.after.blob;
-                        if (upState.after.cacheId === null) {
-                            f = await compressImage(f, 1280, 0.85);
-                        } else {
-                            usedCacheIds.push(upState.after.cacheId);
-                        }
-                        const fileAfter = new File([f], 'after_' + Date.now() + '.jpg', { type: 'image/jpeg' });
-                        fd.append('bukti_after', fileAfter);
-                        fd.append('waktu_selesai', formatHM(upState.after.takenAt));
-                        fd.append('tanggal_selesai', formatYMD(upState.after.takenAt));
-                    }
+                    fd.append('bukti_after', fileAfter);
+                    fd.append('waktu_selesai', formatHM(upAfter.takenAt));
+                    fd.append('tanggal_selesai', formatYMD(upAfter.takenAt));
 
                     txt.text('Mengupload ke Server...');
 
-                    const response = await $.ajax({
+                    await $.ajax({
                         url: "{{ route('office.DaftarTugas.uploadBukti') }}",
                         method: 'POST',
                         data: fd,
@@ -2285,27 +2056,12 @@
                         contentType: false,
                         headers: {
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                        },
+                        }
                     });
-
-                    for (const id of usedCacheIds) {
-                        try {
-                            await cacheDelete(id);
-                        } catch (err) {}
-                    }
 
                     hideModal('modalUploadBukti');
                     loadData();
-                    renderCacheList();
-
-                    let msg = 'Bukti berhasil diupdate.';
-                    if (response && response.status == 1) {
-                        msg += ' Tugas otomatis ditandai Selesai.';
-                    }
-                    if (usedCacheIds.length) {
-                        msg += ' Foto cache sudah dihapus.';
-                    }
-                    showNotification('Berhasil!', msg, 'success');
+                    showNotification('Berhasil!', 'Bukti berhasil diupload. Tugas otomatis ditandai Selesai.', 'success');
                 } catch (error) {
                     const msg = error.responseJSON?.message || error.message || 'Gagal mengupdate bukti';
                     showNotification('Gagal', msg, 'danger');
@@ -2319,10 +2075,7 @@
             $('#modalUploadBukti').on('hidden.bs.modal', function() {
                 resetUpState({ before: null, after: null, waktu_mulai: null, waktu_selesai: null });
                 renderUpload();
-                $('#modeLangsung').prop('checked', true).trigger('change');
             });
-
-            cachePurgeOld().then(renderCacheList);
 
             function compressImage(file, maxWidth = 1280, quality = 0.8) {
                 return new Promise((resolve, reject) => {
@@ -2516,6 +2269,171 @@
                 }, 300);
             });
 
+            const lb = {
+                scale: 1,
+                x: 0,
+                y: 0,
+                min: 1,
+                max: 8,
+                pointers: new Map(),
+                lastDist: 0,
+                lastTap: 0
+            };
+
+            const lbStage = document.getElementById('lbStage');
+            const lbImg = document.getElementById('lbImg');
+
+            function lbApply() {
+                lbImg.style.transform = `translate(${lb.x}px, ${lb.y}px) scale(${lb.scale})`;
+            }
+
+            function lbReset() {
+                lb.scale = 1;
+                lb.x = 0;
+                lb.y = 0;
+                lbApply();
+            }
+
+            function lbZoomAt(newScale, clientX, clientY) {
+                newScale = Math.min(lb.max, Math.max(lb.min, newScale));
+                const rect = lbStage.getBoundingClientRect();
+                const px = clientX - (rect.left + rect.width / 2);
+                const py = clientY - (rect.top + rect.height / 2);
+                const ratio = newScale / lb.scale;
+                lb.x = px - (px - lb.x) * ratio;
+                lb.y = py - (py - lb.y) * ratio;
+                lb.scale = newScale;
+                if (lb.scale === 1) {
+                    lb.x = 0;
+                    lb.y = 0;
+                }
+                lbApply();
+            }
+
+            function lbCenter() {
+                const rect = lbStage.getBoundingClientRect();
+                return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+            }
+
+            function openLightbox(src, title) {
+                if (!src) return;
+                lbReset();
+                lbImg.src = src;
+                $('#lbTitle').text(title || 'Bukti');
+                $('#lbOpen').attr('href', src);
+                $('#lightbox').removeClass('d-none');
+            }
+
+            function closeLightbox() {
+                $('#lightbox').addClass('d-none');
+                lbImg.src = '';
+                lb.pointers.clear();
+                lbStage.classList.remove('dragging');
+            }
+
+            $('#lbClose').on('click', closeLightbox);
+
+            $('#lbZoomIn').on('click', function() {
+                const c = lbCenter();
+                lbZoomAt(lb.scale * 1.5, c.x, c.y);
+            });
+
+            $('#lbZoomOut').on('click', function() {
+                const c = lbCenter();
+                lbZoomAt(lb.scale / 1.5, c.x, c.y);
+            });
+
+            $('#lbReset').on('click', lbReset);
+
+            lbStage.addEventListener('wheel', function(e) {
+                e.preventDefault();
+                const factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+                lbZoomAt(lb.scale * factor, e.clientX, e.clientY);
+            }, { passive: false });
+
+            lbStage.addEventListener('dblclick', function(e) {
+                if (lb.scale > 1) {
+                    lbReset();
+                } else {
+                    lbZoomAt(2.5, e.clientX, e.clientY);
+                }
+            });
+
+            lbStage.addEventListener('pointerdown', function(e) {
+                lbStage.setPointerCapture(e.pointerId);
+                lb.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                lbStage.classList.add('dragging');
+
+                if (lb.pointers.size === 2) {
+                    const pts = Array.from(lb.pointers.values());
+                    lb.lastDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                }
+
+                if (e.pointerType === 'touch' && lb.pointers.size === 1) {
+                    const now = Date.now();
+                    if (now - lb.lastTap < 300) {
+                        if (lb.scale > 1) {
+                            lbReset();
+                        } else {
+                            lbZoomAt(2.5, e.clientX, e.clientY);
+                        }
+                        lb.lastTap = 0;
+                    } else {
+                        lb.lastTap = now;
+                    }
+                }
+            });
+
+            lbStage.addEventListener('pointermove', function(e) {
+                if (!lb.pointers.has(e.pointerId)) return;
+
+                const prev = lb.pointers.get(e.pointerId);
+                lb.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+                if (lb.pointers.size === 2) {
+                    const pts = Array.from(lb.pointers.values());
+                    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                    const midX = (pts[0].x + pts[1].x) / 2;
+                    const midY = (pts[0].y + pts[1].y) / 2;
+                    if (lb.lastDist > 0) {
+                        lbZoomAt(lb.scale * (dist / lb.lastDist), midX, midY);
+                    }
+                    lb.lastDist = dist;
+                    return;
+                }
+
+                if (lb.pointers.size === 1 && lb.scale > 1) {
+                    lb.x += e.clientX - prev.x;
+                    lb.y += e.clientY - prev.y;
+                    lbApply();
+                }
+            });
+
+            function lbPointerEnd(e) {
+                lb.pointers.delete(e.pointerId);
+                lb.lastDist = 0;
+                if (!lb.pointers.size) lbStage.classList.remove('dragging');
+            }
+
+            lbStage.addEventListener('pointerup', lbPointerEnd);
+            lbStage.addEventListener('pointercancel', lbPointerEnd);
+
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && !$('#lightbox').hasClass('d-none')) {
+                    e.stopImmediatePropagation();
+                    closeLightbox();
+                }
+            }, true);
+
+            $(document).on('click', '.bukti-preview', function() {
+                const label = $(this).closest('.photo-box').find('.label').first().text();
+                openLightbox($(this).attr('src'), label);
+            });
+
+            $(document).on('click', '#imagePreviewAfter', function() {
+                openLightbox($(this).attr('src'), 'Foto After');
+            });
+
             $(document).on('click', '.btn-viewBukti', function() {
                 const bukti = $(this).data('bukti');
                 const judul = $(this).data('judul');
@@ -2530,26 +2448,33 @@
                     const box = (title, cls, icon, lbl, path, tgl, waktu, alt) => {
                         const tglLabel = formatTanggalStamp(tgl || deadline);
                         const jam = waktu ? String(waktu).substring(0, 5) + ' WIB' : '';
-                        let h = `<div class="photo-box p-3 bg-light rounded-3 border">
+                        return `<div class="photo-box p-3 bg-light rounded-3 border">
                             <div class="label ${cls} mb-1">${title}</div>
                             <div class="mb-2"><span class="badge bg-white text-dark border fw-normal px-2 py-1">
                                 <i class="bx ${icon} ${cls} me-1"></i>${lbl}: <strong>${tglLabel}, ${formatWaktu(waktu)}</strong>
-                            </span></div>`;
-                        if (path) {
-                            h += `<div class="photo-wrap">
-                                    <img src="/storage/${path}" class="img-fluid rounded shadow bukti-preview" alt="${alt}">
-                                    <div class="photo-stamp"><i class="bx bx-calendar"></i> ${tglLabel}${jam ? ' • ' + jam : ''}</div>
-                                  </div>`;
-                        } else {
-                            h += `<div class="alert alert-warning small mb-0">Foto ${alt} tidak tersedia</div>`;
-                        }
-                        return h + '</div>';
+                            </span></div>
+                            <div class="photo-wrap">
+                                <img src="/storage/${path}" class="img-fluid rounded shadow bukti-preview" alt="${alt}">
+                                <div class="photo-stamp"><i class="bx bx-calendar"></i> ${tglLabel}${jam ? ' • ' + jam : ''}</div>
+                            </div>
+                        </div>`;
                     };
 
-                    body.html('<div class="photo-comparison">' +
-                        box('Before (Sebelum)', 'text-primary', 'bx-time-five', 'Mulai', data.before, data.tanggal_mulai, data.waktu_mulai, 'Before') +
-                        box('After (Sesudah)', 'text-success', 'bx-check-double', 'Selesai', data.after, data.tanggal_selesai, data.waktu_selesai, 'After') +
-                        '</div>');
+                    let html = '';
+                    if (data.before) {
+                        html += box('Before (Sebelum)', 'text-primary', 'bx-time-five', 'Mulai', data.before, data.tanggal_mulai, data.waktu_mulai, 'Before');
+                    }
+                    if (data.after) {
+                        html += box('After (Sesudah)', 'text-success', 'bx-check-double', 'Selesai', data.after, data.tanggal_selesai, data.waktu_selesai, 'After');
+                    }
+
+                    if (!html) {
+                        body.html('<div class="alert alert-warning mb-0">Belum ada foto bukti.</div>');
+                        return;
+                    }
+
+                    const single = !(data.before && data.after);
+                    body.html(`<div class="photo-comparison" ${single ? 'style="grid-template-columns:1fr"' : ''}>${html}</div>`);
                 } catch (e) {
                     body.html('<div class="alert alert-danger">Gagal memuat bukti. Silakan coba lagi.</div>');
                 }
@@ -2570,15 +2495,10 @@
             }
 
             $('#exportReportType').on('change', function() {
-                const type = $(this).val();
-                if (type === 'kategori') {
-                    $('#filterTugasSection').addClass('d-none');
-                    $('#filterKategoriSection').removeClass('d-none');
-                } else {
-                    $('#filterTugasSection').removeClass('d-none');
-                    $('#filterKategoriSection').addClass('d-none');
-                }
-            });
+                const kategori = $(this).val() === 'kategori';
+                $('#filterTugasSection').toggleClass('d-none', kategori).find(':input').prop('disabled', kategori);
+                $('#filterKategoriSection').toggleClass('d-none', !kategori).find(':input').prop('disabled', !kategori);
+            }).trigger('change');
 
             $('#modalExport').on('show.bs.modal', function() {
                 const today = new Date().toISOString().split('T')[0];

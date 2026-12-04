@@ -1,4 +1,3 @@
-{{-- resources/views/office/stockopname/pdf-log.blade.php --}}
 <!DOCTYPE html>
 <html>
 
@@ -8,7 +7,7 @@
     <style>
         body {
             font-family: DejaVu Sans, sans-serif;
-            font-size: 10px;
+            font-size: 9px;
         }
 
         table {
@@ -19,8 +18,9 @@
         th,
         td {
             border: 1px solid #000;
-            padding: 6px;
+            padding: 5px;
             text-align: left;
+            vertical-align: top;
         }
 
         th {
@@ -30,7 +30,7 @@
 
         .header {
             text-align: center;
-            margin-bottom: 20px;
+            margin-bottom: 15px;
         }
 
         .header h3 {
@@ -38,8 +38,17 @@
         }
 
         .meta {
-            font-size: 9px;
+            font-size: 8px;
             color: #666;
+        }
+
+        .r {
+            text-align: right;
+        }
+
+        a {
+            color: #0d6efd;
+            text-decoration: none;
         }
     </style>
 </head>
@@ -53,27 +62,45 @@
     <table>
         <thead>
             <tr>
-                <th width="5%">No</th>
-                <th width="18%">Tanggal</th>
-                <th width="20%">Barang</th>
-                <th width="10%">Stock Awal</th>
-                <th width="10%">Stock Akhir</th>
-                <th width="8%">Selisih</th>
-                <th width="20%">Notes</th>
-                <th width="15%">PIC</th>
+                <th width="4%">No</th>
+                <th width="13%">Tanggal</th>
+                <th width="18%">Barang</th>
+                <th width="8%">Jenis</th>
+                <th width="9%">Sebelumnya</th>
+                <th width="9%">Hari Ini</th>
+                <th width="7%">Selisih</th>
+                <th width="14%">Notes</th>
+                <th width="12%">PIC</th>
+                <th width="6%">Bukti</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($dataLog as $index => $log)
+                @php
+                    $jenis = match ($log->jenis_transaksi) {
+                        'masuk' => 'Masuk',
+                        'keluar' => 'Keluar',
+                        'awal' => 'Stock Awal',
+                        default => $log->jenis_transaksi ?? '-',
+                    };
+                @endphp
                 <tr>
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $log->updated_at?->translatedFormat('d M Y H:i') ?? '-' }}</td>
                     <td>{{ $log->barang?->nama_barang ?? '-' }}</td>
-                    <td align="right">{{ number_format($log->stock_sebelumnya ?? 0) }}</td>
-                    <td align="right">{{ number_format($log->stock_hari_ini ?? 0) }}</td>
-                    <td align="right">{{ number_format($log->selisih ?? 0) }}</td>
+                    <td>{{ $jenis }}</td>
+                    <td class="r">{{ number_format($log->stock_sebelumnya ?? 0) }}</td>
+                    <td class="r">{{ number_format($log->stock_hari_ini ?? 0) }}</td>
+                    <td class="r">{{ number_format($log->selisih ?? 0) }}</td>
                     <td>{{ $log->notes ?? '-' }}</td>
                     <td>{{ $log->karyawan?->nama_lengkap ?? '-' }}</td>
+                    <td>
+                        @if ($log->bukti_url)
+                            <a href="{{ $log->bukti_url }}">Lihat</a>
+                        @else
+                            -
+                        @endif
+                    </td>
                 </tr>
             @endforeach
         </tbody>
