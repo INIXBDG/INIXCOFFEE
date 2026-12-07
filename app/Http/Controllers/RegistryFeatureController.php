@@ -477,22 +477,13 @@ class RegistryFeatureController extends Controller
                     \Illuminate\Support\Facades\Notification::send($pembuatTiket, new \App\Notifications\SurveyReminderNotification($ticket));
                 }
 
-                try {
-                    $picName = $ticket->pic ?? auth()->user()->karyawan->nama_lengkap ?? auth()->user()->name;
-
-                    \Illuminate\Support\Facades\Http::withHeaders([
-                        'Accept' => 'application/json',
-                        'X-Webhook-Secret' => 'RAHASIA_KITA'
-                    ])->post('https://inixindobdg.co.id/api/ticket-status-update', [
-                        'action'    => 'finished',
-                        'ticket_id' => $ticket->ticket_id,
-                        'pic'       => $picName,
-                        'keterangan'=> $request->keterangan,
-                        'status'    => $ticket->status
-                    ]);
-                } catch (\Exception $e) {
-                    \Illuminate\Support\Facades\Log::error("Gagal kirim update ke Telegram dari Registry: " . $e->getMessage());
-                }
+                $picName = $ticket->pic ?? auth()->user()->karyawan->nama_lengkap ?? auth()->user()->name;
+                app(\App\Services\TicketTelegramService::class)->sendTicketStatusUpdate(
+                    'finished',
+                    $ticket,
+                    $picName,
+                    $request->keterangan
+                );
             }
         }
 

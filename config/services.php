@@ -43,8 +43,13 @@ return [
     ],
 
     'telegram_pickup_driver' => [
-        'bot_token' => env('TELEGRAM_PICKUP_BOT_TOKEN'),
-        'chat_id'   => env('TELEGRAM_PICKUP_CHAT_ID'),
+        'bot_token'      => env('TELEGRAM_PICKUP_BOT_TOKEN'),
+        'chat_id'        => env('TELEGRAM_PICKUP_CHAT_ID'),
+        'webhook_secret' => env('TELEGRAM_PICKUP_WEBHOOK_SECRET', env('TELEGRAM_WEBHOOK_SECRET')),
+    ],
+
+    'telegram_koordinasi_ob' => [
+        'webhook_secret' => env('TELEGRAM_KOORDINASI_OB_WEBHOOK_SECRET', env('TELEGRAM_WEBHOOK_SECRET')),
     ],
 
     'telegram' => [
@@ -76,6 +81,17 @@ return [
     ],
 
     'external_web' => [
-        'webhook_token' => env('EXTERNAL_WEB_WEBHOOK_TOKEN'),
+        'webhook_token'          => env('EXTERNAL_WEB_WEBHOOK_TOKEN'),
+        'previous_webhook_token' => env('EXTERNAL_WEB_WEBHOOK_PREVIOUS_TOKEN'),
+        'hmac_secret'            => env('EXTERNAL_WEB_HMAC_SECRET'),
+        'hmac_window_seconds'    => (int) env('EXTERNAL_WEB_HMAC_WINDOW', 300),
+    ],
+
+    'website_inix' => [
+        'url'                => rtrim((string) env('WEBSITE_INIX_API_URL', 'https://inixindobdg.co.id/api'), '/'),
+        'token'              => (string) env('INIXCOFFEE_TO_WEBSITE_TOKEN', ''),
+        'connect_timeout'    => (int) env('WEBSITE_INIX_CONNECT_TIMEOUT', 5),
+        'timeout'            => (int) env('WEBSITE_INIX_TIMEOUT', 10),
+        'articles_cache_ttl' => (int) env('WEBSITE_INIX_ARTICLES_CACHE_TTL', 300),
     ],
 ];

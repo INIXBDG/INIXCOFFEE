@@ -73,25 +73,28 @@ class apiController extends Controller
                 $result = [];
 
                 foreach ($groups as $groupName => $fields) {
-                    $totalGroupScore = 0;
-                    $activeFieldCount = 0;
+                    $totalGroupScore = 0.0;
+                    $totalGroupCount = 0;
 
                     foreach ($fields as $field) {
-                        if ($feedbackGroup->whereNotNull($field)->count() > 0) {
-                            $fieldTotal = $feedbackGroup->sum(fn($item) => $item->$field ?? 0);
+                        $validValues = $feedbackGroup
+                            ->filter(fn ($item) => $field !== 'P8' || Nilaifeedback::supportsP8($item->rkm))
+                            ->pluck($field)
+                            ->filter(fn ($v) => !is_null($v) && $v !== '' && is_numeric($v))
+                            ->map(fn ($v) => (float) $v);
 
-                            $result["average{$field}"] = $totalFeedbacks > 0
-                                ? $fieldTotal / $totalFeedbacks
-                                : 0;
+                        $fieldCount = $validValues->count();
+                        if ($fieldCount > 0) {
+                            $fieldTotal = $validValues->sum();
+                            $result["average{$field}"] = round($fieldTotal / $fieldCount, 2);
 
                             $totalGroupScore += $fieldTotal;
-                            $activeFieldCount++;
+                            $totalGroupCount += $fieldCount;
                         }
                     }
 
-                    $result["average{$groupName}"] =
-                        ($totalFeedbacks > 0 && $activeFieldCount > 0)
-                        ? round($totalGroupScore / ($totalFeedbacks * $activeFieldCount), 1)
+                    $result["average{$groupName}"] = $totalGroupCount > 0
+                        ? round($totalGroupScore / $totalGroupCount, 1)
                         : 0;
                 }
 

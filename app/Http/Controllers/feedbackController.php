@@ -81,28 +81,33 @@ class feedbackController extends Controller
     {
         $data = $request->all();
 
-        if (is_null($data['I1b'])) {
+        if (is_null($data['I1b'] ?? null)) {
             foreach (['I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b'] as $key) {
                 $data[$key] = null;
             }
         } else {
             foreach (['I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b'] as $key) {
-                if (is_null($data[$key])) {
+                if (is_null($data[$key] ?? null)) {
                     $data[$key] = '4';
                 }
             }
         }
 
-        if (is_null($data['I1as'])) {
+        if (is_null($data['I1as'] ?? null)) {
             foreach (['I1as', 'I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as'] as $key) {
                 $data[$key] = null;
             }
         } else {
             foreach (['I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as'] as $key) {
-                if (is_null($data[$key])) {
+                if (is_null($data[$key] ?? null)) {
                     $data[$key] = '4';
                 }
             }
+        }
+
+        $rkm = isset($data['id_rkm']) ? RKM::find($data['id_rkm']) : null;
+        if (!Nilaifeedback::supportsP8($rkm)) {
+            $data['P8'] = null;
         }
 
         // Check and assign default values for other fields
@@ -128,6 +133,11 @@ class feedbackController extends Controller
                         'I6as',
                         'I7as',
                         'I8as',
+                        'P7',
+                        'P3',
+                        'P8',
+                        'F4',
+                        'M4',
                     ])
                 ) {
                     $data[$key] = '4';
@@ -150,6 +160,7 @@ class feedbackController extends Controller
         }
         // Handle full feedback creation with all inputs
         Nilaifeedback::create($data);
+        Cache::forget('api:feedbacks:' . now()->year);
 
         return response()->json([
             'status' => 'success',
@@ -160,94 +171,26 @@ class feedbackController extends Controller
 
     public function show(string $id)
     {
-        // Split the incoming ID to extract the necessary parts
-        $array = explode('ixb', $id);
-        $materiKey = $array[0];
-        $bulan = $array[1];
-        $tahun = $array[2];
-        $hari = $array[3];
-        $tanggal_awal = $tahun . '-' . $bulan . '-' . $hari;
+        $post = $this->getFeedbackData($id);
 
-        // Query the feedbacks with the given criteria and eager load relationships
-        $feedbacks = Nilaifeedback::with('rkm', 'regist')
-            ->whereHas('rkm', function ($query) use ($materiKey, $tanggal_awal) {
-                $query->where('materi_key', $materiKey)
-                    ->where('tanggal_awal', $tanggal_awal);
-            })
-            ->get();
-
-		
-        // Transform the feedback data
-        $transformedFeedbacks = $feedbacks->map(function ($feedback) {
-			$avg = function (array $values) {
-				$filtered = array_filter($values, function ($v) {
-					return !is_null($v);
-				});
-
-				$count = count($filtered);
-
-				if ($count === 0) return null;
-
-				return round(array_sum($filtered) / $count, 1);
-			};
-            return [
-                'id_regist' => $feedback->id_regist,
-                'id_rkm' => $feedback->id_rkm,
-                'nama_materi' => $feedback->rkm->materi->nama_materi,
-                'sales_key' => $feedback->rkm->sales_key,
-                'instruktur_key' => $feedback->rkm->instruktur_key,
-                'instruktur_key2' => $feedback->rkm->instruktur_key2,
-                'asisten_key' => $feedback->rkm->asisten_key,
-                'tanggal_awal' => $feedback->rkm->tanggal_awal,
-                'tanggal_akhir' => $feedback->rkm->tanggal_akhir,
-                'email' => $feedback->email,
-                'nama_perusahaan' => $feedback->rkm->perusahaan->nama_perusahaan,
-                'materi' => $avg([
-					$feedback->M1, $feedback->M2, $feedback->M3, $feedback->M4
-				]),
-
-				'pelayanan' => $avg([
-					$feedback->P1, $feedback->P2, $feedback->P3, $feedback->P4,
-					$feedback->P5, $feedback->P6, $feedback->P7, $feedback->P8
-				]),
-
-				'fasilitas' => $avg([
-					$feedback->F1, $feedback->F2, $feedback->F3, $feedback->F4, $feedback->F5
-				]),
-
-				'instruktur' => $avg([
-					$feedback->I1, $feedback->I2, $feedback->I3, $feedback->I4,
-					$feedback->I5, $feedback->I6, $feedback->I7, $feedback->I8
-				]),
-
-				'instruktur2' => $avg([
-					$feedback->I1b, $feedback->I2b, $feedback->I3b, $feedback->I4b,
-					$feedback->I5b, $feedback->I6b, $feedback->I7b, $feedback->I8b
-				]),
-
-				'asisten' => $avg([
-					$feedback->I1as, $feedback->I2as, $feedback->I3as, $feedback->I4as,
-					$feedback->I5as, $feedback->I6as, $feedback->I7as, $feedback->I8as
-				]),
-                'umum1' => $feedback->U1,
-                'umum2' => $feedback->U2,
-                'datafeedbacks' => $feedback,
-            ];
-        });
-
-        $groupedFeedbacks = $transformedFeedbacks->groupBy('nama_perusahaan')->map(function ($groupedFeedbacks, $nama_perusahaan) {
-            return [
-                'nama_perusahaan' => $nama_perusahaan,
-                'data' => $groupedFeedbacks,
-                // 'feedbacks' => $groupedFeedbacks->pluck('datafeedbacks')
-            ];
-        });
-
-        $post = $groupedFeedbacks->values();
-
-        // return response()->json(['post' => $post]);
         return view('feedback.show', compact('post', 'id'));
+    }
 
+    public function pelayananFeedbackShow(Request $request)
+    {
+        $materiKey = $request->input('materi_key');
+        $bulan = $request->input('bulan');
+        $tahun = $request->input('tahun');
+        $hari = $request->input('hari');
+
+        if (!$materiKey || !$bulan || !$tahun || !$hari) {
+            return response()->json([]);
+        }
+
+        $id = "{$materiKey}ixb{$bulan}ixb{$tahun}ixb{$hari}";
+        $post = $this->getFeedbackData($id);
+
+        return response()->json($post);
     }
 
     public function storeSouvenir(Request $request)
@@ -454,21 +397,56 @@ class feedbackController extends Controller
 
         // Kelompokkan feedback berdasarkan nama materi
         $groupedFeedbacks = $feedbacks->groupBy(function ($feedback) {
-            return $feedback->rkm->materi->nama_materi;
+            return $feedback->rkm?->materi?->nama_materi ?? '-';
         });
 
         $averageFeedbacks = [];
 
-        foreach ($groupedFeedbacks as $nama_materi => $feedbackGroup) {
-            $materi_key = $feedbackGroup->first()->rkm->materi_key;
-            $instruktur_key = $feedbackGroup->first()->rkm->instruktur_key;
-            $sales_key = $feedbackGroup->first()->rkm->sales_key;
-            $created_at = $feedbackGroup->first()->created_at;
-            $tanggal_awal = Carbon::parse($feedbackGroup->first()->rkm->tanggal_awal)->format('Y-m-d');
-            $tanggal_akhir = $feedbackGroup->first()->rkm->tanggal_akhir;
-            $totalFeedbacks = $feedbackGroup->count();
+        $groups = [
+            'M'   => ['M1', 'M2', 'M3', 'M4'],
+            'P'   => ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'],
+            'F'   => ['F1', 'F2', 'F3', 'F4', 'F5'],
+            'I'   => ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8'],
+            'Ib'  => ['I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b'],
+            'Ias' => ['I1as', 'I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as'],
+        ];
 
-            $averageFeedbacks[] = [
+        foreach ($groupedFeedbacks as $nama_materi => $feedbackGroup) {
+            $first = $feedbackGroup->first();
+            $materi_key = $first->rkm->materi_key;
+            $instruktur_key = $first->rkm->instruktur_key;
+            $sales_key = $first->rkm->sales_key;
+            $created_at = $first->created_at;
+            $tanggal_awal = Carbon::parse($first->rkm->tanggal_awal)->format('Y-m-d');
+            $tanggal_akhir = $first->rkm->tanggal_akhir;
+
+            $averages = [];
+            foreach ($groups as $groupName => $fields) {
+                $groupTotal = 0.0;
+                $groupCount = 0;
+
+                foreach ($fields as $field) {
+                    $validValues = $feedbackGroup
+                        ->filter(fn ($item) => $field !== 'P8' || Nilaifeedback::supportsP8($item->rkm))
+                        ->pluck($field)
+                        ->filter(fn ($v) => !is_null($v) && $v !== '' && is_numeric($v))
+                        ->map(fn ($v) => (float) $v);
+
+                    $fieldCount = $validValues->count();
+                    $averages["average{$field}"] = $fieldCount > 0
+                        ? round($validValues->sum() / $fieldCount, 2)
+                        : null;
+
+                    $groupTotal += $validValues->sum();
+                    $groupCount += $fieldCount;
+                }
+
+                $averages["average{$groupName}"] = $groupCount > 0
+                    ? round($groupTotal / $groupCount, 1)
+                    : 0;
+            }
+
+            $averageFeedbacks[] = array_merge([
                 'nama_materi' => $nama_materi,
                 'materi_key' => $materi_key,
                 'instruktur_key' => $instruktur_key,
@@ -476,54 +454,9 @@ class feedbackController extends Controller
                 'tanggal_awal' => $tanggal_awal,
                 'tanggal_akhir' => $tanggal_akhir,
                 'created_at' => $created_at,
-                'averageM1' => $feedbackGroup->avg('M1'),
-                'averageM2' => $feedbackGroup->avg('M2'),
-                'averageM3' => $feedbackGroup->avg('M3'),
-                'averageM4' => $feedbackGroup->avg('M4'),
-                'averageP1' => $feedbackGroup->avg('P1'),
-                'averageP2' => $feedbackGroup->avg('P2'),
-                'averageP3' => $feedbackGroup->avg('P3'),
-                'averageP4' => $feedbackGroup->avg('P4'),
-                'averageP5' => $feedbackGroup->avg('P5'),
-                'averageP6' => $feedbackGroup->avg('P6'),
-                'averageP7' => $feedbackGroup->avg('P7'),
-                'averageF1' => $feedbackGroup->avg('F1'),
-                'averageF2' => $feedbackGroup->avg('F2'),
-                'averageF3' => $feedbackGroup->avg('F3'),
-                'averageF4' => $feedbackGroup->avg('F4'),
-                'averageF5' => $feedbackGroup->avg('F5'),
-                'averageI1' => $feedbackGroup->avg('I1'),
-                'averageI2' => $feedbackGroup->avg('I2'),
-                'averageI3' => $feedbackGroup->avg('I3'),
-                'averageI4' => $feedbackGroup->avg('I4'),
-                'averageI5' => $feedbackGroup->avg('I5'),
-                'averageI6' => $feedbackGroup->avg('I6'),
-                'averageI7' => $feedbackGroup->avg('I7'),
-                'averageI8' => $feedbackGroup->avg('I8'),
-                'averageI1b' => $feedbackGroup->avg('I1b'),
-                'averageI2b' => $feedbackGroup->avg('I2b'),
-                'averageI3b' => $feedbackGroup->avg('I3b'),
-                'averageI4b' => $feedbackGroup->avg('I4b'),
-                'averageI5b' => $feedbackGroup->avg('I5b'),
-                'averageI6b' => $feedbackGroup->avg('I6b'),
-                'averageI7b' => $feedbackGroup->avg('I7b'),
-                'averageI8b' => $feedbackGroup->avg('I8b'),
-                'averageI1as' => $feedbackGroup->avg('I1as'),
-                'averageI2as' => $feedbackGroup->avg('I2as'),
-                'averageI3as' => $feedbackGroup->avg('I3as'),
-                'averageI4as' => $feedbackGroup->avg('I4as'),
-                'averageI5as' => $feedbackGroup->avg('I5as'),
-                'averageI6as' => $feedbackGroup->avg('I6as'),
-                'averageI7as' => $feedbackGroup->avg('I7as'),
-                'averageI8as' => $feedbackGroup->avg('I8as'),
-                'averageM' => round(($feedbackGroup->avg('M1') + $feedbackGroup->avg('M2') + $feedbackGroup->avg('M3') + $feedbackGroup->avg('M4')) / 4, 1),
-                'averageP' => round(($feedbackGroup->avg('P1') + $feedbackGroup->avg('P2') + $feedbackGroup->avg('P3') + $feedbackGroup->avg('P4') + $feedbackGroup->avg('P5') + $feedbackGroup->avg('P6') + $feedbackGroup->avg('P7')) / 7, 1),
-                'averageF' => round(($feedbackGroup->avg('F1') + $feedbackGroup->avg('F2') + $feedbackGroup->avg('F3') + $feedbackGroup->avg('F4') + $feedbackGroup->avg('F5')) / 5, 1),
-                'averageI' => round(($feedbackGroup->avg('I1') + $feedbackGroup->avg('I2') + $feedbackGroup->avg('I3') + $feedbackGroup->avg('I4') + $feedbackGroup->avg('I5') + $feedbackGroup->avg('I6') + $feedbackGroup->avg('I7') + $feedbackGroup->avg('I8')) / 8, 1),
-                'averageIb' => round(($feedbackGroup->avg('I1b') + $feedbackGroup->avg('I2b') + $feedbackGroup->avg('I3b') + $feedbackGroup->avg('I4b') + $feedbackGroup->avg('I5b') + $feedbackGroup->avg('I6b') + $feedbackGroup->avg('I7b') + $feedbackGroup->avg('I8b')) / 8, 1),
-                'averageIas' => round(($feedbackGroup->avg('I1as') + $feedbackGroup->avg('I2as') + $feedbackGroup->avg('I3as') + $feedbackGroup->avg('I4as') + $feedbackGroup->avg('I5as') + $feedbackGroup->avg('I6as') + $feedbackGroup->avg('I7as') + $feedbackGroup->avg('I8as')) / 8, 1),
+            ], $averages, [
                 'feedback' => $feedbackGroup,
-            ];
+            ]);
         }
 
         // Urutkan hasil berdasarkan tanggal_awal
@@ -577,6 +510,8 @@ class feedbackController extends Controller
                     'Pelayanan 4' => $feedback['datafeedbacks']->P4,
                     'Pelayanan 5' => $feedback['datafeedbacks']->P5,
                     'Pelayanan 6' => $feedback['datafeedbacks']->P6,
+                    'Pelayanan 7' => $feedback['datafeedbacks']->P7,
+                    'Pelayanan 8' => !empty($feedback['supports_p8']) ? $feedback['datafeedbacks']->P8 : null,
                     'Fasilitas 1' => $feedback['datafeedbacks']->F1,
                     'Fasilitas 2' => $feedback['datafeedbacks']->F2,
                     'Fasilitas 3' => $feedback['datafeedbacks']->F3,
@@ -616,11 +551,10 @@ class feedbackController extends Controller
 
     public function exportPDFKhusus(string $id)
     {
-        // Ambil data menggunakan metode show yang sudah ada
-        $data = $this->getFeedbackData($id);
-        // return $post;
+        // Ambil data menggunakan metode getFeedbackData yang sudah ada
+        $post = $this->getFeedbackData($id);
         // Generate PDF dari tampilan dengan data yang diperoleh
-        $pdf = Pdf::loadView('exports.feedback-pdf', compact('data'));
+        $pdf = Pdf::loadView('exports.feedback-pdf', compact('post'));
 
         return $pdf->download('Feedback_Data.pdf');
     }
@@ -629,6 +563,9 @@ class feedbackController extends Controller
     {
         // Split the incoming ID to extract the necessary parts
         $array = explode('ixb', $id);
+        if (count($array) < 4) {
+            return collect();
+        }
         $materiKey = $array[0];
         $bulan = $array[1];
         $tahun = $array[2];
@@ -636,7 +573,7 @@ class feedbackController extends Controller
         $tanggal_awal = $tahun . '-' . $bulan . '-' . $hari;
 
         // Query the feedbacks with the given criteria and eager load relationships
-        $feedbacks = Nilaifeedback::with('rkm', 'regist')
+        $feedbacks = Nilaifeedback::with(['rkm.materi', 'rkm.perusahaan', 'regist'])
             ->whereHas('rkm', function ($query) use ($materiKey, $tanggal_awal) {
                 $query->where('materi_key', $materiKey)
                     ->where('tanggal_awal', $tanggal_awal);
@@ -645,24 +582,49 @@ class feedbackController extends Controller
 
         // Transform the feedback data
         $transformedFeedbacks = $feedbacks->map(function ($feedback) {
+            $supportsP8 = Nilaifeedback::supportsP8($feedback->rkm);
+            $pelayananValues = [
+                $feedback->P1, $feedback->P2, $feedback->P3, $feedback->P4,
+                $feedback->P5, $feedback->P6, $feedback->P7,
+            ];
+            if ($supportsP8) {
+                $pelayananValues[] = $feedback->P8;
+            }
+
             return [
                 'id_regist' => $feedback->id_regist,
                 'id_rkm' => $feedback->id_rkm,
-                'nama_materi' => $feedback->rkm->materi->nama_materi,
-                'sales_key' => $feedback->rkm->sales_key,
-                'instruktur_key' => $feedback->rkm->instruktur_key,
-                'instruktur_key2' => $feedback->rkm->instruktur_key2,
-                'asisten_key' => $feedback->rkm->asisten_key,
-                'tanggal_awal' => $feedback->rkm->tanggal_awal,
-                'tanggal_akhir' => $feedback->rkm->tanggal_akhir,
+                'nama_materi' => $feedback->rkm?->materi?->nama_materi ?? '-',
+                'sales_key' => $feedback->rkm?->sales_key,
+                'instruktur_key' => $feedback->rkm?->instruktur_key,
+                'instruktur_key2' => $feedback->rkm?->instruktur_key2,
+                'asisten_key' => $feedback->rkm?->asisten_key,
+                'tanggal_awal' => $feedback->rkm?->tanggal_awal,
+                'tanggal_akhir' => $feedback->rkm?->tanggal_akhir,
+                'event' => $feedback->rkm?->event,
+                'metode_kelas' => $feedback->rkm?->metode_kelas,
+                'supports_p8' => $supportsP8,
                 'email' => $feedback->email,
-                'nama_perusahaan' => $feedback->rkm->perusahaan->nama_perusahaan,
-                'materi' => round(($feedback->M1 + $feedback->M2 + $feedback->M3 + $feedback->M4) / 4, 1),
-                'pelayanan' => round(($feedback->P1 + $feedback->P2 + $feedback->P3 + $feedback->P4 + $feedback->P5 + $feedback->P6 + $feedback->P7) / 7, 1),
-                'fasilitas' => round(($feedback->F1 + $feedback->F2 + $feedback->F3 + $feedback->F4 + $feedback->F5) / 5, 1),
-                'instruktur' => round(($feedback->I1 + $feedback->I2 + $feedback->I3 + $feedback->I4 + $feedback->I5 + $feedback->I6 + $feedback->I7 + $feedback->I8) / 8, 1),
-                'instruktur2' => round(($feedback->I1b + $feedback->I2b + $feedback->I3b + $feedback->I4b + $feedback->I5b + $feedback->I6b + $feedback->I7b + $feedback->I8b) / 8, 1),
-                'asisten' => round(($feedback->I1as + $feedback->I2as + $feedback->I3as + $feedback->I4as + $feedback->I5as + $feedback->I6as + $feedback->I7as + $feedback->I8as) / 8, 1),
+                'nama_perusahaan' => $feedback->rkm?->perusahaan?->nama_perusahaan ?? '-',
+                'materi' => Nilaifeedback::averageNumeric([
+                    $feedback->M1, $feedback->M2, $feedback->M3, $feedback->M4,
+                ]),
+                'pelayanan' => Nilaifeedback::averageNumeric($pelayananValues),
+                'fasilitas' => Nilaifeedback::averageNumeric([
+                    $feedback->F1, $feedback->F2, $feedback->F3, $feedback->F4, $feedback->F5,
+                ]),
+                'instruktur' => Nilaifeedback::averageNumeric([
+                    $feedback->I1, $feedback->I2, $feedback->I3, $feedback->I4,
+                    $feedback->I5, $feedback->I6, $feedback->I7, $feedback->I8,
+                ]),
+                'instruktur2' => Nilaifeedback::averageNumeric([
+                    $feedback->I1b, $feedback->I2b, $feedback->I3b, $feedback->I4b,
+                    $feedback->I5b, $feedback->I6b, $feedback->I7b, $feedback->I8b,
+                ]),
+                'asisten' => Nilaifeedback::averageNumeric([
+                    $feedback->I1as, $feedback->I2as, $feedback->I3as, $feedback->I4as,
+                    $feedback->I5as, $feedback->I6as, $feedback->I7as, $feedback->I8as,
+                ]),
                 'umum1' => $feedback->U1,
                 'umum2' => $feedback->U2,
                 'datafeedbacks' => $feedback,
@@ -672,7 +634,7 @@ class feedbackController extends Controller
         return $transformedFeedbacks->groupBy('nama_perusahaan')->map(function ($groupedFeedbacks, $nama_perusahaan) {
             return [
                 'nama_perusahaan' => $nama_perusahaan,
-                'data' => $groupedFeedbacks
+                'data' => $groupedFeedbacks->values(),
             ];
         })->values();
     }

@@ -21,7 +21,9 @@ use App\Http\Middleware\ApiBasicAuth;
 use App\Http\Middleware\EncryptCookies;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\VerifyCsrfWhenStateful;
+use App\Http\Middleware\VerifyExternalWebApi;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Session\Middleware\StartSession;
 
 /*
@@ -81,6 +83,8 @@ Route::middleware($statefulOrSanctumAuth)->group(function () {
     Route::get('/feedback-instruktur/{year}/{type?}/{period?}', [FeedbackInstukturController::class, 'getDataFeedbackInstruktur']);
     Route::get('/feedback-instruktur/detail/{kode_karyawan}/{peran}/{year}/{type}/{period?}', [FeedbackInstukturController::class, 'getDetailRkmInstruktur']);
 
+    Route::get('perusahaan', [App\Http\Controllers\Api\PerusahaanController::class, 'getPerusahaan'])->name('getPerusahaan');
+    Route::get('cek-peserta', [App\Http\Controllers\Api\PesertaController::class, 'cekPeserta'])->name('cekPeserta');
     Route::get('/moodle-grades-sharingknowledge', [MoodleApiController::class, 'fetchGradesSharingKnowledge']);
     Route::post('/create/ticket', [TicketController::class, 'store']);
 });
@@ -91,49 +95,61 @@ Route::middleware(array_merge($statefulOrSanctumAuth, ['permission:Akses Develop
     ->name('telegram.setwebhook');
 
 // =========================================================================
-// External Web & Public Read Endpoints (Koordinasikan token sebelum dikunci penuh)
+// WebsiteInix -> INIXCOFFEE Scoped M2M API (Fail-Closed Token Auth)
 // =========================================================================
-Route::get('perusahaan', [App\Http\Controllers\Api\PerusahaanController::class, 'getPerusahaan'])->name('getPerusahaan');
-Route::get('cek-peserta', [App\Http\Controllers\Api\PesertaController::class, 'cekPeserta'])->name('cekPeserta');
-Route::get('upcomingRKM', [App\Http\Controllers\Api\apiController::class, 'UpcomingRKM'])->name('UpcomingRKM');
-Route::get('jadwalRKM', [App\Http\Controllers\Api\apiController::class, 'jadwalRKM'])->name('jadwalRKM');
-Route::get('jadwalRKM/data', [App\Http\Controllers\Api\RKMController::class, 'jadwalRKM'])->name('jadwalRKM.data');
-Route::get('materiinix', [App\Http\Controllers\Api\apiController::class, 'getMateriInix'])->name('materiinix');
-Route::get('materiinix/{id}', [App\Http\Controllers\Api\apiController::class, 'getMateriInixByID'])->name('materiinixID');
+Route::withoutMiddleware([ThrottleRequests::class . ':api'])
+    ->middleware([VerifyExternalWebApi::class, 'throttle:api-website'])
+    ->group(function () {
+        Route::get('jadwalRKM/data', [App\Http\Controllers\Api\RKMController::class, 'jadwalRKM'])->name('jadwalRKM.data');
 
-Route::middleware('throttle:30,1')->group(function () {
-    Route::post('/contact/web', [ContactwebController::class, 'store'])->name('ContactWeb');
-    Route::post('/payment', [App\Http\Controllers\Api\PaymentSuccesController::class, 'receivePayment'])->name('receivePayment');
-    Route::post('/requestPenawaran', [App\Http\Controllers\Api\PaymentSuccesController::class, 'requestPenawaran'])->name('requestPenawaran');
-});
+        // Legacy/deprecated read endpoints dikunci di bawah scope WebsiteInix agar tidak terekspos publik
+        Route::get('upcomingRKM', [App\Http\Controllers\Api\apiController::class, 'UpcomingRKM'])->name('UpcomingRKM');
+        Route::get('jadwalRKM', [App\Http\Controllers\Api\apiController::class, 'jadwalRKM'])->name('jadwalRKM');
+        Route::get('materiinix', [App\Http\Controllers\Api\apiController::class, 'getMateriInix'])->name('materiinix');
+        Route::get('materiinix/{id}', [App\Http\Controllers\Api\apiController::class, 'getMateriInixByID'])->name('materiinixID');
+
+        Route::middleware('throttle:60,1')->group(function () {
+            Route::post('/contact/web', [ContactwebController::class, 'store'])->name('ContactWeb');
+            Route::post('/requestPenawaran', [App\Http\Controllers\Api\PaymentSuccesController::class, 'requestPenawaran'])->name('requestPenawaran');
+        });
+
+        // Legacy relay endpoint dikunci fail-closed agar tidak bisa diakses tanpa autentikasi
+        Route::post('/koordinasi-ob/updateFromTelegram', [KoordinasiOfficeBoyController::class, 'updateFromTelegram']);
+    });
+
+// Endpoint mutasi pembayaran: fail-closed token + optional HMAC-SHA256 & timestamp anti-replay
+Route::withoutMiddleware([ThrottleRequests::class . ':api'])
+    ->middleware(['api.website:signed', 'throttle:60,1'])
+    ->post('/payment', [App\Http\Controllers\Api\PaymentSuccesController::class, 'receivePayment'])
+    ->name('receivePayment');
 
 // =========================================================================
-// Webhooks (Fonnte, Telegram, Koordinasi OB, Pickup Driver)
+// Webhooks Langsung (Fonnte, Telegram ITSM, Koordinasi OB, Pickup Driver)
 // =========================================================================
 Route::match(['get', 'post'], '/webhook/fonnte', [WebhookController::class, 'handle']);
 Route::post('/telegram/webhook', [TelegramController::class, 'webhook'])->name('telegram.webhook');
-
-// update koordinasi ob
-Route::post('/koordinasi-ob/updateFromTelegram', [KoordinasiOfficeBoyController::class, 'updateFromTelegram']);
 Route::post('/koordinasi-ob/webhook', [KoordinasiOfficeBoyController::class, 'webhook'])->name('koordinasi-ob.webhook');
 
 Route::prefix('pickup-driver')->group(function () {
     Route::post('webhook', [PickupDriverWebhookController::class, 'handle']);
-    // Route::post('action/terima', [PickupDriverWebhookController::class, 'actionTerimaFromTelegramToken'])->name('action.terima');
 });
-Route::post('/new-pickup-driver-notification', [PickupDriverWebhookController::class, 'requestHandler']);
 
-Route::middleware(ApiBasicAuth::class)->group(function () {
-    Route::get('/feedback/data', [App\Http\Controllers\Api\FeedbackAPIController::class, 'index']);
-    Route::post('/feedback/cek', [App\Http\Controllers\Api\FeedbackAPIController::class, 'cekFeedback']);
-    Route::post('/feedback/cek-rkm', [App\Http\Controllers\Api\FeedbackAPIController::class, 'cekFeedbackRKM']);
-    Route::post('/feedback/store', [App\Http\Controllers\Api\FeedbackAPIController::class, 'store']);
-    Route::post('/feedback/souvenir/store', [App\Http\Controllers\Api\FeedbackAPIController::class, 'storeSouvenir']);
-    Route::get('/feedback/cek-souvenir/{id}/{ids}', [App\Http\Controllers\Api\FeedbackAPIController::class, 'cekSouvenir']);
+// =========================================================================
+// INIXLATTE -> INIXCOFFEE Scoped M2M API (ApiBasicAuth - Backward Compatible)
+// =========================================================================
+Route::withoutMiddleware([ThrottleRequests::class . ':api'])
+    ->middleware([ApiBasicAuth::class, 'throttle:api-latte'])
+    ->group(function () {
+        Route::get('/feedback/data', [App\Http\Controllers\Api\FeedbackAPIController::class, 'index']);
+        Route::post('/feedback/cek', [App\Http\Controllers\Api\FeedbackAPIController::class, 'cekFeedback']);
+        Route::post('/feedback/cek-rkm', [App\Http\Controllers\Api\FeedbackAPIController::class, 'cekFeedbackRKM']);
+        Route::post('/feedback/store', [App\Http\Controllers\Api\FeedbackAPIController::class, 'store']);
+        Route::post('/feedback/souvenir/store', [App\Http\Controllers\Api\FeedbackAPIController::class, 'storeSouvenir']);
+        Route::get('/feedback/cek-souvenir/{id}/{ids}', [App\Http\Controllers\Api\FeedbackAPIController::class, 'cekSouvenir']);
 
-    Route::get('/kelasBerjalan', [RegisApiController::class, 'kelasBerjalan']);
-    Route::get('/cek-peserta/{id}', [RegisApiController::class, 'index']);
-    Route::get('/cekPeserta', [RegisApiController::class, 'cekPeserta']);
-    Route::get('/cekRKM', [RegisApiController::class, 'cekRKM']);
-    Route::post('/storePeserta/{id}', [RegisApiController::class, 'store']);
-});
+        Route::get('/kelasBerjalan', [RegisApiController::class, 'kelasBerjalan']);
+        Route::get('/cek-peserta/{id}', [RegisApiController::class, 'index']);
+        Route::get('/cekPeserta', [RegisApiController::class, 'cekPeserta']);
+        Route::get('/cekRKM', [RegisApiController::class, 'cekRKM']);
+        Route::post('/storePeserta/{id}', [RegisApiController::class, 'store']);
+    });

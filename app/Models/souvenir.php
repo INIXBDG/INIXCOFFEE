@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CacheRegistry;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -64,7 +65,10 @@ class souvenir extends Model
 
     protected static function booted(): void
     {
-        $clear = static fn () => Cache::forget(self::CACHE_KEY);
+        $clear = static function (): void {
+            Cache::forget(self::CACHE_KEY);
+            CacheRegistry::bumpSouvenirVersion();
+        };
 
         static::saved($clear);
         static::deleted($clear);

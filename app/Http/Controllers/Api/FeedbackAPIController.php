@@ -9,7 +9,10 @@ use App\Models\RKM;
 use App\Models\souvenir;
 use App\Models\souvenirpeserta;
 use App\Models\souvenirinhouse;
+use App\Support\CacheRegistry;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Carbon;
@@ -20,84 +23,92 @@ class FeedbackAPIController extends Controller
 {
     public function index()
     {
-        $sales = Feedback::where('kategori_feedback', 'Sales')->get();
-        $materi = Feedback::where('kategori_feedback', 'Materi')->get();
-        $pelayanan = Feedback::where('kategori_feedback', 'Pelayanan')->get();
-        $fasilitas = Feedback::where('kategori_feedback', 'Fasilitas Laboratium')->get();
-        $instruktur = Feedback::where('kategori_feedback', 'Instruktur')->get();
-        $jmlInstruktur = RKM::with('instruktur');
-        $umum = Feedback::where('kategori_feedback', 'Umum')->get();
-        $souvenir = souvenir::get();
+        $grouped = Feedback::cachedGrouped();
+        $souvenir = souvenir::cachedAll();
 
         return response()->json([
-            'sales' => $sales,
-            'materi' => $materi,
-            'pelayanan' => $pelayanan,
-            'fasilitas' => $fasilitas,
-            'instruktur' => $instruktur,
-            'umum' => $umum,
+            'sales' => $grouped->get('Sales', collect())->values(),
+            'materi' => $grouped->get('Materi', collect())->values(),
+            'pelayanan' => $grouped->get('Pelayanan', collect())->values(),
+            'fasilitas' => $grouped->get('Fasilitas Laboratium', collect())->values(),
+            'instruktur' => $grouped->get('Instruktur', collect())->values(),
+            'umum' => $grouped->get('Umum', collect())->values(),
             'souvenir' => $souvenir,
         ]);
     }
 
     public function cekFeedback(Request $request)
     {
-        $id_regist = $request->input('id_regist');
-        $id_rkm = $request->input('id_rkm');
-        $post = Nilaifeedback::where('id_regist', $id_regist)->first();
-        if ($post) {
+        $id_regist = (string) $request->input('id_regist', '');
+        $exists = $id_regist !== '' && Nilaifeedback::where('id_regist', $id_regist)->exists();
+
+        if ($exists) {
             return response()->json([
                 'status' => 'error',
                 'title' => 'Mohon Maaf',
                 'text' => 'Anda sudah mengisi feedback ini!',
             ], 500);
-        } else {
-            return response()->json([
-                'status' => 'success',
-                'title' => 'Selamat!',
-                'text' => 'Lanjut Feedback!',
-            ], 200);
         }
+
+        return response()->json([
+            'status' => 'success',
+            'title' => 'Selamat!',
+            'text' => 'Lanjut Feedback!',
+        ], 200);
     }
-	public function cekFeedbackRKM(Request $request)
-	{
-		// 1 bulan sebelumnya dari hari ini
-		$startDate = Carbon::now()->subMonth()->startOfMonth()->toDateString();
 
-		// 1 bulan ke depan dari hari ini
-		$endDate = Carbon::now()->addMonth()->endOfMonth()->toDateString();
+    public function cekFeedbackRKM(Request $request)
+    {
+        $startDate = Carbon::now()->subMonth()->startOfMonth()->toDateString();
+        $endDate = Carbon::now()->addMonth()->endOfMonth()->toDateString();
+        $id = $request->input('id');
 
-		$id = $request->input('id');
+        if (empty($id)) {
+            return response()->json([
+                'rkm' => [],
+                'start_date' => $startDate,
+                'end_date' => $endDate,
+            ]);
+        }
 
-		$peserta = Registrasi::with('peserta', 'rkm', 'materi')
-			->where('id_peserta', $id)
-			->whereHas('rkm', function ($query) use ($startDate, $endDate) {
-				$query->whereBetween('tanggal_awal', [$startDate, $endDate]);
-				$query->whereNull('deleted_at');
-			})
-			->get();
+        $peserta = Registrasi::with([
+            'peserta:id,nama,email',
+            'rkm:id,materi_key,perusahaan_key,tanggal_awal,tanggal_akhir,metode_kelas,event,instruktur_key,instruktur_key2,asisten_key,status,deleted_at',
+            'materi:id,nama_materi',
+        ])
+            ->where('id_peserta', (string) $id)
+            ->whereHas('rkm', function ($query) use ($startDate, $endDate) {
+                $query->whereBetween('tanggal_awal', [$startDate, $endDate]);
+                $query->whereNull('deleted_at');
+            })
+            ->get();
 
-		return response()->json([
-			'rkm' => $peserta,
-			'start_date' => $startDate,
-			'end_date' => $endDate
-		]);
-	}
+        return response()->json([
+            'rkm' => $peserta,
+            'start_date' => $startDate,
+            'end_date' => $endDate,
+        ]);
+    }
 
     public function store(Request $request)
     {
+        $request->validate([
+            'id_regist' => 'required',
+            'id_rkm'    => 'required',
+        ]);
+
         $data = $request->all();
 
         // =========================
         // HANDLE I*b
         // =========================
-        if (is_null($data['I1b'])) {
+        if (is_null($data['I1b'] ?? null)) {
             foreach (['I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b'] as $key) {
                 $data[$key] = null;
             }
         } else {
             foreach (['I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b'] as $key) {
-                if (is_null($data[$key])) {
+                if (is_null($data[$key] ?? null)) {
                     $data[$key] = '4';
                 }
             }
@@ -106,22 +117,29 @@ class FeedbackAPIController extends Controller
         // =========================
         // HANDLE I*as
         // =========================
-        if (is_null($data['I1as'])) {
+        if (is_null($data['I1as'] ?? null)) {
             foreach (['I1as', 'I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as'] as $key) {
                 $data[$key] = null;
             }
         } else {
             foreach (['I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as'] as $key) {
-                if (is_null($data[$key])) {
+                if (is_null($data[$key] ?? null)) {
                     $data[$key] = '4';
                 }
             }
         }
 
         // =========================
-        // HANDLE KELAS
+        // HANDLE KELAS & ATURAN P8
         // =========================
-        $isVirtual = strtolower($data['kelas']) === 'Virtual';
+        $rkm = isset($data['id_rkm']) ? RKM::find($data['id_rkm']) : null;
+        $metodeKelas = $rkm?->metode_kelas ?? ($data['kelas'] ?? '');
+        $isVirtual = strtolower(trim((string) $metodeKelas)) === 'virtual';
+
+        // P8 hanya berlaku untuk Event = Kelas dan Metode Kelas = Offline
+        if (!Nilaifeedback::supportsP8($rkm)) {
+            $data['P8'] = null;
+        }
 
         foreach ($data as $key => $value) {
 
@@ -134,7 +152,7 @@ class FeedbackAPIController extends Controller
                 }
 
                 if (!$isVirtual) {
-                    // OFFLINE
+                    // OFFLINE / INHOUSE
 
                     // field yang boleh tetap null
                     $allowedNull = [
@@ -155,9 +173,9 @@ class FeedbackAPIController extends Controller
         // =========================
         // VALIDASI DUPLIKAT
         // =========================
-        $nilaiFeedback = Nilaifeedback::where('id_regist', $data['id_regist'])
-            ->where('id_rkm', $data['id_rkm'])
-            ->first();
+        $nilaiFeedback = Nilaifeedback::where('id_regist', (string) $data['id_regist'])
+            ->where('id_rkm', (string) $data['id_rkm'])
+            ->exists();
 
         if ($nilaiFeedback) {
             return response()->json([
@@ -168,6 +186,7 @@ class FeedbackAPIController extends Controller
         }
 
         Nilaifeedback::create($data);
+        Cache::forget('api:feedbacks:' . now()->year);
 
         return response()->json([
             'status' => 'success',
@@ -188,14 +207,55 @@ class FeedbackAPIController extends Controller
                 'text' => 'Anda belum mengisi souvenir, silahkan coba kembali!',
             ], 200);
         }
-        $souvenir = Souvenir::where('nama_souvenir', $souveniran)->first();
-        $souvenir->decrement('stok');
 
-        souvenirpeserta::create([
-            'id_souvenir' => $souvenir->id,
-            'id_rkm' => $id_rkm,
-            'id_regist' => $id_regist
-        ]);
+        $result = DB::transaction(function () use ($id_rkm, $id_regist, $souveniran) {
+            $alreadyExists = souvenirpeserta::where('id_rkm', (string) $id_rkm)
+                ->where('id_regist', (string) $id_regist)
+                ->lockForUpdate()
+                ->exists();
+
+            if ($alreadyExists) {
+                return 'duplicate';
+            }
+
+            $souvenir = souvenir::where('nama_souvenir', $souveniran)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$souvenir || (int) $souvenir->stok <= 0) {
+                return 'unavailable';
+            }
+
+            $souvenir->decrement('stok');
+
+            souvenirpeserta::create([
+                'id_souvenir' => $souvenir->id,
+                'id_rkm' => $id_rkm,
+                'id_regist' => $id_regist,
+            ]);
+
+            return 'ok';
+        });
+
+        if ($result === 'duplicate') {
+            return response()->json([
+                'status' => 'error',
+                'title' => 'Mohon Maaf',
+                'text' => 'Anda sudah mengisi feedback/souvenir ini, silahkan ke halaman utama!',
+            ], 422);
+        }
+
+        if ($result === 'unavailable') {
+            return response()->json([
+                'status' => 'error',
+                'title' => 'Mohon Maaf!',
+                'text' => 'Stok souvenir yang dipilih sedang habis, silakan pilih souvenir lain.',
+            ], 422);
+        }
+
+        Cache::forget(souvenir::CACHE_KEY);
+        CacheRegistry::bumpSouvenirVersion();
+
         return response()->json([
             'status' => 'success',
             'title' => 'Selamat!',

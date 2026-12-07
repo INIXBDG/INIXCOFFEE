@@ -40,6 +40,13 @@
                             <div class="row">
                                 <h4>{{ $pelayanan[0]->kategori_feedback }}</h4>
                                 @foreach ($pelayanan as $data)
+                                    @php
+                                        $pelayananField = $data->key . $loop->iteration;
+                                        $isP8Question = $pelayananField === 'P8' || $data->pertanyaan === 'Layanan Antar Jemput Peserta';
+                                    @endphp
+                                    @if ($isP8Question && !($showP8 ?? false))
+                                        @continue
+                                    @endif
                                     <div class="col-lg-6">
                                         <h2 class="h5">{{ $data->pertanyaan }}</h2>
                                         <p class="small">Pilih salah satu jawaban yang dikehendaki.</p>
@@ -122,10 +129,10 @@
                                             @foreach (['1' => 'Kurang', '2' => 'Cukup', '3' => 'Baik', '4' => 'Baik Sekali'] as $value => $label)
                                                 <div class="form-check">
                                                     <input type="radio" class="form-check-input" value="{{ $value }}" 
-                                                        id="{{ $data->key }}{{ $loop->parent->iteration }}-{{ $value }}" 
-                                                        name="{{ $data->key }}{{ $loop->parent->iteration }}"
+                                                        id="{{ $data->key }}{{ $loop->parent->iteration }}b-{{ $value }}" 
+                                                        name="{{ $data->key }}{{ $loop->parent->iteration }}b"
                                                         {{ ($nilaifeedback[$data->key . $loop->parent->iteration . 'b'] == $value) ? 'checked' : '' }}>
-                                                    <label class="form-check-label" for="{{ $data->key }}{{ $loop->parent->iteration }}-{{ $value }}">{{ $label }}</label>
+                                                    <label class="form-check-label" for="{{ $data->key }}{{ $loop->parent->iteration }}b-{{ $value }}">{{ $label }}</label>
                                                 </div>
                                             @endforeach
                                         </div>
@@ -137,31 +144,24 @@
                             <div class="row" id="asisten">
                                 <h4>Asisten</h4>
                                 @foreach ($instruktur as $data)
-                                <div class="col-lg-6">
-                                    <h2 class="h5">{{ $data->pertanyaan }}</h2>
-                                    <p class="small">Pilih salah satu jawaban yang dikehendaki.</p>
-                                </div>
-                                <div class="col-lg-6 ">
-                                    <div class=" d-flex justify-content-between mb-2">
-                                        <div class="form-check">
-                                            <input type="radio" class="form-check-input" value="1" id="{{ $data->key }}{{ $loop->iteration }}as-1" name="{{ $data->key }}{{ $loop->iteration }}as">
-                                            <label class="form-check-label" for="{{ $data->key }}{{ $loop->iteration }}as-1">Kurang</label>
-                                        </div>
-                                        <div class="form-check">
-                                            <input type="radio" class="form-check-input" value="2" id="{{ $data->key }}{{ $loop->iteration }}as-2" name="{{ $data->key }}{{ $loop->iteration }}as">
-                                            <label class="form-check-label" for="{{ $data->key }}{{ $loop->iteration }}as-2">Cukup</label>
-                                        </div>
-                                        <div class="form-check">
-                                            <input type="radio" class="form-check-input" value="3" id="{{ $data->key }}{{ $loop->iteration }}as-3" name="{{ $data->key }}{{ $loop->iteration }}as">
-                                            <label class="form-check-label" for="{{ $data->key }}{{ $loop->iteration }}as-3">Baik</label>
-                                        </div>
-                                        <div class="form-check">
-                                            <input type="radio" class="form-check-input" value="4" id="{{ $data->key }}{{ $loop->iteration }}as-4" name="{{ $data->key }}{{ $loop->iteration }}as">
-                                            <label class="form-check-label" for="{{ $data->key }}{{ $loop->iteration }}as-4">Baik Sekali</label>
-                                        </div>
+                                    <div class="col-lg-6">
+                                        <h2 class="h5">{{ $data->pertanyaan }}</h2>
+                                        <p class="small">Pilih salah satu jawaban yang dikehendaki.</p>
                                     </div>
+                                    <div class="col-lg-6">
+                                        <div class="d-flex justify-content-between mb-2">
+                                            @foreach (['1' => 'Kurang', '2' => 'Cukup', '3' => 'Baik', '4' => 'Baik Sekali'] as $value => $label)
+                                                <div class="form-check">
+                                                    <input type="radio" class="form-check-input" value="{{ $value }}" 
+                                                        id="{{ $data->key }}{{ $loop->parent->iteration }}as-{{ $value }}" 
+                                                        name="{{ $data->key }}{{ $loop->parent->iteration }}as"
+                                                        {{ ($nilaifeedback[$data->key . $loop->parent->iteration . 'as'] == $value) ? 'checked' : '' }}>
+                                                    <label class="form-check-label" for="{{ $data->key }}{{ $loop->parent->iteration }}as-{{ $value }}">{{ $label }}</label>
+                                                </div>
+                                            @endforeach
+                                        </div>
                                         <hr class="mt-4">
-                                </div>
+                                    </div>
                                 @endforeach
                                 <hr>
                             </div>
