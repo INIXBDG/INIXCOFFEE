@@ -557,36 +557,36 @@ class RegisApiController extends Controller
             // 4. JALANKAN MOODLE & NOTIFIKASI SETELAH RESPONSE DIKIRIM KE USER
             // =========================================================================
             dispatch(function () use ($rkm, $peserta, $registrasi, $idKaryawan) {
-                // A. Proses Moodle (dikomentari sementara untuk keperluan testing)
-                // try {
-                //     $moodle = app(MoodleService::class);
-                //     if ($moodle) {
-                //         $moodleUserId = $peserta->moodle_user_id;
+                // A. Proses Moodle
+                try {
+                    $moodle = app(MoodleService::class);
+                    if ($moodle) {
+                        $moodleUserId = $peserta->moodle_user_id;
 
-                //         if (!$moodleUserId) {
-                //             $moodleUserId = $moodle->syncUser($peserta);
-                //             if ($moodleUserId) {
-                //                 $peserta->update(['moodle_user_id' => $moodleUserId]);
-                //             }
-                //         }
+                        if (!$moodleUserId) {
+                            $moodleUserId = $moodle->syncUser($peserta);
+                            if ($moodleUserId) {
+                                $peserta->update(['moodle_user_id' => $moodleUserId]);
+                            }
+                        }
 
-                //         $courseId = $moodle->findCourse(
-                //             $rkm->materi?->nama_materi ?? '',
-                //             $rkm->perusahaan?->nama_perusahaan
-                //         );
+                        $courseId = $moodle->findCourse(
+                            $rkm->materi?->nama_materi ?? '',
+                            $rkm->perusahaan?->nama_perusahaan
+                        );
 
-                //         if ($moodleUserId && $courseId !== null) {
-                //             $moodle->enroll((int) $moodleUserId, (int) $courseId);
-                //             $registrasi->update(['moodle_course_id' => $courseId]);
-                //         }
-                //     }
-                // } catch (\Throwable $e) {
-                //     Log::error('Background Moodle sync/enroll error: ' . $e->getMessage(), [
-                //         'participant_id'  => $peserta->id,
-                //         'registration_id' => $registrasi->id,
-                //         'exception'       => get_class($e),
-                //     ]);
-                // }
+                        if ($moodleUserId && $courseId !== null) {
+                            $moodle->enroll((int) $moodleUserId, (int) $courseId);
+                            $registrasi->update(['moodle_course_id' => $courseId]);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    Log::error('Background Moodle sync/enroll error: ' . $e->getMessage(), [
+                        'participant_id'  => $peserta->id,
+                        'registration_id' => $registrasi->id,
+                        'exception'       => get_class($e),
+                    ]);
+                }
 
                 // B. Proses Kirim Notifikasi
                 try {
