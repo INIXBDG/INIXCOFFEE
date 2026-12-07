@@ -21,6 +21,7 @@ use App\Services\KPI\Jabatan\SPVSalesKPIService;
 use App\Services\KPI\Jabatan\ADMSalesKPIService;
 use App\Services\KPI\Jabatan\AdminHoldingKPIService;
 use Illuminate\Support\Facades\Log;
+use App\Support\KPI\AchievementCalculator;
 
 trait KPIResolverTrait
 {
@@ -35,6 +36,14 @@ trait KPIResolverTrait
         }
 
         return $this->calculationCache[$key];
+    }
+
+    protected function inverseHasData(?string $route, ?array $calc): ?bool
+    {
+        if (!AchievementCalculator::isInverse($route)) {
+            return null;
+        }
+        return isset($calc['jumlah_dinilai']) ? ((float) $calc['jumlah_dinilai'] > 0) : null;
     }
 
     protected function resolveProgress($item, $personId)
@@ -113,7 +122,7 @@ trait KPIResolverTrait
             'leads project' => app(SPVSalesKPIService::class)->calculateLeadsProject($item, $personId),
             'laporan mom' => app(ADMSalesKPIService::class)->calculateLaporanMOM($item, $personId),
             'akurasi kelengkapan data penjualan' => app(ADMSalesKPIService::class)->calculateAkurasiKelengkapanDataPenjualan($item, $personId),
-            'todo administrasi' => app(ADMSalesKPIService::class)->calculateTodoAdministrasi($item, $personId),
+            'konsistensi webinar admin sales' => app(ADMSalesKPIService::class)->calculateKonsistensiWebinarAdminSales($item, $personId),
             default => 0.0,
         };
 
@@ -202,7 +211,7 @@ trait KPIResolverTrait
             'leads project' => app(SPVSalesKPIService::class)->calculateLeadsProjectDetail($itemDetail, $personId),
             'laporan mom' => app(ADMSalesKPIService::class)->calculateLaporanMOMDetail($itemDetail, $personId),
             'akurasi kelengkapan data penjualan' => app(ADMSalesKPIService::class)->calculateAkurasiKelengkapanDataPenjualanDetail($itemDetail, $personId),
-            'todo administrasi' => app(ADMSalesKPIService::class)->calculateTodoAdministrasiDetail($itemDetail, $personId),
+            'konsistensi webinar admin sales' => app(ADMSalesKPIService::class)->calculateKonsistensiWebinarAdminSalesDetail($itemDetail, $personId),
             default => [
                 'progress' => 0,
                 'gap' => 0,

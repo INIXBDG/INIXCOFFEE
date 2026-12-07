@@ -474,8 +474,6 @@
         $ind = $analysis['indicators'];
         $perspColor = fn($c) => 'var(--analysis-' . ($c === 'financial' ? 'fin' : ($c === 'internal' ? 'int' : 'learn')) . ')';
 
-        $imgCoin = asset('assets/img/coin.png');
-
         $keepInputs = collect(['mode' => $mode, 'bulan' => $bulan, 'q' => $q])
             ->map(fn($v, $k) => '<input type="hidden" name="' . $k . '" value="' . e($v) . '">')
             ->implode('');
@@ -530,7 +528,7 @@
             <div class="hero-inner">
                 <div class="hero-coin-wrap">
                     <span class="spark s1"></span><span class="spark s2"></span><span class="spark s3"></span>
-                    <img class="hero-coin" src="{{ $imgCoin }}" alt="Finance">
+                    <img class="hero-coin" src="{{ asset('assets/img/coin.png') }}" alt="Finance">
                 </div>
                 <div class="hero-text">
                     <div class="brand">

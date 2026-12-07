@@ -9,6 +9,7 @@ use App\Support\KPI\GradeCalculator;
 use App\Traits\KPIFormatTrait;
 use App\Traits\KPIResolverTrait;
 use Illuminate\Support\Facades\Log;
+use App\Support\KPI\AchievementCalculator;
 
 class PerformanceDashboardService
 {
@@ -147,7 +148,13 @@ class PerformanceDashboardService
                 $nilaiTarget = $detail->dataTarget?->nilai_target ?? $detail->nilai_target;
                 $tipeTarget = $detail->tipe_target;
 
-                $percent = $this->normalizeToAchievement($rawProgress, $tipeTarget, $nilaiTarget);
+                $hasData = null;
+                if (AchievementCalculator::isInverse($asistantRoute)) {
+                    $hasData = AchievementCalculator::isInverse($asistantRoute)
+                        ? $this->inverseHasData($asistantRoute, $this->getCalculationByRoute($targetForCalc, $personIdForCalc))
+                        : null;
+                }
+                $percent = $this->normalizeToAchievement($rawProgress, $tipeTarget, $nilaiTarget, $asistantRoute, $hasData);
 
                 $details[] = [
                     'judul' => $target->judul,
@@ -163,18 +170,11 @@ class PerformanceDashboardService
         return $details;
     }
 
-    private function normalizeToAchievement($rawValue, $tipeTarget, $nilaiTarget): float
+    private function normalizeToAchievement($rawValue, $tipeTarget, $nilaiTarget, ?string $route = null, ?bool $hasData = null): float
     {
-        $raw = (float) $rawValue;
-        $target = (float) $nilaiTarget;
-
-        if ($target > 0 && in_array($tipeTarget, ['rupiah', 'angka'], true)) {
-            $raw = ($raw / $target) * 100;
-        }
-
-        return round(max(0, min(100, $raw)), 1);
+        return AchievementCalculator::toAchievement($rawValue, $tipeTarget, $nilaiTarget, $route, $hasData);
     }
-
+    
     private function prepareTargetForCalculation($target, $currentDetail)
     {
         $targetClone = clone $target;
@@ -245,7 +245,7 @@ class PerformanceDashboardService
     private function calculatePerformanceScore($employee, $tahun)
     {
         $karyawanIds = [$employee->id];
-        $targets = targetKPI::with(['detailTargetKPI.dataTarget'])
+        $targets = targetKPI::with(['detailTargetKPI.dataTarget', 'detailTargetKPI.detailPersonKPI'])
             ->whereYear('created_at', $tahun)
             ->whereHas('detailTargetKPI.detailPersonKPI', function ($q) use ($karyawanIds) {
                 $q->whereIn('id_karyawan', $karyawanIds);
@@ -306,6 +306,7 @@ class PerformanceDashboardService
             'akurasi kelengkapan data penjualan',
             'ketepatan waktu po',
             'kualitas dokumentasi support dan proctor',
+            'pendapatan penjualan project',
         ];
 
         $allProgressValues = [];
@@ -334,7 +335,13 @@ class PerformanceDashboardService
                     $nilaiTarget = (float) ($detail->dataTarget?->nilai_target ?? $detail->nilai_target);
                     $tipeTarget = $detail->tipe_target;
 
-                    $percent = $this->normalizeToAchievement($rawProgress, $tipeTarget, $nilaiTarget);
+                    $hasData = null;
+                if (AchievementCalculator::isInverse($asistantRoute)) {
+                    $hasData = AchievementCalculator::isInverse($asistantRoute)
+                        ? $this->inverseHasData($asistantRoute, $this->getCalculationByRoute($targetForCalc, $personIdForCalc))
+                        : null;
+                }
+                $percent = $this->normalizeToAchievement($rawProgress, $tipeTarget, $nilaiTarget, $asistantRoute, $hasData);
                     $allProgressValues[] = $percent;
                 }
             }

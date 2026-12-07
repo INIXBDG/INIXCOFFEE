@@ -2,225 +2,272 @@
 
 namespace App\Services\KPI\Jabatan;
 
-use App\Models\checklistRKM;
+use App\Models\ApprovalPendapatan;
+use App\Models\ApprovalPendapatanSales;
 use App\Models\LaporanHarianSales;
+use App\Models\perhitunganNetSales;
+use App\Models\PesertaWebinarSales;
 use App\Models\RKM;
-use App\Models\TodoAdministrasi;
+use App\Models\YearMapping;
 use App\Traits\KPIDefaultResponseTrait;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class ADMSalesKPIService
 {
     use KPIDefaultResponseTrait;
 
+    private const FIELD_SINKRON = [
+        'materi' => ['Materi', 'materi', 'materi', 'materi'],
+        'perusahaan' => ['Perusahaan', 'perusahaan', 'perusahaan', 'perusahaan'],
+        'tanggal_mulai' => ['Tanggal mulai', 'tanggal_mulai', 'tanggal_mulai', 'tanggal'],
+        'tanggal_selesai' => ['Tanggal selesai', 'tanggal_selesai', 'tanggal_selesai', 'tanggal'],
+        'harga_net' => ['Harga net', 'harga_net', 'harga_net', 'uang'],
+        'pax' => ['Pax', 'pax', 'pax', 'angka'],
+        'total_kotor' => ['Total penjualan kotor', 'total_penjualan_kotor', 'total_penjualan_kotor', 'uang'],
+        'diskon' => ['Diskon / PA', 'diskon', 'diskon', 'uang'],
+        'total_diskon' => ['Total diskon', 'total_diskon', 'total_diskon', 'uang'],
+        'total_pa' => ['Total PA', 'total_pa', 'total_pa', 'uang'],
+        'total_cashback' => ['Cashback', 'total_cashback', 'total_cashback', 'uang'],
+        'total_uang_saku' => ['Uang saku', 'total_uang_saku', 'total_uang_saku', 'uang'],
+        'total_akomodasi' => ['Akomodasi', 'total_akomodasi', 'total_akomodasi', 'uang'],
+        'oleh_oleh' => ['Oleh-oleh peserta', 'oleh_oleh', 'oleh_oleh', 'uang'],
+        'biaya_lain_lain' => ['Biaya lain-lain', 'biaya_lain_lain', 'biaya_lain_lain', 'uang'],
+        'entertainment' => ['Entertainment', 'entertainment', 'entertainment', 'uang'],
+        'jenis_transport' => ['Jenis transport', 'jenis_transport', 'jenis_transport', 'teks'],
+        'biaya_transport' => ['Biaya transport', 'biaya_transport', 'biaya_transport', 'uang'],
+        'bersih' => ['Total penjualan bersih', 'total_penjualan_sales', 'total_penjualan_bersih', 'uang'],
+    ];
+
     public function calculateLaporanMOM($item, $personId)
     {
-        $detail = $item->detailTargetKPI->first();
-        if (!$detail || !$detail->detail_jangka) {
-            Log::warning("Tidak ada detail_jangka untuk target ID: {$item->id}");
-            return 0;
-        }
+        $hasil = $this->calculateLaporanMOMDetail($item, $personId);
 
-        $tahun = (int) $detail->detail_jangka;
-        if ($tahun < 2000 || $tahun > now()->year + 5) {
-            Log::warning("Tahun tidak valid: {$tahun} untuk target ID: {$item->id}");
-            return 0;
-        }
-
-        $momCount = LaporanHarianSales::whereYear('created_at', $tahun)->count();
-        $PACount = checklistRKM::whereYear('created_at', $tahun)->where('PA', '1')->count();
-        $SuratKontrakCount = checklistRKM::whereYear('created_at', $tahun)->where('surat_kontrak', '1')->count();
-
-        $rkmBase = RKM::whereYear('tanggal_awal', $tahun);
-        $totalDataERegist = (clone $rkmBase)->count();
-        $totalDataAboveERegist = (clone $rkmBase)->whereNotNull('registrasi_form')->count();
-
-        $persenCalculationMom = $momCount == 0 ? 100 : 25;
-        $persenCalculationERegist = $totalDataERegist == 0 ? 0 : 25;
-
-        $progressMoM = $momCount > 0 ? ($momCount / $momCount) * $persenCalculationERegist : 0;
-        $progressPA = $PACount > 0 ? ($PACount / $PACount) * $persenCalculationERegist : 0;
-        $progressSuratKontrak = $SuratKontrakCount > 0 ? ($SuratKontrakCount / $SuratKontrakCount) * $persenCalculationERegist : 0;
-        $progressERegist = $totalDataERegist > 0 ? ($totalDataAboveERegist / $totalDataERegist) * $persenCalculationMom : 0;
-
-        $progress = $progressMoM + $progressERegist + $progressPA + $progressSuratKontrak;
-
-        if ($progress == 0) {
-            return 0;
-        }
-
-        return round($progress, 1);
+        return $hasil['progress'] ?? 0;
     }
 
     public function calculateLaporanMOMDetail($itemDetail, $personId = null)
     {
         $details = $itemDetail->detailTargetKPI;
-        $firstDetail = $details->first();
+        $first = $details->first();
 
-        $tahun = (int) optional($firstDetail)->detail_jangka;
-        $nilaiTarget = (float) optional($firstDetail)->nilai_target;
+        $tahun = (int) optional($first)->detail_jangka;
+        $nilaiTarget = (float) optional($first)->nilai_target;
 
-        if ($details->isEmpty() || $nilaiTarget <= 0 || $tahun < 2000 || $tahun > now()->year + 5) {
+        if ($details->isEmpty() || $tahun < 2000 || $tahun > now()->year + 5) {
             return $this->getDefaultDetailResponse();
         }
 
-        $momCount = LaporanHarianSales::whereYear('created_at', $tahun)->count();
-        $PACount = checklistRKM::whereYear('created_at', $tahun)->where('PA', '1')->count();
-        $SuratKontrakCount = checklistRKM::whereYear('created_at', $tahun)->where('surat_kontrak', '1')->count();
+        $now = now();
+        $bulanBerjalan = $tahun < $now->year ? 12 : ($tahun > $now->year ? 0 : $now->month);
 
-        $rkmBase = RKM::whereYear('tanggal_awal', $tahun);
-        $totalDataERegist = (clone $rkmBase)->count();
-        $totalDataAboveERegist = (clone $rkmBase)->whereNotNull('registrasi_form')->count();
+        $batas = $tahun < $now->year ? Carbon::create($tahun, 12, 31)->endOfDay() : ($tahun > $now->year ? null : $now->copy()->endOfDay());
 
-        $persenCalculationMom = $momCount == 0 ? 100 : 25;
-        $persenCalculationERegist = $totalDataERegist == 0 ? 0 : 25;
+        $laporans = LaporanHarianSales::where(function ($q) {
+            $q->where('is_draft', false)->orWhereNull('is_draft');
+        })
+            ->whereYear('tanggal_pelaksanaan', $tahun)
+            ->withCount('catatanClient')
+            ->with('catatanClient:id,laporan_id,nama_perusahaan')
+            ->get(['id', 'tanggal_pelaksanaan', 'jenis_meeting', 'topic', 'is_draft']);
 
-        $progressMoM = $momCount > 0 ? ($momCount / $momCount) * $persenCalculationERegist : 0;
-        $progressSuratKontrak = $SuratKontrakCount > 0 ? ($SuratKontrakCount / $SuratKontrakCount) * $persenCalculationERegist : 0;
-        $progressPA = $PACount > 0 ? ($PACount / $PACount) * $persenCalculationERegist : 0;
-        $progressERegist = $totalDataERegist > 0 ? ($totalDataAboveERegist / $totalDataERegist) * $persenCalculationMom : 0;
+        $drafts = LaporanHarianSales::where('is_draft', true)
+            ->whereYear('tanggal_pelaksanaan', $tahun)
+            ->get(['id', 'tanggal_pelaksanaan', 'jenis_meeting', 'topic']);
 
-        $progress = $progressMoM + $progressERegist + $progressPA + $progressSuratKontrak;
+        $draftTgl = $drafts->map(fn($l) => Carbon::parse($l->tanggal_pelaksanaan)->toDateString())->flip();
+        $laporanTgl = $laporans->groupBy(fn($l) => Carbon::parse($l->tanggal_pelaksanaan)->toDateString());
+        $laporanBulan = $laporans->groupBy(fn($l) => Carbon::parse($l->tanggal_pelaksanaan)->month);
 
-        $laporans = LaporanHarianSales::whereYear('created_at', $tahun)
-            ->select(DB::raw('DATE(created_at) as tanggal, COUNT(*) as total'))
-            ->groupBy('tanggal')
-            ->get();
+        $poolBackup = $laporans->filter(fn($l) => $l->catatan_client_count > 0 && !in_array(Carbon::parse($l->tanggal_pelaksanaan)->dayOfWeekIso, [1, 3, 5]))->groupBy(fn($l) => Carbon::parse($l->tanggal_pelaksanaan)->startOfWeek()->toDateString());
 
-        $dailyBreakdownPerMonth = [];
-        $monthlyDataTemp = [];
+        $slotWajib = 0;
+        $slotLangsung = 0;
+        $slotBackup = 0;
+        $clientSisa = 0;
+        $slotPerBulan = [];
+        $slotDetail = [];
 
-        foreach ($laporans as $row) {
-            $date = Carbon::parse($row->tanggal);
-            $dateKey = $date->format('Y-m-d');
-            $monthKey = $date->format('Y-m');
-            $total = (float) $row->total;
+        if ($batas) {
+            $minggu = Carbon::create($tahun, 1, 1)->startOfWeek();
 
-            $dailyBreakdownPerMonth[$monthKey][$dateKey] = $total;
-            $monthlyDataTemp[$monthKey][] = $total;
-        }
+            while ($minggu->lte($batas)) {
+                $idxKosong = [];
+                $kunciMinggu = $minggu->toDateString();
+                $pool = isset($poolBackup[$kunciMinggu]) ? $poolBackup[$kunciMinggu]->values()->all() : [];
 
-        $monthlyData = [];
-        foreach ($monthlyDataTemp as $month => $totals) {
-            $count = count($totals);
-            $monthlyData[$month] = $count > 0 ? round(array_sum($totals) / $count, 1) : 0;
-        }
+                foreach ([0, 2, 4] as $offset) {
+                    $tgl = $minggu->copy()->addDays($offset);
 
-        ksort($monthlyData);
-        ksort($dailyBreakdownPerMonth);
+                    if ($tgl->year !== $tahun || $tgl->gt($batas)) {
+                        continue;
+                    }
 
-        $monthlyProgress = [];
-        foreach ($monthlyData as $month => $value) {
-            $monthlyProgress[$month] = $nilaiTarget > 0 ? round(($value / $nilaiTarget) * 100, 1) : 0;
-        }
+                    $bln = $tgl->month;
+                    $tglStr = $tgl->toDateString();
+                    $slotPerBulan[$bln] ??= ['expected' => 0, 'terpenuhi' => 0, 'langsung' => 0, 'backup' => 0];
+                    $slotPerBulan[$bln]['expected']++;
+                    $slotWajib++;
 
-        $dailyProgressPerMonth = [];
-        foreach ($dailyBreakdownPerMonth as $month => $days) {
-            foreach ($days as $date => $value) {
-                $dailyProgressPerMonth[$month][$date] = $nilaiTarget > 0 ? round(($value / $nilaiTarget) * 100, 1) : 0;
+                    if ($laporanTgl->has($tglStr)) {
+                        $m = $laporanTgl->get($tglStr)->first();
+                        $slotLangsung++;
+                        $slotPerBulan[$bln]['terpenuhi']++;
+                        $slotPerBulan[$bln]['langsung']++;
+                        $slotDetail[] = [
+                            'tanggal' => $tglStr,
+                            'hari' => ['Senin', 'Rabu', 'Jumat'][intdiv($offset, 2)],
+                            'status' => 'langsung',
+                            'jenis' => $m->jenis_meeting,
+                            'topic' => $m->topic,
+                            'pengganti' => null,
+                            'draft' => false,
+                        ];
+                    } else {
+                        $idxKosong[] = count($slotDetail);
+                        $slotDetail[] = [
+                            'tanggal' => $tglStr,
+                            'hari' => ['Senin', 'Rabu', 'Jumat'][intdiv($offset, 2)],
+                            'status' => 'kosong',
+                            'jenis' => null,
+                            'topic' => null,
+                            'pengganti' => null,
+                            'draft' => $draftTgl->has($tglStr),
+                        ];
+                    }
+                }
+
+                foreach ($idxKosong as $i) {
+                    if (empty($pool)) {
+                        break;
+                    }
+                    $m = array_shift($pool);
+                    $bln = Carbon::parse($slotDetail[$i]['tanggal'])->month;
+                    $slotBackup++;
+                    $slotPerBulan[$bln]['terpenuhi']++;
+                    $slotPerBulan[$bln]['backup']++;
+                    $slotDetail[$i]['status'] = 'backup';
+                    $slotDetail[$i]['pengganti'] = [
+                        'tanggal' => Carbon::parse($m->tanggal_pelaksanaan)->toDateString(),
+                        'klien' => $m->catatanClient->pluck('nama_perusahaan')->filter()->implode(', '),
+                        'topic' => $m->topic,
+                    ];
+                }
+
+                $clientSisa += count($pool);
+                $minggu->addWeek();
             }
         }
 
-        $gapRaw = $progress - $nilaiTarget;
-        $gap = $progress > $nilaiTarget ? 0 : rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
+        $slotTerpenuhi = $slotLangsung + $slotBackup;
+        $slotKosong = $slotWajib - $slotTerpenuhi;
+
+        $progress = $slotWajib > 0 ? round(($slotTerpenuhi / $slotWajib) * 100, 1) : 0;
+
+        $monthlyData = [];
+        $monthlyProgress = [];
+        $perBulan = [];
+        for ($m = 1; $m <= $bulanBerjalan; $m++) {
+            $sm = $slotPerBulan[$m] ?? null;
+            $skor = $sm && $sm['expected'] > 0 ? ($sm['terpenuhi'] / $sm['expected']) * 100 : 0;
+
+            $key = sprintf('%d-%02d', $tahun, $m);
+            $monthlyData[$key] = round($skor, 1);
+            $monthlyProgress[$key] = $nilaiTarget > 0 ? round(($skor / $nilaiTarget) * 100, 1) : 0;
+
+            $perBulan[$key] = [
+                'slot_wajib' => (int) ($sm['expected'] ?? 0),
+                'langsung' => (int) ($sm['langsung'] ?? 0),
+                'backup' => (int) ($sm['backup'] ?? 0),
+                'kosong' => (int) (($sm['expected'] ?? 0) - ($sm['terpenuhi'] ?? 0)),
+                'mom' => $laporanBulan->has($m) ? $laporanBulan[$m]->count() : 0,
+                'mom_client' => $laporanBulan->has($m) ? $laporanBulan[$m]->where('catatan_client_count', '>', 0)->count() : 0,
+                'skor' => round($skor, 1),
+            ];
+        }
+
+        $dailyBreakdownPerMonth = [];
+        $perHari = LaporanHarianSales::where(function ($q) {
+            $q->where('is_draft', false)->orWhereNull('is_draft');
+        })
+            ->whereYear('tanggal_pelaksanaan', $tahun)
+            ->selectRaw('tanggal_pelaksanaan as tanggal, COUNT(*) as total')
+            ->groupBy('tanggal')
+            ->get();
+
+        foreach ($perHari as $row) {
+            $d = Carbon::parse($row->tanggal);
+            $dailyBreakdownPerMonth[$d->format('Y-m')][$d->format('Y-m-d')] = (float) $row->total;
+        }
+        ksort($dailyBreakdownPerMonth);
+
+        $gap = $progress > $nilaiTarget ? 0 : rtrim(rtrim(sprintf('%.1f', $progress - $nilaiTarget), '0'), '.');
+
+        $draftDiSlotKosong = count(array_filter($slotDetail, fn($x) => $x['status'] === 'kosong' && $x['draft']));
+        $hariGanda = $laporanTgl->filter(fn($g) => $g->count() > 1)->count();
 
         return [
-            'progress' => round($progress, 1),
+            'progress' => $progress,
             'gap' => $gap,
             'pie_chart' => [
-                'above' => $totalDataAboveERegist,
-                'below' => max(0, $totalDataERegist - $totalDataAboveERegist),
+                'above' => $slotTerpenuhi,
+                'below' => max(0, $slotKosong),
+            ],
+            'mom_detail' => [
+                'slot_wajib' => $slotWajib,
+                'terpenuhi' => $slotLangsung,
+                'dibackup_client' => $slotBackup,
+                'kosong' => $slotKosong,
             ],
             'monthly_data' => $monthlyData,
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress' => $monthlyProgress,
-            'daily_progress_per_month' => $dailyProgressPerMonth,
+            'daily_progress_per_month' => [],
+            'analisis' => [
+                'tipe' => 'adm_mom',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'progress' => $progress,
+                    'bulan_berjalan' => $bulanBerjalan,
+                    'slot' => [
+                        'wajib' => $slotWajib,
+                        'langsung' => $slotLangsung,
+                        'backup' => $slotBackup,
+                        'kosong' => $slotKosong,
+                        'client_sisa' => $clientSisa,
+                    ],
+                    'slots' => $slotDetail,
+                    'per_bulan' => $perBulan,
+                    'per_jenis' => $laporans->groupBy(fn($l) => trim((string) $l->jenis_meeting) ?: '-')->map->count()->sortDesc()->all(),
+                    'drafts' => $drafts
+                        ->sortByDesc('tanggal_pelaksanaan')
+                        ->take(30)
+                        ->map(
+                            fn($l) => [
+                                'tanggal' => Carbon::parse($l->tanggal_pelaksanaan)->toDateString(),
+                                'jenis' => $l->jenis_meeting,
+                                'topic' => $l->topic,
+                            ],
+                        )
+                        ->values()
+                        ->all(),
+                    'sumber' => [
+                        'final' => $laporans->count(),
+                        'draft' => $drafts->count(),
+                        'client' => $laporans->where('catatan_client_count', '>', 0)->count(),
+                    ],
+                    'kontrol' => [['kunci' => 'slot_wajib', 'a' => $slotWajib, 'b' => array_sum(array_column($slotPerBulan, 'expected'))], ['kunci' => 'slot_terpenuhi', 'a' => $slotTerpenuhi, 'b' => array_sum(array_column($slotPerBulan, 'terpenuhi'))], ['kunci' => 'slot_status', 'a' => $slotWajib, 'b' => count($slotDetail)], ['kunci' => 'mom_bulan', 'a' => $laporans->count(), 'b' => $laporanBulan->sum(fn($g) => $g->count())]],
+                    'cek' => [['kunci' => 'slot_kosong', 'jumlah' => $slotKosong], ['kunci' => 'draft_di_slot_kosong', 'jumlah' => $draftDiSlotKosong], ['kunci' => 'draft_total', 'jumlah' => $drafts->count()], ['kunci' => 'backup_dipakai', 'jumlah' => $slotBackup], ['kunci' => 'client_tak_terpakai', 'jumlah' => $clientSisa], ['kunci' => 'hari_ganda', 'jumlah' => $hariGanda]],
+                ],
+            ],
         ];
     }
 
     public function calculateAkurasiKelengkapanDataPenjualan($item, $personId)
     {
-        $detail = $item->detailTargetKPI->first();
-        if (!$detail || !$detail->detail_jangka) {
-            Log::warning("Tidak ada detail_jangka untuk target ID: {$item->id}");
-            return 0;
-        }
+        $hasil = $this->calculateAkurasiKelengkapanDataPenjualanDetail($item, $personId);
 
-        $tahun = (int) $detail->detail_jangka;
-        if ($tahun < 2000 || $tahun > now()->year + 5) {
-            Log::warning("Tahun tidak valid: {$tahun} untuk target ID: {$item->id}");
-            return 0;
-        }
-
-        $startDate = Carbon::create($tahun, 1, 1)->startOfDay();
-        $endDate = ($tahun == now()->year) ? now()->endOfDay() : Carbon::create($tahun, 12, 31)->endOfDay();
-
-        $rkms = RKM::with(['perhitunganNetSales', 'outstanding', 'peluang'])
-            ->whereBetween('tanggal_awal', [$startDate, $endDate])
-            ->where('status', '0')
-            ->whereNull('deleted_at')
-            ->whereHas('peluang', function ($query) {
-                $query->where('tentatif', 0);
-            })
-            ->orderBy('status', 'asc')
-            ->orderBy('tanggal_awal', 'asc')
-            ->get();
-
-        $totalRkmDenganPerhitungan = 0;
-        $totalRkmAkurat = 0;
-
-        foreach ($rkms as $rkm) {
-            $listPerhitungan = $rkm->perhitunganNetSales;
-
-            if ($listPerhitungan->isEmpty()) {
-                continue;
-            }
-
-            $totalRkmDenganPerhitungan++;
-            $listOutstanding = $rkm->outstanding;
-
-            if (blank($listOutstanding)) {
-                continue;
-            }
-
-            $sumKomponen = 0;
-            $itemsPerhitungan = $listPerhitungan instanceof \Illuminate\Database\Eloquent\Collection 
-                ? $listPerhitungan 
-                : [$listPerhitungan];
-
-            foreach ($itemsPerhitungan as $p) {
-                $sumKomponen +=
-                    (int)($p->transportasi ?? 0) +
-                    (int)($p->akomodasi_peserta ?? 0) +
-                    (int)($p->akomodasi_tim ?? 0) +
-                    (int)($p->fresh_money ?? 0) +
-                    (int)($p->entertaint ?? 0) +
-                    (int)($p->souvenir ?? 0) +
-                    (int)($p->cashback ?? 0) +
-                    (int)($p->sewa_laptop ?? 0);
-            }
-
-            $sumOutstanding = 0;
-            $itemsOutstanding = $listOutstanding instanceof \Illuminate\Database\Eloquent\Collection 
-                ? $listOutstanding 
-                : [$listOutstanding];
-
-            foreach ($itemsOutstanding as $o) {
-                $sumOutstanding += (int)($o->net_sales ?? 0);
-            }
-
-            if ($sumKomponen === $sumOutstanding) {
-                $totalRkmAkurat++;
-            }
-        }
-
-        if ($totalRkmDenganPerhitungan == 0) {
-            return 0.0;
-        }
-
-        return round(($totalRkmAkurat / $totalRkmDenganPerhitungan) * 100, 1);
+        return $hasil['progress'] ?? 0;
     }
 
     public function calculateAkurasiKelengkapanDataPenjualanDetail($itemDetail, $personId = null)
@@ -235,216 +282,359 @@ class ADMSalesKPIService
             return $this->getDefaultDetailResponse();
         }
 
-        $startDate = Carbon::create($tahun, 1, 1)->startOfDay();
-        $endDate = ($tahun == now()->year) ? now()->endOfDay() : Carbon::create($tahun, 12, 31)->endOfDay();
+        $norm = fn($v) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string) $v)));
 
-        $rkms = RKM::with(['perhitunganNetSales', 'outstanding', 'peluang'])
-            ->whereBetween('tanggal_awal', [$startDate, $endDate])
-            ->where('status', '0')
-            ->whereNull('deleted_at')
-            ->whereHas('peluang', function ($query) {
-                $query->where('tentatif', 0);
-            })
-            ->orderBy('status')
-            ->orderBy('tanggal_awal')
-            ->get();
-
-        $totalRkmDenganPerhitungan = 0;
-        $totalRkmAkurat = 0;
-
-        $monthlyTotal = [];
-        $monthlyAccurate = [];
-        $dailyTotal = [];
-        $dailyAccurate = [];
-        $dailyBreakdownPerMonth = [];
-
-        foreach ($rkms as $rkm) {
-            $listPerhitungan = $rkm->perhitunganNetSales;
-
-            if ($listPerhitungan->isEmpty()) {
-                continue;
+        $normNilai = function ($v, string $tipe) {
+            switch ($tipe) {
+                case 'uang':
+                    return (int) round((float) ($v ?? 0));
+                case 'angka':
+                case 'materi':
+                case 'perusahaan':
+                    return (int) ($v ?? 0);
+                case 'tanggal':
+                    if (!$v) {
+                        return '';
+                    }
+                    return $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : substr((string) $v, 0, 10);
+                default:
+                    $t = trim((string) ($v ?? ''));
+                    return $t === '-' ? '' : $t;
             }
+        };
 
-            $totalRkmDenganPerhitungan++;
-            $date = Carbon::parse($rkm->tanggal_awal);
-            $monthKey = $date->format('Y-m');
-            $dateKey = $date->format('Y-m-d');
+        $nilaiSisi = function ($row, int $indeks) use ($normNilai) {
+            $hasil = [];
+            foreach (self::FIELD_SINKRON as $kunci => $def) {
+                $nilai = $row->{$def[$indeks]} ?? null;
 
-            $monthlyTotal[$monthKey] = ($monthlyTotal[$monthKey] ?? 0) + 1;
-            $dailyTotal[$monthKey][$dateKey] = ($dailyTotal[$monthKey][$dateKey] ?? 0) + 1;
+                if ($kunci === 'total_kotor' && $nilai === null) {
+                    $hasil[$kunci] = (int) round((float) ($row->harga_net ?? 0) * (int) ($row->pax ?? 0));
+                    continue;
+                }
 
-            $listOutstanding = $rkm->outstanding;
-            if (blank($listOutstanding)) {
-                continue;
+                $hasil[$kunci] = $normNilai($nilai, $def[3]);
             }
+            return $hasil;
+        };
 
-            $sumKomponen = 0;
-            foreach ($listPerhitungan as $p) {
-                $sumKomponen +=
-                    (int)($p->transportasi ?? 0) +
-                    (int)($p->akomodasi_peserta ?? 0) +
-                    (int)($p->akomodasi_tim ?? 0) +
-                    (int)($p->fresh_money ?? 0) +
-                    (int)($p->entertaint ?? 0) +
-                    (int)($p->souvenir ?? 0) +
-                    (int)($p->cashback ?? 0) +
-                    (int)($p->sewa_laptop ?? 0);
-            }
-
-            $sumOutstanding = 0;
-            foreach ($listOutstanding as $o) {
-                $sumOutstanding += (int)($o->net_sales ?? 0);
-            }
-
-            if ($sumKomponen === $sumOutstanding) {
-                $totalRkmAkurat++;
-                $monthlyAccurate[$monthKey] = ($monthlyAccurate[$monthKey] ?? 0) + 1;
-                $dailyAccurate[$monthKey][$dateKey] = ($dailyAccurate[$monthKey][$dateKey] ?? 0) + 1;
-                $dailyBreakdownPerMonth[$monthKey][$dateKey] = ($dailyBreakdownPerMonth[$monthKey][$dateKey] ?? 0) + 1;
-            }
-        }
-
-        $progress = $totalRkmDenganPerhitungan > 0 ? round(($totalRkmAkurat / $totalRkmDenganPerhitungan) * 100, 1) : 0;
-
-        $monthlyProgress = [];
-        foreach ($monthlyTotal as $month => $total) {
-            $accurate = $monthlyAccurate[$month] ?? 0;
-            $monthlyProgress[$month] = $total > 0 ? round(($accurate / $total) * 100, 1) : 0;
-        }
-
-        $dailyProgressPerMonth = [];
-        foreach ($dailyTotal as $month => $days) {
-            foreach ($days as $date => $total) {
-                $accurate = $dailyAccurate[$month][$date] ?? 0;
-                $dailyProgressPerMonth[$month][$date] = $total > 0 ? round(($accurate / $total) * 100, 1) : 0;
-            }
-        }
-
-        ksort($monthlyAccurate);
-        ksort($monthlyProgress);
-        ksort($dailyBreakdownPerMonth);
-        ksort($dailyProgressPerMonth);
-
-        $gapRaw = $progress - $nilaiTarget;
-        $gap = rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
-
-        return [
-            'progress' => $progress,
-            'gap' => $gap,
-            'pie_chart' => [
-                'above' => $totalRkmAkurat,
-                'below' => max(0, $totalRkmDenganPerhitungan - $totalRkmAkurat),
-            ],
-            'monthly_data' => $monthlyAccurate,
-            'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
-            'monthly_progress' => $monthlyProgress,
-            'daily_progress_per_month' => $dailyProgressPerMonth,
+        $hasil = [
+            'total' => 0,
+            'sama' => 0,
+            'selisih' => 0,
+            'hanya_sales' => 0,
+            'hanya_finance' => 0,
+            'belum_keduanya' => 0,
+            'per_bulan' => [],
+            'per_hari' => [],
         ];
-    }
 
-    public function calculateTodoAdministrasi($item, $personId)
-    {
-        $detail = $item->detailTargetKPI->first();
-        if (!$detail) {
-            return 0.0;
+        $daftar = [];
+        $selisihField = [];
+        $selisihBanyak = 0;
+        $rkmTanpaData = 0;
+
+        $mulai = Carbon::create($tahun, 1, 1)->startOfDay();
+        $selesai = Carbon::create($tahun, 12, 31)->startOfDay();
+        $hariIni = now()->startOfDay();
+        if ($selesai->gt($hariIni)) {
+            $selesai = $hariIni;
         }
 
-        $tahun = (int) $detail->detail_jangka;
-        if ($tahun < 2000 || $tahun > now()->year + 5) {
-            return 0.0;
-        }
+        $rkm = $mulai->gt($selesai) ? collect() : RKM::whereDate('tanggal_awal', '>=', $mulai->toDateString())->whereDate('tanggal_awal', '<=', $selesai->toDateString())->pluck('tanggal_awal', 'id');
 
-        $momCount = TodoAdministrasi::whereYear('created_at', $tahun)->count();
-        if ($momCount == 0) {
-            return 0;
-        }
+        if ($rkm->isNotEmpty()) {
+            $ids = $rkm->keys()->all();
 
-        $momDone = TodoAdministrasi::whereYear('created_at', $tahun)
-            ->where('status', 'selesai')
-            ->whereNotNull('solusi')
-            ->count();
+            $finance = ApprovalPendapatan::whereIn('id_rkm', $ids)->get()->keyBy('id_rkm');
+            $sales = ApprovalPendapatanSales::whereIn('id_rkm', $ids)->get()->keyBy('id_rkm');
+            $adaPA = perhitunganNetSales::whereIn('id_rkm', $ids)->whereNull('deleted_at')->distinct()->pluck('id_rkm')->flip();
 
-        return round(($momDone / $momCount) * 100, 1);
-    }
+            foreach ($rkm as $idRkm => $tanggalAwal) {
+                $f = $finance->get($idRkm);
+                $s = $sales->get($idRkm);
 
-    public function calculateTodoAdministrasiDetail($itemDetail, $personId = null)
-    {
-        $details = $itemDetail->detailTargetKPI;
-        $tahun = (int) optional($details->first())->detail_jangka;
-        $nilaiTarget = (float) optional($details->first())->nilai_target;
+                if (!$f && !$s && !$adaPA->has($idRkm)) {
+                    $rkmTanpaData++;
+                    continue;
+                }
 
-        if ($details->isEmpty() || $tahun < 2000 || $tahun > now()->year + 5) {
-            return $this->getDefaultDetailResponse();
-        }
+                $bedaField = [];
 
-        $todos = TodoAdministrasi::whereYear('created_at', $tahun)->get();
-        if ($todos->isEmpty()) {
-            return $this->getDefaultDetailResponse();
-        }
+                if ($f && $s) {
+                    $nilaiS = $nilaiSisi($s, 1);
+                    $nilaiF = $nilaiSisi($f, 2);
 
-        $totalData = $todos->count();
-        $totalDone = $todos->where('status', 'selesai')->whereNotNull('solusi')->count();
-        $totalNotDone = $totalData - $totalDone;
+                    foreach (self::FIELD_SINKRON as $kunci => $def) {
+                        $a = $nilaiS[$kunci];
+                        $b = $nilaiF[$kunci];
+                        $cocok = is_string($a) || is_string($b) ? $norm($a) === $norm($b) : $a === $b;
+                        if (!$cocok) {
+                            $bedaField[] = ['kolom' => $def[0], 'tipe' => $def[3], 'sales' => $a, 'finance' => $b];
+                            $selisihField[$def[0]] = ($selisihField[$def[0]] ?? 0) + 1;
+                        }
+                    }
 
-        $progress = $totalData > 0 ? round(($totalDone / $totalData) * 100, 1) : 0;
+                    $status = count($bedaField) > 0 ? 'selisih' : 'sama';
+                    if (count($bedaField) >= 3) {
+                        $selisihBanyak++;
+                    }
+                } elseif ($f) {
+                    $status = 'hanya_finance';
+                } elseif ($s) {
+                    $status = 'hanya_sales';
+                } else {
+                    $status = 'belum_keduanya';
+                }
 
-        $dailyBreakdownPerMonth = [];
-        $monthlyDataTemp = [];
+                $tgl = Carbon::parse($tanggalAwal);
+                $bulan = $tgl->format('Y-m');
+                $hari = $tgl->format('Y-m-d');
 
-        foreach ($todos as $todo) {
-            $date = Carbon::parse($todo->created_at);
-            $dateKey = $date->format('Y-m-d');
-            $monthKey = $date->format('Y-m');
+                $hasil['total']++;
+                $hasil[$status]++;
 
-            if (!isset($dailyBreakdownPerMonth[$monthKey])) {
-                $dailyBreakdownPerMonth[$monthKey] = [];
+                $hasil['per_bulan'][$bulan]['total'] = ($hasil['per_bulan'][$bulan]['total'] ?? 0) + 1;
+                $hasil['per_bulan'][$bulan][$status] = ($hasil['per_bulan'][$bulan][$status] ?? 0) + 1;
+                $hasil['per_hari'][$bulan][$hari]['total'] = ($hasil['per_hari'][$bulan][$hari]['total'] ?? 0) + 1;
+
+                if ($status === 'sama') {
+                    $hasil['per_hari'][$bulan][$hari]['sama'] = ($hasil['per_hari'][$bulan][$hari]['sama'] ?? 0) + 1;
+                } else {
+                    $daftar[] = ['id_rkm' => $idRkm, 'tanggal' => $hari, 'status' => $status, 'beda' => $bedaField];
+                }
             }
-            if (!isset($dailyBreakdownPerMonth[$monthKey][$dateKey])) {
-                $dailyBreakdownPerMonth[$monthKey][$dateKey] = 0;
-            }
-
-            $dailyBreakdownPerMonth[$monthKey][$dateKey]++;
-
-            if (!isset($monthlyDataTemp[$monthKey])) {
-                $monthlyDataTemp[$monthKey] = [];
-            }
-            $monthlyDataTemp[$monthKey][] = $dailyBreakdownPerMonth[$monthKey][$dateKey];
         }
+
+        usort($daftar, fn($x, $y) => strcmp($y['tanggal'], $x['tanggal']));
+        $totalBermasalah = count($daftar);
+        $daftar = array_slice($daftar, 0, 300);
+        arsort($selisihField);
+
+        $progress = $hasil['total'] > 0 ? round(($hasil['sama'] / $hasil['total']) * 100, 1) : 0;
 
         $monthlyData = [];
-        foreach ($monthlyDataTemp as $month => $values) {
-            $monthlyData[$month] = round(array_sum($values) / count($values), 1);
+        $monthlyProgress = [];
+        foreach ($hasil['per_bulan'] as $bulan => $v) {
+            $sama = $v['sama'] ?? 0;
+            $monthlyData[$bulan] = $sama;
+            $monthlyProgress[$bulan] = $v['total'] > 0 ? round(($sama / $v['total']) * 100, 1) : 0;
+        }
+
+        $dailyBreakdownPerMonth = [];
+        $dailyProgressPerMonth = [];
+        foreach ($hasil['per_hari'] as $bulan => $hari) {
+            foreach ($hari as $tgl => $v) {
+                $sama = $v['sama'] ?? 0;
+                $dailyBreakdownPerMonth[$bulan][$tgl] = $sama;
+                $dailyProgressPerMonth[$bulan][$tgl] = $v['total'] > 0 ? round(($sama / $v['total']) * 100, 1) : 0;
+            }
         }
 
         ksort($monthlyData);
+        ksort($monthlyProgress);
         ksort($dailyBreakdownPerMonth);
-
-        $monthlyProgress = [];
-        foreach ($monthlyData as $month => $value) {
-            $monthlyProgress[$month] = $nilaiTarget > 0 ? round(($value / $nilaiTarget) * 100, 1) : 0;
-        }
-
-        $dailyProgressPerMonth = [];
-        foreach ($dailyBreakdownPerMonth as $month => $days) {
-            foreach ($days as $date => $value) {
-                $dailyProgressPerMonth[$month][$date] = $nilaiTarget > 0 ? round(($value / $nilaiTarget) * 100, 1) : 0;
-            }
-        }
-
-        $gapRaw = $progress - $nilaiTarget;
-        $gap = rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
+        ksort($dailyProgressPerMonth);
+        ksort($hasil['per_bulan']);
 
         return [
             'progress' => $progress,
-            'gap' => $gap,
+            'gap' => rtrim(rtrim(sprintf('%.1f', $progress - $nilaiTarget), '0'), '.'),
             'pie_chart' => [
-                'above' => $totalDone,
-                'below' => $totalNotDone,
+                'above' => $hasil['sama'],
+                'below' => max(0, $hasil['total'] - $hasil['sama']),
+            ],
+            'ringkasan' => [
+                'total' => $hasil['total'],
+                'sama' => $hasil['sama'],
+                'selisih' => $hasil['selisih'],
+                'hanya_sales' => $hasil['hanya_sales'],
+                'hanya_finance' => $hasil['hanya_finance'],
+                'belum_keduanya' => $hasil['belum_keduanya'],
             ],
             'monthly_data' => $monthlyData,
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress' => $monthlyProgress,
             'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'adm_akurasi',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'progress' => $progress,
+                    'jumlah_rkm' => $rkm->count(),
+                    'rkm_tanpa_data' => $rkmTanpaData,
+                    'jumlah_kolom' => count(self::FIELD_SINKRON),
+                    'ringkasan' => [
+                        'total' => $hasil['total'],
+                        'sama' => $hasil['sama'],
+                        'selisih' => $hasil['selisih'],
+                        'hanya_sales' => $hasil['hanya_sales'],
+                        'hanya_finance' => $hasil['hanya_finance'],
+                        'belum_keduanya' => $hasil['belum_keduanya'],
+                    ],
+                    'per_bulan' => $hasil['per_bulan'],
+                    'selisih_field' => $selisihField,
+                    'daftar' => $daftar,
+                    'total_bermasalah' => $totalBermasalah,
+                    'kontrol' => [['kunci' => 'total_status', 'a' => $hasil['total'], 'b' => $hasil['sama'] + $hasil['selisih'] + $hasil['hanya_sales'] + $hasil['hanya_finance'] + $hasil['belum_keduanya']], ['kunci' => 'total_bulan', 'a' => $hasil['total'], 'b' => array_sum(array_column($hasil['per_bulan'], 'total'))], ['kunci' => 'sama_bulan', 'a' => $hasil['sama'], 'b' => array_sum(array_column($hasil['per_bulan'], 'sama'))], ['kunci' => 'bermasalah', 'a' => $hasil['total'] - $hasil['sama'], 'b' => $totalBermasalah]],
+                    'cek' => [['kunci' => 'selisih', 'jumlah' => $hasil['selisih']], ['kunci' => 'hanya_sales', 'jumlah' => $hasil['hanya_sales']], ['kunci' => 'hanya_finance', 'jumlah' => $hasil['hanya_finance']], ['kunci' => 'belum_keduanya', 'jumlah' => $hasil['belum_keduanya']], ['kunci' => 'selisih_banyak', 'jumlah' => $selisihBanyak], ['kunci' => 'rkm_tanpa_data', 'jumlah' => $rkmTanpaData]],
+                ],
+            ],
+        ];
+    }
+
+    public function calculateKonsistensiWebinarAdminSales($item, $personId)
+    {
+        $hasil = $this->calculateKonsistensiWebinarAdminSalesDetail($item, $personId);
+
+        return $hasil['progress'] ?? 0;
+    }
+
+    public function calculateKonsistensiWebinarAdminSalesDetail($itemDetail, $personId = null)
+    {
+        $details = $itemDetail->detailTargetKPI;
+        $first = $details->first();
+
+        $tahun = (int) optional($first)->detail_jangka;
+        $nilaiTarget = (float) optional($first)->nilai_target;
+
+        if ($details->isEmpty() || $tahun < 2000 || $tahun > now()->year + 5) {
+            return $this->getDefaultDetailResponse();
+        }
+
+        $now = now();
+        $hariIni = $now->copy()->startOfDay();
+        $berjalan = $tahun < $now->year ? 12 : ($tahun > $now->year ? 0 : $now->month);
+
+        $totalWebinar = 0;
+        $terisi = 0;
+        $webinarBelumDiisi = [];
+        $webinarList = [];
+        $pesertaPerBulan = [];
+        $statusPerBulan = [];
+        $daily = [];
+        $semua = collect();
+        $bulanTanpaJadwal = $berjalan;
+
+        if ($berjalan > 0) {
+            $mappings = YearMapping::where('year', $tahun)
+                ->where('month', '<=', $berjalan)
+                ->with('eventDetail')
+                ->orderBy('month')
+                ->get(['id', 'month', 'planned_date', 'theme']);
+
+            $bulanTanpaJadwal = max(0, $berjalan - $mappings->pluck('month')->unique()->count());
+
+            $semua = PesertaWebinarSales::whereIn('year_mapping_id', $mappings->pluck('id'))->get();
+            $pesertaRows = $semua->groupBy('year_mapping_id');
+
+            foreach ($mappings as $mp) {
+                $bln = (int) $mp->month;
+                $rows = $pesertaRows->get($mp->id, collect());
+                $jml = $rows->count();
+                $sudahIsi = $jml > 0;
+                $planned = $mp->planned_date ? Carbon::parse($mp->planned_date)->startOfDay() : null;
+
+                $totalWebinar++;
+                $statusPerBulan[$bln]['total'] = ($statusPerBulan[$bln]['total'] ?? 0) + 1;
+                $statusPerBulan[$bln]['terisi'] = ($statusPerBulan[$bln]['terisi'] ?? 0) + ($sudahIsi ? 1 : 0);
+                $pesertaPerBulan[$bln] = ($pesertaPerBulan[$bln] ?? 0) + $jml;
+
+                $item = [
+                    'id' => $mp->id,
+                    'bulan' => $bln,
+                    'tema' => $mp->theme,
+                    'judul' => optional($mp->eventDetail)->title,
+                    'planned_date' => $planned ? $planned->toDateString() : null,
+                    'peserta' => $jml,
+                    'status' => $sudahIsi ? 'terisi' : 'kosong',
+                    'hari_lewat' => !$sudahIsi && $planned && $planned->lt($hariIni) ? $planned->diffInDays($hariIni) : null,
+                    'tanpa_hp' => $rows->filter(fn($r) => blank($r->no_hp))->count(),
+                    'tanpa_perusahaan' => $rows->filter(fn($r) => blank($r->id_perusahaan))->count(),
+                    'tanpa_sales' => $rows->filter(fn($r) => blank($r->id_sales))->count(),
+                    'email_ganda' => $rows->pluck('email_peserta')->map(fn($e) => mb_strtolower(trim((string) $e)))->filter()->countBy()->filter(fn($n) => $n > 1)->count(),
+                ];
+                $webinarList[] = $item;
+
+                if ($sudahIsi) {
+                    $terisi++;
+
+                    if ($planned) {
+                        $daily[$planned->format('Y-m')][$planned->format('Y-m-d')] = $jml;
+                    }
+                } else {
+                    $webinarBelumDiisi[] = [
+                        'id' => $mp->id,
+                        'bulan' => $bln,
+                        'tema' => $mp->theme,
+                        'judul' => $item['judul'],
+                        'planned_date' => $item['planned_date'],
+                    ];
+                }
+            }
+            ksort($daily);
+        }
+
+        $progress = $totalWebinar > 0 ? round(($terisi / $totalWebinar) * 100, 1) : 0;
+
+        $monthlyData = [];
+        $monthlyProgress = [];
+        for ($m = 1; $m <= $berjalan; $m++) {
+            $key = sprintf('%d-%02d', $tahun, $m);
+            $st = $statusPerBulan[$m] ?? null;
+
+            $lengkap = $st && $st['total'] > 0 && $st['terisi'] === $st['total'];
+
+            $monthlyData[$key] = $lengkap ? 1 : 0;
+            $monthlyProgress[$key] = $st && $st['total'] > 0 ? round(($st['terisi'] / $st['total']) * 100, 1) : 0;
+        }
+
+        $gap = $progress > $nilaiTarget ? 0 : rtrim(rtrim(sprintf('%.1f', $progress - $nilaiTarget), '0'), '.');
+
+        $kosongList = array_filter($webinarList, fn($w) => $w['status'] === 'kosong');
+
+        return [
+            'progress' => $progress,
+            'gap' => $gap,
+            'pie_chart' => [
+                'above' => $terisi,
+                'below' => max(0, $totalWebinar - $terisi),
+            ],
+            'bulan_berjalan' => $berjalan,
+            'total_webinar' => $totalWebinar,
+            'webinar_terisi' => $terisi,
+            'webinar_belum_diisi' => $webinarBelumDiisi,
+            'peserta_per_bulan' => $pesertaPerBulan,
+            'monthly_data' => $monthlyData,
+            'daily_breakdown_per_month' => $daily,
+            'monthly_progress' => $monthlyProgress,
+            'daily_progress_per_month' => $daily,
+            'analisis' => [
+                'tipe' => 'adm_webinar',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'progress' => $progress,
+                    'bulan_berjalan' => $berjalan,
+                    'total_webinar' => $totalWebinar,
+                    'terisi' => $terisi,
+                    'total_peserta' => $semua->count(),
+                    'webinar' => $webinarList,
+                    'kelengkapan' => [
+                        'tanpa_hp' => $semua->filter(fn($r) => blank($r->no_hp))->count(),
+                        'tanpa_perusahaan' => $semua->filter(fn($r) => blank($r->id_perusahaan))->count(),
+                        'tanpa_sales' => $semua->filter(fn($r) => blank($r->id_sales))->count(),
+                        'email_ganda' => array_sum(array_column($webinarList, 'email_ganda')),
+                    ],
+                    'per_sales' => $semua->filter(fn($r) => !blank($r->id_sales))->countBy(fn($r) => (string) $r->id_sales)->sortDesc()->all(),
+                    'per_info' => $semua->countBy(fn($r) => blank($r->info) ? '(kosong)' : mb_strtolower(trim($r->info)))->sortDesc()->all(),
+                    'per_paket' => $semua->countBy(fn($r) => blank($r->paket) ? '(kosong)' : mb_strtolower(trim($r->paket)))->sortDesc()->all(),
+                    'bulan_tanpa_jadwal' => $bulanTanpaJadwal,
+                    'kontrol' => [['kunci' => 'total_webinar', 'a' => $totalWebinar, 'b' => count($webinarList)], ['kunci' => 'terisi', 'a' => $terisi, 'b' => array_sum(array_column($statusPerBulan, 'terisi'))], ['kunci' => 'peserta', 'a' => $semua->count(), 'b' => array_sum($pesertaPerBulan)]],
+                    'cek' => [['kunci' => 'webinar_kosong', 'jumlah' => count($kosongList)], ['kunci' => 'kosong_sudah_lewat', 'jumlah' => count(array_filter($kosongList, fn($w) => $w['hari_lewat'] !== null))], ['kunci' => 'bulan_tanpa_jadwal', 'jumlah' => $bulanTanpaJadwal], ['kunci' => 'tanpa_judul', 'jumlah' => count(array_filter($webinarList, fn($w) => blank($w['judul'])))], ['kunci' => 'tanpa_hp', 'jumlah' => $semua->filter(fn($r) => blank($r->no_hp))->count()], ['kunci' => 'tanpa_perusahaan', 'jumlah' => $semua->filter(fn($r) => blank($r->id_perusahaan))->count()], ['kunci' => 'tanpa_sales', 'jumlah' => $semua->filter(fn($r) => blank($r->id_sales))->count()], ['kunci' => 'email_ganda', 'jumlah' => array_sum(array_column($webinarList, 'email_ganda'))]],
+                ],
+            ],
         ];
     }
 }

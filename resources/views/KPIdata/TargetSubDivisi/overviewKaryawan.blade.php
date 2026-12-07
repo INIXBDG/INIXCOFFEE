@@ -5,9 +5,12 @@
     @endphp
 
     <div class="modal fade" id="detailTargetModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content">
-                <div id="bodyContentDetailTarget" class="p-0"></div>
+        <div class="modal-dialog modal-dialog-scrollable"
+            style="width: 96vw; max-width: 1680px; height: calc(100dvh - 1rem); max-height: calc(100dvh - 1rem); margin: 0.5rem auto;">
+            <div class="modal-content" style="height: 100%; min-height: 100%; max-height: 100%; overflow: hidden;">
+                <div id="bodyContentDetailTarget" class="p-0"
+                    style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
+                </div>
             </div>
         </div>
     </div>

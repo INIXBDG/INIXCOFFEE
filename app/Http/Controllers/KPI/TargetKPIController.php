@@ -31,6 +31,7 @@ use App\Exports\KPI\DepartemenKPIExport;
 use App\Services\KPI\Dashboard\ExecutiveAnalyticsService;
 use App\Services\KPI\Dashboard\PerformanceDashboardService;
 use App\Services\KPI\Dashboard\OverviewDashboardService;
+use App\Support\KPI\AchievementCalculator;
 
 // Trait
 use App\Traits\KPIFormatTrait;
@@ -182,7 +183,7 @@ class TargetKPIController extends Controller
             'adm sales' => [
                 'laporan mom',
                 'akurasi kelengkapan data penjualan',
-                'todo administrasi'
+                'konsistensi webinar admin sales'
             ],
 
             'admin holding' => [
@@ -271,8 +272,7 @@ class TargetKPIController extends Controller
                 'status'         => '0',
             ]);
 
-            $detail_jangka_value = ($dataTarget->jangka_target === 'Tahunan' && !empty($validated['detail_jangka']))
-                ? $validated['detail_jangka'] : null;
+            $detail_jangka_value = !empty($validated['detail_jangka']) ? $validated['detail_jangka'] : null;
 
             $isGapKompetensi = strtolower($dataTarget->asistant_route) === 'persentase gap kompetensi tim terhadap standar skill';
 
@@ -704,6 +704,20 @@ class TargetKPIController extends Controller
                     'text' => ($p->karyawan->nama_lengkap ?? '-') . ' (' . ($p->karyawan->jabatan ?? '-') . ')',
                 ])->values();
 
+            $route       = strtolower($detail->dataTarget?->asistant_route ?? '');
+            $tipe        = $detail->dataTarget?->tipe_target ?? $detail->tipe_target;
+            $nilaiTarget = (float) ($detail->dataTarget?->nilai_target ?? $detail->nilai_target ?? 0);
+
+            $targetEfektif = in_array($route, ['sertifikasi kompetensi internal', 'pelatihan kompetensi eksternal'], true) && $totalPeserta > 0
+                ? $totalPeserta * $nilaiTarget
+                : $nilaiTarget;
+
+            $hasData = AchievementCalculator::isInverse($route)
+                ? $this->inverseHasData($route, $this->getCalculationByRouteCached($item, filled($idUser) ? (int) $idUser : null))
+                : null;
+
+            $achievement = AchievementCalculator::toAchievement($progress, $tipe, $targetEfektif, $route, $hasData);
+
             return [
                 'id' => $item->id,
                 'pembuat' => $item->karyawan?->nama_lengkap ?? 'Tidak Diketahui',
@@ -721,7 +735,9 @@ class TargetKPIController extends Controller
                 'status' => $item->status ?? '0',
                 'created_at' => $item->created_at?->format('Y-m-d H:i:s') ?? '-',
                 'tenggat_waktu' => $this->formatTenggatWaktuExport($detail->dataTarget?->jangka_target ?? '', $detail->detail_jangka ?? ''),
-                'progress' => $progress,
+                'progress'    => $progress,
+                'achievement' => $achievement,
+                'is_inverse'  => AchievementCalculator::isInverse($route),
                 'total_peserta' => $totalPeserta,
                 'karyawan_terpilih' => $karyawanTerpilih,
             ];
@@ -847,6 +863,24 @@ class TargetKPIController extends Controller
                     })->values();
                 }
 
+                $dataDetail = $this->getCalculationByRoute(
+                    $itemDetail,
+                    ($canViewGap && $isGapKompetensiTarget) ? null : $personId
+                );
+
+                $routeLower  = strtolower($detail->dataTarget?->asistant_route ?? '');
+                $nilaiTarget = (float) $detail->nilai_target;
+                $perPeserta  = in_array($routeLower, ['sertifikasi kompetensi internal', 'pelatihan kompetensi eksternal'], true);
+                $targetEfektif = ($perPeserta && $personId === null && $karyawanCollection->count() > 0)
+                    ? $karyawanCollection->count() * $nilaiTarget
+                    : $nilaiTarget;
+
+                $hasData = $this->inverseHasData($routeLower, $dataDetail);
+
+                $achievement = AchievementCalculator::toAchievement(
+                    $dataDetail['progress'] ?? 0, $detail->tipe_target, $targetEfektif, $routeLower, $hasData
+                );
+
                 $dataOutput = [
                     'pembuat'        => $itemDetail->karyawan->nama_lengkap ?? null,
                     'judul'          => $itemDetail->judul,
@@ -863,10 +897,9 @@ class TargetKPIController extends Controller
                         $detail->jangka_target ?? '',
                         $detail->detail_jangka ?? ''
                     ),
-                    'data_detail'    => $this->getCalculationByRoute(
-                        $itemDetail,
-                        ($canViewGap && $isGapKompetensiTarget) ? null : $personId
-                    ),
+                    'data_detail'    => $dataDetail,
+                    'achievement'    => $achievement,
+                    'is_inverse'     => AchievementCalculator::isInverse($routeLower),
                     'can_edit'       => $isUserKoordinatorItsm,
                 ];
 
@@ -1022,7 +1055,7 @@ class TargetKPIController extends Controller
         'adm sales' => [
             'laporan mom',
             'akurasi kelengkapan data penjualan',
-            'todo administrasi'
+            'konsistensi webinar admin sales'
         ],
         'admin holding' => [
             'ketepatan waktu po',

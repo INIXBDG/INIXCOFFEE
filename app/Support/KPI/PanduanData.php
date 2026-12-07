@@ -1706,92 +1706,68 @@ gap      = 0 jika progress sudah di atas target
 
                 'dari_mana_data' => '
                     <p class="mb-3">
-                        Target ini mengukur <strong>kelengkapan administrasi penjualan dalam satu tahun</strong>.
-                        Nilainya dihitung dari <strong>4 komponen</strong>, masing-masing maksimal <strong>25 poin</strong>
-                        (total maksimal 100).
+                        Target ini mengukur <strong>kedisiplinan Sales membuat laporan MoM (Laporan Harian Sales)</strong>
+                        pada hari meeting wajib, yaitu <strong>Senin, Rabu, dan Jumat</strong>.
+                        Progress adalah persentase hari wajib yang sudah ada laporannya.
                     </p>
 
-                    <h6 class="fw-semibold">4 Komponen yang Dinilai</h6>
-                    <div class="table-responsive mb-3">
-                        <table class="table table-bordered table-sm">
-                            <thead class="table-light">
-                                <tr>
-                                    <th style="width:20%">Komponen</th>
-                                    <th style="width:35%">Sumber Data</th>
-                                    <th>Cara Dapat Poin</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr>
-                                    <td><strong>1. Laporan MoM</strong></td>
-                                    <td>Data <strong>Laporan Harian Sales</strong> (tahun dilihat dari tanggal laporan dibuat)</td>
-                                    <td>Ada <strong>minimal 1</strong> laporan di tahun itu → <strong>25 poin</strong><br>Tidak ada sama sekali → 0 poin</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>2. PA</strong></td>
-                                    <td><strong>Checklist RKM</strong>, kolom PA yang sudah dicentang (tahun dilihat dari tanggal checklist dibuat)</td>
-                                    <td>Ada <strong>minimal 1</strong> checklist yang PA-nya dicentang → <strong>25 poin</strong><br>Tidak ada → 0 poin</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>3. Surat Kontrak</strong></td>
-                                    <td><strong>Checklist RKM</strong>, kolom Surat Kontrak yang sudah dicentang</td>
-                                    <td>Ada <strong>minimal 1</strong> checklist yang Surat Kontraknya dicentang → <strong>25 poin</strong><br>Tidak ada → 0 poin</td>
-                                </tr>
-                                <tr>
-                                    <td><strong>4. E-Regist</strong></td>
-                                    <td>Data <strong>RKM</strong> (tahun dilihat dari <em>tanggal awal kelas</em>), kolom form registrasi</td>
-                                    <td>
-                                        Dihitung <strong>proporsional</strong>:<br>
-                                        (RKM yang form registrasinya terisi ÷ total RKM) × 25
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
+                    <h6 class="fw-semibold">Sumber Data</h6>
+                    <ul>
+                        <li>Data <strong>Laporan Harian Sales</strong> (menu Laporan Harian)</li>
+                        <li>Tahun dan hari dilihat dari <strong>tanggal pelaksanaan</strong> laporan</li>
+                        <li>Hanya laporan <strong>final</strong> yang dihitung. Laporan berstatus <strong>draft tidak dihitung</strong></li>
+                        <li>Semua laporan dihitung, tidak dibedakan per orang</li>
+                    </ul>
+
+                    <h6 class="fw-semibold mt-4">Cara Sistem Menghitung</h6>
+                    <ol>
+                        <li>Tentukan semua hari wajib (Senin, Rabu, Jumat) dari 1 Januari sampai hari ini. Untuk tahun yang sudah lewat, sampai 31 Desember. Untuk tahun yang belum dimulai, belum ada hari wajib sehingga progress 0.</li>
+                        <li>Hari wajib dianggap <strong>terpenuhi</strong> jika ada minimal 1 laporan final pada tanggal itu. Satu atau beberapa laporan dalam sehari sama-sama dihitung 1 hari.</li>
+                        <li>Hari wajib yang masih kosong bisa <strong>ditutup oleh laporan client</strong>, dengan syarat:
+                            <ul>
+                                <li>laporan tersebut berisi catatan client,</li>
+                                <li>dibuat pada hari non-wajib (Selasa, Kamis, Sabtu, atau Minggu),</li>
+                                <li>berada di <strong>minggu yang sama</strong> (Senin sampai Minggu),</li>
+                                <li>satu laporan client hanya menutup <strong>satu</strong> hari kosong.</li>
+                            </ul>
+                        </li>
+                        <li>Progress = (hari wajib terpenuhi ÷ seluruh hari wajib) × 100, dibulatkan 1 angka di belakang koma.</li>
+                    </ol>
 
                     <div class="alert alert-warning">
-                        <strong>Penting dipahami:</strong>
+                        <strong>Perlu diketahui:</strong>
                         <ul class="mb-0 mt-2">
-                            <li>Komponen 1, 2, dan 3 hanya mengecek <strong>ada atau tidaknya</strong> data, bukan jumlahnya. Punya 1 laporan MoM atau 500 laporan MoM sama-sama mendapat 25 poin.</li>
-                            <li>Hanya komponen 4 (E-Regist) yang nilainya naik-turun sesuai persentase.</li>
-                            <li>Jika <strong>tidak ada satu pun RKM</strong> di tahun tersebut, keempat komponen otomatis bernilai 0 sehingga progress = 0.</li>
+                            <li>Hari libur nasional <strong>tidak dikecualikan</strong>. Senin, Rabu, atau Jumat yang libur tetap dihitung hari wajib.</li>
+                            <li>Laporan draft tidak ikut dihitung sampai difinalkan.</li>
+                            <li>Laporan di hari non-wajib hanya berguna jika ada hari wajib yang kosong di minggu yang sama, dan harus berisi catatan client.</li>
                         </ul>
                     </div>
 
                     <h6 class="fw-semibold mt-4">Rumus Progress</h6>
-                    <pre class="bg-light p-3 rounded border small">poin E-Regist = (RKM dengan form registrasi terisi / total RKM) x 25
-progress      = poin MoM + poin PA + poin Surat Kontrak + poin E-Regist
-gap           = 0 jika progress sudah melewati target
-                            (jika belum: progress - nilai target, hasilnya negatif)</pre>
+                    <pre class="bg-light p-3 rounded border small">progress = (hari wajib terpenuhi / seluruh hari wajib) x 100
+gap      = 0 jika progress sudah melewati target
+           (jika belum: progress - nilai target, hasilnya negatif)</pre>
 
                     <div class="alert alert-light border mt-3">
-                        <strong>Contoh nyata (tahun 2025):</strong>
+                        <strong>Contoh nyata:</strong>
                         <ul class="mb-2 mt-2">
-                            <li>Ada 120 laporan MoM → <strong>25 poin</strong></li>
-                            <li>Ada checklist RKM yang PA-nya dicentang → <strong>25 poin</strong></li>
-                            <li>Ada checklist RKM yang Surat Kontraknya dicentang → <strong>25 poin</strong></li>
-                            <li>Ada 200 RKM, dan 160 di antaranya form registrasinya terisi → (160 ÷ 200) × 25 = <strong>20 poin</strong></li>
+                            <li>Sampai hari ini ada <strong>120</strong> hari wajib (Senin, Rabu, Jumat)</li>
+                            <li>96 hari punya laporan final langsung</li>
+                            <li>6 hari kosong ditutup oleh laporan client di hari non-wajib pada minggu yang sama</li>
+                            <li>18 hari tetap kosong</li>
                         </ul>
-                        Progress = 25 + 25 + 25 + 20 = <strong>95</strong><br>
-                        Jika nilai target = 100, gap = 95 − 100 = <strong>−5</strong>
-                    </div>
-
-                    <div class="alert alert-secondary">
-                        <strong>Kondisi khusus:</strong> jika di tahun tersebut <strong>belum ada satu pun laporan MoM</strong>,
-                        poin MoM = 0 dan bobot E-Regist berubah dari 25 menjadi <strong>100</strong>.
-                        Akibatnya total progress bisa <strong>melebihi 100</strong>.<br>
-                        <em>Contoh:</em> tanpa laporan MoM, PA dan Surat Kontrak ada, form registrasi terisi 75% →
-                        0 + 25 + 25 + (75% × 100 = 75) = <strong>125</strong>.
+                        Progress = ((96 + 6) ÷ 120) × 100 = <strong>85%</strong><br>
+                        Jika nilai target = 90, gap = 85 − 90 = <strong>−5</strong>
                     </div>
 
                     <h6 class="fw-semibold mt-4">Membaca Halaman Detail</h6>
                     <ul>
-                        <li><strong>Grafik lingkaran:</strong> jumlah RKM yang form registrasinya sudah terisi (Above) dibanding yang belum (Below).</li>
-                        <li><strong>Grafik bulanan:</strong> rata-rata jumlah laporan MoM per hari dalam bulan tersebut (hanya hari yang ada laporannya).</li>
-                        <li><strong>Grafik harian:</strong> jumlah laporan MoM yang dibuat pada tanggal tersebut.</li>
+                        <li><strong>Grafik lingkaran:</strong> hari wajib yang terpenuhi (Above) dibanding yang masih kosong (Below).</li>
+                        <li><strong>Grafik bulanan:</strong> persentase hari wajib yang terpenuhi pada bulan tersebut. Hanya bulan yang sudah berjalan yang tampil.</li>
+                        <li><strong>Grafik harian:</strong> jumlah laporan final yang dibuat pada tanggal tersebut. Ini jumlah laporan, bukan persentase.</li>
+                        <li><strong>Tab Slot Kosong, Per Minggu, dan MoM Draft</strong> di analisis rinci menunjukkan tanggal mana yang masih perlu dilengkapi dan laporan draft mana yang belum difinalkan.</li>
                     </ul>
                     <p class="small text-muted mb-0">
-                        Grafik bulanan dan harian menunjukkan <strong>banyaknya laporan MoM</strong>, bukan skor target.
                         Angka ini data perusahaan, jadi semua orang yang ditugaskan di target melihat angka yang sama.
                     </p>
                 ',
@@ -1813,28 +1789,28 @@ gap           = 0 jika progress sudah melewati target
                                     <td>Pastikan saat membuat target, tahun diisi dengan benar (contoh: 2025)</td>
                                 </tr>
                                 <tr>
-                                    <td>Belum ada RKM di tahun tersebut</td>
-                                    <td>Semua komponen bernilai 0 jika tidak ada RKM. Pastikan RKM sudah dibuat dengan tanggal awal di tahun target</td>
+                                    <td>Tahun target belum dimulai</td>
+                                    <td>Belum ada hari wajib yang dihitung, sehingga progress 0</td>
                                 </tr>
                                 <tr>
-                                    <td>Belum ada laporan MoM di tahun tersebut</td>
-                                    <td>Minta sales membuat laporan di menu Laporan Harian. Perhatikan juga kondisi khusus pada penjelasan di atas</td>
+                                    <td>Banyak laporan masih berstatus draft</td>
+                                    <td>Finalkan laporan. Laporan draft tidak dihitung</td>
                                 </tr>
                                 <tr>
-                                    <td>Belum ada checklist PA yang dicentang</td>
-                                    <td>Centang PA pada checklist RKM. Cukup 1 data agar mendapat 25 poin</td>
+                                    <td>Senin, Rabu, atau Jumat tidak ada laporan</td>
+                                    <td>Buat laporan harian pada hari wajib tersebut. Tanggal pelaksanaan harus sesuai harinya</td>
                                 </tr>
                                 <tr>
-                                    <td>Belum ada checklist Surat Kontrak yang dicentang</td>
-                                    <td>Centang Surat Kontrak pada checklist RKM. Cukup 1 data agar mendapat 25 poin</td>
+                                    <td>Laporan dibuat di hari non-wajib tetapi tidak menutup hari kosong</td>
+                                    <td>Laporan itu harus berisi catatan client dan berada di minggu yang sama dengan hari wajib yang kosong. Satu laporan hanya menutup satu hari</td>
                                 </tr>
                                 <tr>
-                                    <td>Banyak RKM yang form registrasinya belum terisi</td>
-                                    <td>Lengkapi form registrasi (E-Regist) pada setiap RKM. Inilah satu-satunya komponen yang naik bertahap</td>
+                                    <td>Tanggal pelaksanaan salah</td>
+                                    <td>Tahun dan hari dilihat dari tanggal pelaksanaan, bukan tanggal laporan dibuat</td>
                                 </tr>
                                 <tr>
-                                    <td>Progress lebih dari 100</td>
-                                    <td>Terjadi jika belum ada laporan MoM sama sekali (lihat kondisi khusus). Buat laporan MoM agar perhitungan kembali normal</td>
+                                    <td>Hari libur nasional di Senin, Rabu, atau Jumat</td>
+                                    <td>Hari libur tetap dihitung hari wajib. Buat laporan di hari itu atau tutup dengan laporan client di minggu yang sama</td>
                                 </tr>
                                 <tr>
                                     <td>Halaman detail kosong padahal daftar target ada angkanya</td>
@@ -1845,8 +1821,8 @@ gap           = 0 jika progress sudah melewati target
                     </div>
 
                     <div class="alert alert-info mt-3 mb-0">
-                        <strong>Tips:</strong> Poin MoM, PA, dan Surat Kontrak cukup didapat dengan 1 data per komponen.
-                        Poin yang paling perlu dijaga sepanjang tahun adalah kelengkapan form registrasi pada setiap RKM.
+                        <strong>Tips:</strong> Buka analisis rinci, tab <em>Slot Kosong</em> untuk melihat tanggal yang belum ada laporannya,
+                        dan tab <em>MoM Draft</em> untuk laporan yang sebenarnya sudah dibuat tetapi belum difinalkan.
                     </div>
                 ',
 
@@ -1855,20 +1831,20 @@ gap           = 0 jika progress sudah melewati target
                         <li class="mb-2"><strong>Buat Target</strong><br>
                             Buat target KPI dengan Assistant Route <em>"Laporan MoM"</em> dan isi tahun.
                         </li>
-                        <li class="mb-2"><strong>Buat Laporan MoM</strong><br>
-                            Sales membuat laporan harian di menu Laporan Harian. Tanggal laporan tercatat otomatis.
+                        <li class="mb-2"><strong>Meeting Senin, Rabu, Jumat</strong><br>
+                            Sales mengadakan meeting pada hari wajib.
                         </li>
-                        <li class="mb-2"><strong>Lengkapi Checklist RKM</strong><br>
-                            Pada checklist RKM, centang PA dan Surat Kontrak jika dokumennya sudah ada.
+                        <li class="mb-2"><strong>Buat dan Finalkan Laporan</strong><br>
+                            Buat laporan harian di menu Laporan Harian dengan tanggal pelaksanaan yang benar, lalu finalkan agar tidak berstatus draft.
                         </li>
-                        <li class="mb-2"><strong>Lengkapi Form Registrasi</strong><br>
-                            Pastikan setiap RKM sudah terisi form registrasinya (E-Regist).
+                        <li class="mb-2"><strong>Tutup Hari Kosong (jika perlu)</strong><br>
+                            Laporan client di hari non-wajib dapat menutup satu hari wajib yang kosong di minggu yang sama.
                         </li>
                         <li class="mb-2"><strong>Sistem Menghitung</strong><br>
-                            Sistem menjumlahkan 4 komponen (masing-masing maksimal 25 poin).
+                            Sistem membandingkan hari wajib yang terpenuhi dengan seluruh hari wajib sampai hari ini.
                         </li>
                         <li class="mb-0"><strong>Lihat Hasil</strong><br>
-                            Progress muncul di dashboard. Rincian grafik ada di halaman detail target.
+                            Progress muncul di dashboard. Rincian per bulan, per minggu, dan daftar hari kosong ada di halaman detail target.
                         </li>
                     </ol>
                 '
@@ -1882,108 +1858,99 @@ gap           = 0 jika progress sudah melewati target
 
                 'dari_mana_data' => '
                     <p class="mb-3">
-                        Target ini mengukur <strong>berapa persen RKM yang data penjualannya akurat</strong>.
-                        Sebuah RKM disebut akurat jika <strong>total biaya pada Perhitungan Net Sales</strong>
-                        sama persis dengan <strong>angka net sales pada Outstanding</strong>.
+                        Target ini mengukur <strong>berapa persen RKM yang datanya sudah sinkron</strong> antara
+                        <strong>Approval Pendapatan Sales</strong> (data Adm Sales) dan <strong>Approval Pendapatan</strong> (data Finance).
+                        Aturannya sama dengan status <em>"Sama"</em> di menu <strong>Kelengkapan Data</strong>, jadi angka di sini
+                        seharusnya cocok dengan yang terlihat di menu tersebut.
                     </p>
 
                     <h6 class="fw-semibold">Sumber Data</h6>
                     <ul>
                         <li><strong>RKM</strong> → daftar kelas yang diperiksa</li>
-                        <li><strong>Perhitungan Net Sales</strong> (milik RKM) → rincian biaya</li>
-                        <li><strong>Outstanding</strong> (milik RKM) → angka net sales yang tercatat</li>
-                        <li><strong>Peluang</strong> (milik RKM) → untuk mengecek apakah masih tentatif</li>
+                        <li><strong>Approval Pendapatan Sales</strong> → data yang diisi Adm Sales</li>
+                        <li><strong>Approval Pendapatan</strong> → data yang diisi Finance</li>
+                        <li><strong>Perhitungan Net Sales (PA)</strong> → hanya untuk mengetahui apakah RKM sudah pernah disentuh</li>
                     </ul>
 
                     <h6 class="fw-semibold mt-4">RKM yang Diperiksa</h6>
-                    <p>RKM hanya ikut diperiksa jika <strong>semua</strong> syarat ini terpenuhi:</p>
                     <ul>
-                        <li>Tanggal awal kelas ada di tahun target. Jika tahun target adalah <strong>tahun berjalan</strong>, hanya yang tanggal awalnya sampai <strong>hari ini</strong></li>
-                        <li>Status RKM = <code>0</code></li>
-                        <li>RKM belum dihapus</li>
-                        <li>Peluangnya <strong>tidak berstatus tentatif</strong></li>
+                        <li>Tanggal awal kelas ada di tahun target. Jika tahun target adalah <strong>tahun berjalan</strong>, hanya yang tanggal awalnya sampai <strong>hari ini</strong>.</li>
+                        <li>RKM harus <strong>sudah disentuh</strong>, yaitu punya data Approval Sales, Approval Finance, atau Payment Advance. RKM yang belum punya satu pun dari ketiganya <strong>dilewati</strong> dan tidak ikut dihitung.</li>
                     </ul>
 
-                    <h6 class="fw-semibold mt-4">Cara Sistem Menilai Setiap RKM</h6>
+                    <h6 class="fw-semibold mt-4">Status Setiap RKM</h6>
                     <div class="table-responsive mb-3">
                         <table class="table table-bordered table-sm">
                             <thead class="table-light">
                                 <tr>
-                                    <th style="width:45%">Kondisi RKM</th>
+                                    <th style="width:50%">Kondisi RKM</th>
                                     <th>Hasil</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td>Belum punya data Perhitungan Net Sales</td>
-                                    <td><strong>Dilewati</strong>, tidak dihitung sama sekali (tidak menaikkan maupun menurunkan progress)</td>
+                                    <td>Data Sales dan Finance sama-sama ada, <strong>seluruh bidang cocok</strong></td>
+                                    <td><span class="badge bg-success">Sama</span> → dihitung <strong>akurat</strong></td>
                                 </tr>
                                 <tr>
-                                    <td>Punya Perhitungan Net Sales, tetapi belum punya data Outstanding</td>
-                                    <td>Dihitung, dan dianggap <strong>tidak akurat</strong></td>
+                                    <td>Sama-sama ada, tetapi <strong>minimal satu bidang berbeda</strong></td>
+                                    <td><span class="badge bg-danger">Ada selisih</span> → tidak akurat</td>
                                 </tr>
                                 <tr>
-                                    <td>Punya keduanya, total biaya <strong>sama persis</strong> dengan net sales Outstanding</td>
-                                    <td>Dihitung sebagai <strong>akurat</strong></td>
+                                    <td>Hanya data Finance yang ada</td>
+                                    <td><span class="badge bg-danger">Belum ada di Sales</span> → tidak akurat</td>
                                 </tr>
                                 <tr>
-                                    <td>Punya keduanya, tetapi angkanya berbeda</td>
-                                    <td>Dihitung, dan dianggap <strong>tidak akurat</strong></td>
+                                    <td>Hanya data Sales yang ada</td>
+                                    <td><span class="badge bg-danger">Belum ada di Finance</span> → tidak akurat</td>
+                                </tr>
+                                <tr>
+                                    <td>Hanya ada Payment Advance, belum ada data Sales maupun Finance</td>
+                                    <td><span class="badge bg-secondary">Belum divalidasi</span> → tidak akurat</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
 
-                    <h6 class="fw-semibold">Yang Dijumlahkan dari Perhitungan Net Sales</h6>
-                    <p>Sistem menjumlahkan 8 komponen biaya berikut. Komponen yang kosong dianggap 0:</p>
-                    <ul>
-                        <li>Transportasi</li>
-                        <li>Akomodasi Peserta</li>
-                        <li>Akomodasi Tim</li>
-                        <li>Fresh Money</li>
-                        <li>Entertain</li>
-                        <li>Souvenir</li>
-                        <li>Cashback</li>
-                        <li>Sewa Laptop</li>
-                    </ul>
-                    <p>
-                        Jika satu RKM punya beberapa baris Perhitungan Net Sales atau beberapa baris Outstanding,
-                        semuanya <strong>dijumlahkan</strong> lebih dulu sebelum dibandingkan.
-                    </p>
+                    <h6 class="fw-semibold">19 Bidang yang Dibandingkan</h6>
+                    <p>Materi, Perusahaan, Tanggal mulai, Tanggal selesai, Harga net, Pax, Total penjualan kotor, Diskon / PA,
+                        Total diskon, Total PA, Cashback, Uang saku, Akomodasi, Oleh-oleh peserta, Biaya lain-lain, Entertainment,
+                        Jenis transport, Biaya transport, dan Total penjualan bersih.</p>
 
                     <div class="alert alert-warning">
-                        <strong>Pembandingan sangat ketat:</strong> selisih Rp 1 saja sudah dianggap <strong>tidak akurat</strong>.
-                        Angka di belakang koma diabaikan (dibuang) sebelum dibandingkan.
+                        <strong>Cara membandingkan:</strong>
+                        <ul class="mb-0 mt-2">
+                            <li>Angka uang dibulatkan ke rupiah penuh, lalu harus <strong>sama persis</strong>. Selisih Rp 1 sudah dianggap berbeda.</li>
+                            <li>Teks dibandingkan tanpa memperhatikan huruf besar atau kecil dan spasi berlebih. Tanda "-" dianggap kosong.</li>
+                            <li>Jika Total penjualan kotor kosong, dipakai harga net × pax.</li>
+                            <li><strong>Total PA di CRM tidak dibandingkan.</strong> Di menu Kelengkapan Data hal itu hanya informasi dan tidak menahan status "Sama".</li>
+                        </ul>
                     </div>
 
                     <h6 class="fw-semibold mt-4">Rumus Progress</h6>
-                    <pre class="bg-light p-3 rounded border small">progress = (jumlah RKM akurat / jumlah RKM yang dihitung) x 100
+                    <pre class="bg-light p-3 rounded border small">progress = (jumlah RKM berstatus Sama / jumlah RKM yang dibandingkan) x 100
 gap      = progress - nilai target</pre>
-                    <p class="small text-muted">Gap negatif berarti progress masih di bawah target.</p>
+                    <p class="small text-muted">Gap negatif berarti progress masih di bawah target. Jika tidak ada RKM yang dibandingkan, progress = 0.</p>
 
                     <div class="alert alert-light border mt-3">
                         <strong>Contoh nyata (tahun 2025):</strong>
                         <ul class="mb-2 mt-2">
-                            <li>Ada 50 RKM yang memenuhi syarat</li>
-                            <li>5 RKM belum punya Perhitungan Net Sales → <strong>dilewati</strong>, sisa 45 RKM yang dihitung</li>
-                            <li>3 RKM punya perhitungan tetapi belum ada Outstanding → tidak akurat</li>
-                            <li>Dari 42 RKM yang punya keduanya: 36 angkanya sama persis (akurat), 6 berbeda (tidak akurat)</li>
+                            <li>Ada 60 RKM yang sudah disentuh (di luar yang dilewati)</li>
+                            <li>42 RKM berstatus Sama</li>
+                            <li>10 RKM ada selisih, 5 belum ada di Finance, 3 belum ada di Sales</li>
                         </ul>
-                        Progress = (36 ÷ 45) × 100 = <strong>80%</strong><br>
-                        Jika nilai target = 90, gap = 80 − 90 = <strong>−10</strong><br><br>
-                        <strong>Contoh satu RKM:</strong> Transportasi Rp 500.000 + Akomodasi Peserta Rp 1.000.000 + Souvenir Rp 250.000
-                        = Rp 1.750.000. Jika net sales di Outstanding juga Rp 1.750.000 → <strong>akurat</strong>.
-                        Jika tercatat Rp 1.800.000 → <strong>tidak akurat</strong>.
+                        Progress = (42 ÷ 60) × 100 = <strong>70%</strong><br>
+                        Jika nilai target = 90, gap = 70 − 90 = <strong>−20</strong>
                     </div>
 
                     <h6 class="fw-semibold mt-4">Membaca Halaman Detail</h6>
                     <ul>
-                        <li><strong>Grafik lingkaran:</strong> jumlah RKM akurat (Above) dibanding yang tidak akurat (Below), dari RKM yang dihitung.</li>
-                        <li><strong>Grafik bulanan:</strong> <strong>jumlah</strong> RKM akurat per bulan, menurut bulan tanggal awal kelas.</li>
-                        <li><strong>Grafik harian:</strong> <strong>jumlah</strong> RKM akurat pada tanggal awal kelas tersebut.</li>
+                        <li><strong>Grafik lingkaran:</strong> RKM berstatus Sama (Above) dibanding yang belum sama (Below).</li>
+                        <li><strong>Grafik bulanan:</strong> <strong>jumlah</strong> RKM berstatus Sama per bulan tanggal awal kelas. Persentase per bulan tersedia di data detail.</li>
+                        <li><strong>Grafik harian:</strong> jumlah RKM berstatus Sama pada tanggal awal kelas tersebut.</li>
+                        <li><strong>Ringkasan:</strong> jumlah RKM menurut status (Sama, Ada selisih, hanya Sales, hanya Finance, belum divalidasi) tersedia di data detail.</li>
                     </ul>
                     <p class="small text-muted mb-0">
-                        Bulan yang tidak punya RKM akurat sama sekali tidak muncul di grafik, walaupun ada RKM di bulan itu.
                         Angka ini data perusahaan, jadi semua orang yang ditugaskan di target melihat angka yang sama.
                     </p>
                 ',
@@ -2005,40 +1972,36 @@ gap      = progress - nilai target</pre>
                                     <td>Pastikan tahun diisi dengan benar (contoh: 2025)</td>
                                 </tr>
                                 <tr>
-                                    <td>Tidak ada RKM yang memenuhi syarat</td>
-                                    <td>Periksa: tanggal awal kelas di tahun target, status RKM 0, RKM belum dihapus, dan peluangnya sudah tidak tentatif</td>
+                                    <td>Tidak ada RKM yang sudah disentuh</td>
+                                    <td>RKM baru dihitung jika punya data Approval Sales, Approval Finance, atau Payment Advance</td>
                                 </tr>
                                 <tr>
-                                    <td>Peluang RKM masih berstatus tentatif</td>
-                                    <td>RKM dengan peluang tentatif tidak diperiksa. Ubah status peluang jika sudah pasti</td>
+                                    <td>RKM hanya diisi salah satu pihak</td>
+                                    <td>Minta Adm Sales atau Finance melengkapi sisi yang belum ada. RKM seperti ini dihitung tidak akurat</td>
                                 </tr>
                                 <tr>
-                                    <td>RKM belum punya Perhitungan Net Sales</td>
-                                    <td>RKM ini dilewati. Isi Perhitungan Net Sales di menu Laporan Penjualan agar ikut dinilai</td>
+                                    <td>Ada selisih antara data Sales dan Finance</td>
+                                    <td>Buka menu <strong>Kelengkapan Data</strong>, tab Utama, lalu periksa baris berstatus "Ada selisih". Bidang yang berbeda ditandai merah</td>
                                 </tr>
                                 <tr>
-                                    <td>RKM sudah punya Perhitungan Net Sales tetapi belum punya Outstanding</td>
-                                    <td>RKM ini pasti dianggap tidak akurat. Lengkapi data di menu Outstanding</td>
-                                </tr>
-                                <tr>
-                                    <td>Total biaya berbeda dengan net sales Outstanding</td>
-                                    <td>Cocokkan kedua angka sampai sama persis. Periksa 8 komponen biaya, terutama yang kosong atau salah ketik</td>
-                                </tr>
-                                <tr>
-                                    <td>Progress turun setelah ada RKM baru</td>
-                                    <td>RKM baru yang sudah punya perhitungan tetapi belum punya Outstanding langsung dihitung tidak akurat</td>
+                                    <td>Selisih hanya Rp 1 atau perbedaan ejaan</td>
+                                    <td>Perbandingan sangat ketat. Samakan angka dan penulisan di kedua sisi</td>
                                 </tr>
                                 <tr>
                                     <td>RKM bulan-bulan mendatang tidak ikut dihitung</td>
                                     <td>Untuk tahun berjalan, hanya RKM dengan tanggal awal sampai hari ini yang dihitung</td>
+                                </tr>
+                                <tr>
+                                    <td>Angka berbeda dengan menu Kelengkapan Data</td>
+                                    <td>Menu itu hanya menampilkan periode yang dipilih, sedangkan KPI ini menghitung satu tahun penuh (sampai hari ini)</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
 
                     <div class="alert alert-info mt-3 mb-0">
-                        <strong>Tips:</strong> Cek dulu RKM yang sudah punya Perhitungan Net Sales tetapi belum punya Outstanding,
-                        karena pasti dihitung tidak akurat. Setelah itu baru cocokkan angka yang selisih.
+                        <strong>Tips:</strong> Gunakan menu Kelengkapan Data setiap awal bulan. Kalau semua baris sudah berstatus "Sama",
+                        progress KPI ini otomatis naik.
                     </div>
                 ',
 
@@ -2047,83 +2010,88 @@ gap      = progress - nilai target</pre>
                         <li class="mb-2"><strong>Buat Target</strong><br>
                             Buat target KPI dengan Assistant Route <em>"Akurasi Kelengkapan Data Penjualan"</em> dan isi tahun.
                         </li>
-                        <li class="mb-2"><strong>RKM dan Peluang Siap</strong><br>
-                            RKM dibuat dan peluangnya sudah tidak tentatif.
+                        <li class="mb-2"><strong>Adm Sales Mengisi Data</strong><br>
+                            Data Approval Pendapatan Sales diisi untuk setiap RKM.
                         </li>
-                        <li class="mb-2"><strong>Isi Perhitungan Net Sales</strong><br>
-                            Isi rincian biaya (transportasi, akomodasi, fresh money, entertain, souvenir, cashback, sewa laptop) untuk RKM.
+                        <li class="mb-2"><strong>Finance Mengisi Data</strong><br>
+                            Data Approval Pendapatan diisi oleh Finance untuk RKM yang sama.
                         </li>
-                        <li class="mb-2"><strong>Isi Outstanding</strong><br>
-                            Catat net sales pada data Outstanding RKM yang sama.
+                        <li class="mb-2"><strong>Samakan Data</strong><br>
+                            Di menu Kelengkapan Data, periksa baris berstatus selisih lalu perbaiki sampai seluruh bidang sama.
                         </li>
-                        <li class="mb-2"><strong>Sistem Membandingkan</strong><br>
-                            Sistem menjumlahkan biaya, lalu membandingkannya dengan net sales Outstanding. Jika sama persis, RKM dianggap akurat.
+                        <li class="mb-2"><strong>Sistem Menghitung</strong><br>
+                            Sistem menghitung persentase RKM berstatus Sama terhadap seluruh RKM yang sudah disentuh.
                         </li>
                         <li class="mb-0"><strong>Lihat Hasil</strong><br>
-                            Progress (persentase RKM akurat) muncul di dashboard. Rincian ada di halaman detail target.
+                            Progress muncul di dashboard. Rincian per bulan dan per hari ada di halaman detail target.
                         </li>
                     </ol>
                 '
             ],
 
             // =====================================================
-            // ADM SALES 3. TODO ADMINISTRASI
+            // ADM SALES 3. KONSISTENSI WEBINAR BULANAN
             // =====================================================
-            'todo_administrasi' => [
-                'judul' => 'Todo Administrasi',
+            'konsistensi_webinar_bulanan' => [
+                'judul' => 'Konsistensi Webinar Bulanan',
 
                 'dari_mana_data' => '
                     <p class="mb-3">
-                        Target ini mengukur <strong>berapa persen todo administrasi yang sudah benar-benar selesai</strong>
-                        di tahun yang dipilih.
+                        Target ini mengukur <strong>berapa persen bulan yang sudah punya webinar</strong>,
+                        dihitung <strong>hanya sampai bulan saat ini</strong> pada tahun berjalan.
+                        Idealnya setiap bulan yang sudah berjalan punya webinar.
                     </p>
 
                     <h6 class="fw-semibold">Sumber Data</h6>
                     <ul>
-                        <li>Data diambil dari tabel <strong>Todo Administrasi</strong></li>
-                        <li>Tahun dilihat dari <strong>tanggal todo dibuat</strong></li>
-                        <li>Semua todo di tahun itu dihitung, tidak dibedakan per orang</li>
+                        <li>Data <strong>Timeline Webinar</strong> (menu Timeline), yaitu pemetaan bulan dan tahun (<code>YearMapping</code>)</li>
+                        <li>Bulan dianggap <strong>punya webinar</strong> jika pemetaan bulan itu sudah punya <strong>event dengan judul terisi</strong></li>
+                        <li>Pemetaan yang hanya berisi tema, tanpa judul webinar, <strong>tidak dihitung</strong></li>
                     </ul>
 
-                    <h6 class="fw-semibold mt-4">Kapan Todo Dianggap Selesai?</h6>
-                    <p>Todo dihitung selesai jika <strong>kedua syarat</strong> ini terpenuhi:</p>
+                    <h6 class="fw-semibold mt-4">Cara Sistem Menghitung</h6>
                     <ol>
-                        <li>Status todo = <strong>selesai</strong></li>
-                        <li>Kolom <strong>Solusi sudah terisi</strong></li>
+                        <li>Tentukan jumlah <strong>bulan yang sudah berjalan</strong>:
+                            <ul>
+                                <li>Tahun berjalan → sampai bulan ini (contoh: bulan Oktober = 10)</li>
+                                <li>Tahun yang sudah lewat → 12</li>
+                                <li>Tahun yang belum dimulai → 0</li>
+                            </ul>
+                        </li>
+                        <li>Hitung berapa bulan (dari bulan 1 sampai bulan berjalan) yang punya webinar</li>
+                        <li>Progress = (bulan yang punya webinar ÷ bulan yang sudah berjalan) × 100</li>
                     </ol>
-                    <p>Jika salah satunya tidak terpenuhi, todo dianggap <strong>belum selesai</strong>.</p>
 
                     <div class="alert alert-warning">
-                        <strong>Ketepatan waktu tidak dinilai.</strong> Todo yang diselesaikan terlambat tetap dihitung selesai
-                        asalkan statusnya selesai dan solusinya terisi.
+                        Webinar di bulan yang <strong>belum berjalan</strong> tidak menambah progress dan tidak mengubah pembagi.
+                        Satu bulan dengan 1 webinar atau lebih sama-sama dihitung 1 bulan.
                     </div>
 
                     <h6 class="fw-semibold mt-4">Rumus Progress</h6>
-                    <pre class="bg-light p-3 rounded border small">progress = (jumlah todo selesai / total todo di tahun itu) x 100
-gap      = progress - nilai target</pre>
-                    <p class="small text-muted">Jika belum ada todo sama sekali di tahun itu, progress = 0. Gap negatif berarti progress masih di bawah target.</p>
+                    <pre class="bg-light p-3 rounded border small">progress = (bulan yang punya webinar / bulan yang sudah berjalan) x 100
+gap      = 0 jika progress sudah melewati target
+           (jika belum: progress - nilai target, hasilnya negatif)</pre>
 
                     <div class="alert alert-light border mt-3">
-                        <strong>Contoh nyata (tahun 2025):</strong>
+                        <strong>Contoh nyata:</strong>
                         <ul class="mb-2 mt-2">
-                            <li>Total todo = <strong>80</strong></li>
-                            <li>60 todo berstatus selesai <strong>dan</strong> solusinya terisi → dihitung selesai</li>
-                            <li>10 todo berstatus selesai <strong>tetapi solusinya kosong</strong> → belum dihitung</li>
-                            <li>10 todo belum berstatus selesai → belum dihitung</li>
+                            <li><strong>Bulan 10, semua 10 bulan sudah ada webinar</strong> → 10 ÷ 10 × 100 = <strong>100%</strong></li>
+                            <li><strong>Bulan 10, hanya 8 bulan yang ada webinar</strong> (Maret dan Juli kosong) → 8 ÷ 10 × 100 = <strong>80%</strong></li>
+                            <li><strong>Bulan 3, Januari dan Februari ada, Maret belum</strong> → 2 ÷ 3 × 100 = <strong>66,7%</strong></li>
                         </ul>
-                        Progress = (60 ÷ 80) × 100 = <strong>75%</strong><br>
-                        Jika nilai target = 90, gap = 75 − 90 = <strong>−15</strong>
+                        Jika nilai target = 100 dan progress 80, gap = 80 − 100 = <strong>−20</strong>
                     </div>
 
                     <h6 class="fw-semibold mt-4">Membaca Halaman Detail</h6>
                     <ul>
-                        <li><strong>Grafik lingkaran:</strong> jumlah todo selesai (Above) dibanding yang belum selesai (Below).</li>
-                        <li><strong>Grafik bulanan:</strong> gambaran kasar jumlah todo yang dibuat per hari dalam bulan tersebut.</li>
-                        <li><strong>Grafik harian:</strong> jumlah todo yang <strong>dibuat</strong> pada tanggal tersebut.</li>
+                        <li><strong>Grafik lingkaran:</strong> bulan yang punya webinar (Above) dibanding yang belum (Below), dari bulan yang sudah berjalan.</li>
+                        <li><strong>Grafik bulanan:</strong> 1 jika bulan itu punya webinar, 0 jika belum. Hanya bulan yang sudah berjalan yang tampil.</li>
+                        <li><strong>Grafik harian:</strong> menandai tanggal rencana webinar (D-Day) pada bulan yang punya webinar.</li>
                     </ul>
                     <p class="small text-muted mb-0">
-                        Grafik bulanan dan harian menunjukkan <strong>banyaknya todo yang masuk</strong>, bukan persentase yang selesai.
                         Angka ini data perusahaan, jadi semua orang yang ditugaskan di target melihat angka yang sama.
+                        Target ini berbeda dengan <em>Timeline Webinar</em>: di sini yang dihitung adalah <strong>persentase bulan</strong> yang terisi,
+                        di sana yang dihitung adalah jumlah event.
                     </p>
                 ',
 
@@ -2141,54 +2109,54 @@ gap      = progress - nilai target</pre>
                             <tbody>
                                 <tr>
                                     <td>Tahun target belum diisi atau tidak valid</td>
-                                    <td>Pastikan tahun diisi dengan benar (contoh: 2025)</td>
+                                    <td>Pastikan saat membuat target, tahun diisi dengan benar (contoh: 2025)</td>
                                 </tr>
                                 <tr>
-                                    <td>Belum ada todo di tahun tersebut</td>
-                                    <td>Progress otomatis 0 dan halaman detail kosong. Pastikan todo sudah dibuat di menu Todo Administrasi</td>
+                                    <td>Belum ada pemetaan webinar di tahun tersebut</td>
+                                    <td>Buat pemetaan bulan di menu Timeline Webinar</td>
                                 </tr>
                                 <tr>
-                                    <td>Status todo belum diubah menjadi selesai</td>
-                                    <td>Ubah status menjadi selesai setelah pekerjaan rampung</td>
+                                    <td>Bulan sudah dipetakan, tetapi judul webinar belum diisi</td>
+                                    <td>Isi judul webinar pada bulan tersebut. Tema saja belum cukup</td>
                                 </tr>
                                 <tr>
-                                    <td>Status sudah selesai tetapi kolom Solusi kosong</td>
-                                    <td>Isi kolom Solusi. Tanpa solusi, todo belum dihitung selesai</td>
+                                    <td>Ada bulan yang terlewat tanpa webinar</td>
+                                    <td>Setiap bulan yang sudah berjalan menambah pembagi. Bulan kosong menurunkan progress</td>
                                 </tr>
                                 <tr>
-                                    <td>Todo dibuat di tahun lalu, diselesaikan di tahun ini</td>
-                                    <td>Todo tetap dihitung di tahun saat todo dibuat, bukan tahun selesai</td>
+                                    <td>Webinar bulan depan sudah diisi, tetapi progress tidak naik</td>
+                                    <td>Hanya bulan sampai bulan sekarang yang dihitung</td>
                                 </tr>
                                 <tr>
-                                    <td>Banyak todo menumpuk dan belum selesai</td>
-                                    <td>Selesaikan todo yang tertunda dan lengkapi solusinya</td>
+                                    <td>Progress berubah di awal bulan</td>
+                                    <td>Saat bulan baru dimulai, pembagi bertambah 1. Isi webinar bulan baru agar progress tetap 100%</td>
                                 </tr>
                             </tbody>
                         </table>
                     </div>
 
                     <div class="alert alert-info mt-3 mb-0">
-                        <strong>Tips:</strong> Biasakan mengisi solusi pada saat mengubah status menjadi selesai,
-                        agar todo langsung dihitung dan progress tidak tertahan.
+                        <strong>Tips:</strong> Isi judul webinar untuk bulan yang baru dimulai sedini mungkin agar progress tidak turun
+                        saat pembagi bertambah.
                     </div>
                 ',
 
                 'alur_bisnis' => '
                     <ol class="mb-0">
                         <li class="mb-2"><strong>Buat Target</strong><br>
-                            Buat target KPI dengan Assistant Route <em>"Todo Administrasi"</em> dan isi tahun.
+                            Buat target KPI dengan Assistant Route <em>"Konsistensi Webinar Bulanan"</em> dan isi tahun.
                         </li>
-                        <li class="mb-2"><strong>Todo Dibuat</strong><br>
-                            Setiap pekerjaan administrasi dicatat sebagai todo di menu Todo Administrasi. Tanggal dibuat tercatat otomatis.
+                        <li class="mb-2"><strong>Petakan Webinar per Bulan</strong><br>
+                            Di menu Timeline Webinar, atur tema dan tanggal rencana setiap bulan.
                         </li>
-                        <li class="mb-2"><strong>Kerjakan dan Isi Solusi</strong><br>
-                            Setelah dikerjakan, isi kolom Solusi lalu ubah status menjadi selesai.
+                        <li class="mb-2"><strong>Isi Judul Webinar</strong><br>
+                            Isi judul webinar pada bulan tersebut. Bulan baru dihitung punya webinar jika judulnya terisi.
                         </li>
                         <li class="mb-2"><strong>Sistem Menghitung</strong><br>
-                            Sistem menghitung berapa persen todo yang berstatus selesai dan solusinya terisi.
+                            Sistem membandingkan jumlah bulan yang punya webinar dengan jumlah bulan yang sudah berjalan.
                         </li>
                         <li class="mb-0"><strong>Lihat Hasil</strong><br>
-                            Progress muncul di dashboard. Rincian ada di halaman detail target.
+                            Progress muncul di dashboard. Rincian per bulan ada di halaman detail target.
                         </li>
                     </ol>
                 '

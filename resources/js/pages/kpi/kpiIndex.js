@@ -76,7 +76,7 @@ const assistantRouteUrlMap = {
     "evaluasi kinerja sales": "/crm/aktivitas",
     "laporan mom": "/crm/laporan-harian",
     "akurasi kelengkapan data penjualan": "/crm/laporanPenjualan",
-    "todo administrasi": "/crm/todo-administrasi",
+    "konsistensi webinar admin sales": "/crm/timeline-webinar/index",
     "ketepatan waktu po": "/office/modul/index",
     "kualitas dokumentasi support dan proctor": "/daftar-peserta-exam",
     "pendapatan penjualan project": "/projects/leads",
@@ -175,7 +175,7 @@ $(document).ready(function() {
             'kualitas dokumentasi support dan proctor': 'kualitas_dokumentasi_support_dan_proctor',
             'laporan mom': 'laporan_mom',
             'akurasi kelengkapan data penjualan': 'akurasi_kelengkapan_data_penjualan',
-            'todo administrasi': 'todo_administrasi',
+            'konsistensi webinar admin sales': 'konsistensi_webinar_admin_sales',
             'peserta puas dengan pelayanan dan fasilitas training': 'peserta_puas_dengan_pelayanan_dan_fasilitas_training',
             'dorong inovasi pelayanan': 'dorong_inovasi_pelayanan',
             'penanganan komplain perseta': 'penanganan_komplain_peserta',
@@ -296,6 +296,7 @@ $(document).ready(function() {
     $.ajax({
         url: window.KPI_CONFIG.getDataTarget,
         type: 'GET',
+        data: { per_page: 1 },
         success: function(response) {
             const routeSelect = $('#assistant_route');
             if (routeSelect.length && response.routes) {
@@ -502,10 +503,9 @@ $(document).ready(function() {
                 const progressVal = Number(dataDetail.progress ?? 0);
                 const targetVal   = Number(data.nilai_target ?? 0);
 
-                const capai = isInverse
-                    ? ((dataDetail.jumlah_dinilai ?? 0) > 0 && progressVal <= targetVal)
-                    : progressVal >= targetVal;
-
+                const achievement = Number(data.achievement ?? 0);
+                const capai = achievement >= 100;
+                const gi = KpiGrade.color(achievement);
 
                 if (isNaN(currentDate) || isNaN(startDate) || currentDate < startDate) {
                     Tercapai = "Belum Dimulai";
@@ -555,13 +555,7 @@ $(document).ready(function() {
                 let gapText = (Tercapai === "Mencapai Target" || Tercapai === "On Track") ? "success" : "danger";
 
                 // Visual progress bar tetap mengikuti target (tidak terbalik)
-                let widthProgress;
-                if ((data.tipe_target === "rupiah" || data.tipe_target === "angka") && actualTarget > 0) {
-                    widthProgress = Math.min(100, Number(((progressValueRaw / actualTarget) * 100).toFixed(1)));
-                } else {
-                    widthProgress = Math.min(100, progressValueRaw || 0);
-                }
-
+                const widthProgress = Math.min(100, achievement);
                 const contents = KpiDetail.buildContents(data, 'index');
 
                 body.append(`
@@ -576,7 +570,7 @@ $(document).ready(function() {
                     <div class="modal-body pt-2">
                         <div class="p-4 rounded-4 mb-3">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="badge bg-${bgCard} px-3 py-2">${Tercapai}</span>
+                                ${KpiGrade.pill(achievement, Tercapai, { nama: data.judul, kind: 'target' })}
                                 <span class="text-muted small">
                                     Deadline: <strong>${data.tenggat_waktu || '-'}</strong>
                                 </span>
@@ -588,22 +582,31 @@ $(document).ready(function() {
                                     <div class="fw-bold fs-4">${targetValue}</div>
                                 </div>
                                 <div class="col">
-                                    <div class="text-muted small">Progress</div>
-                                    <div class="fw-bold text-${bgCard}" style="font-size:40px">
+                                    <div class="text-muted small">Realisasi</div>
+                                    <div class="fw-bold" style="font-size:40px;color:${gi.text}">
                                         ${progressValue}
                                     </div>
                                 </div>
                                 <div class="col">
                                     <div class="text-muted small">Gap</div>
-                                    <div class="fw-bold text-${gapText} fs-4">
+                                    <div class="fw-bold fs-4" style="color:${gi.text}">
                                         ${gapValue}
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="progress mt-3" style="height:10px;">
-                                <div class="progress-bar bg-${bgCard}"
-                                    style="width:${widthProgress}%"></div>
+                            <div class="d-flex justify-content-between align-items-end mt-3 mb-1 flex-wrap gap-1">
+                                <div>
+                                    <span class="text-muted small">Pencapaian</span>
+                                    <span class="fw-bold fs-5 ms-1" style="color:${gi.text}">${fmt1(achievement)}%</span>
+                                </div>
+                                <div class="small text-muted">
+                                    Realisasi <strong class="text-dark">${progressValue}</strong>
+                                    dari target <strong class="text-dark">${targetValue}</strong>
+                                </div>
+                            </div>
+                            <div class="progress" style="height:10px;">
+                                <div class="progress-bar" style="width:${widthProgress}%;background:${gi.solid}"></div>
                             </div>
                         </div>
 
@@ -1120,45 +1123,13 @@ function processRawData(details) {
                 }
             }
 
-            let statusText = '';
-            let badgeClass = 'bg-secondary';
-            let progressNumeric = parseFloat(item.progress) || 0;
-            let progressValueDisplay = progressNumeric;
-            const progress = parseFloat(item.progress) || 0;
+            const achievement = Number(item.achievement ?? 0);
+            const gradeInfo = KpiGrade.color(achievement);
+            const progressValueDisplay = fmt1(achievement) + '%';
+            const lengthProgress = Math.min(100, Math.round(achievement));
 
-            if (item.tipe_target === 'rupiah') {
-                const percentProgress = fmt1(actualTarget > 0 ? Math.min((progress / actualTarget) * 100, 100) : 0);
-                progressNumeric = parseFloat(percentProgress);
-                progressValueDisplay = `${percentProgress}%`;
-            } else if (item.tipe_target === 'angka') {
-                const percentProgress = fmt1(actualTarget > 0 ? Math.min((progress / actualTarget) * 100, 100) : 0);
-                progressNumeric = parseFloat(percentProgress);
-                progressValueDisplay = `${percentProgress}%`;
-            } else {
-                progressValueDisplay = fmt1(progressNumeric) + '%';
-            }
-
-            // Visual progress bar tetap mengikuti target (tidak terbalik) untuk semua route
-            const lengthProgress = actualTarget > 0
-                ? Math.min(Math.round((progress / actualTarget) * 100), 100)
-                : 0;
-
-            // [INVERSE] Hanya penentuan tercapai/gagal yang terbalik.
-            // Route inverse: progress (gap) <= target = tercapai. Lainnya: progress >= target.
-            const isInverse = inverseRoutes.includes(item.asistant_route);
-            let isTargetReached = false;
-
-            if (isInverse) {
-                const nilai = parseFloat(item.progress);
-                const batas = parseFloat(item.nilai_target);
-                isTargetReached = !isNaN(nilai) && !isNaN(batas) && nilai <= batas;
-            } else if (item.tipe_target === 'angka') {
-                isTargetReached = (item.manual_value ?? 0) >= actualTarget;
-            } else if (item.tipe_target === 'rupiah') {
-                isTargetReached = progress >= actualTarget;
-            } else {
-                isTargetReached = progressNumeric >= item.nilai_target;
-            }
+            const isInverse = item.is_inverse === true || inverseRoutes.includes(item.asistant_route);
+            const isTargetReached = achievement >= 100;
 
             let deadline;
             if (item.tenggat_waktu.includes('-')) {
@@ -1172,12 +1143,21 @@ function processRawData(details) {
             const isOverdue = nowDate > deadline;
             const isSameYear = nowDate.getFullYear() === deadline.getFullYear();
 
-            if (!isOverdue && isSameYear) {
-                if (isInverse && isTargetReached) { statusText = 'On Track'; badgeClass = 'bg-success'; }
-                else { statusText = 'Sedang Berjalan'; badgeClass = 'bg-warning text-dark'; }
+            let statusText;
+            if (!isOverdue && isSameYear) statusText = isTargetReached ? (isInverse ? 'On Track' : 'Mencapai Target') : 'Sedang Berjalan';
+            else if (isOverdue) statusText = isTargetReached ? 'Selesai' : 'Gagal';
+            else statusText = 'Dalam Progress';
+
+            const statusPill = KpiGrade.pill(achievement, statusText, { nama: item.judul, kind: 'target' });
+            const gradeBadge = KpiGrade.badge(KpiGrade.calc(achievement), { nama: item.judul, kind: 'target' });
+
+            if (item.tenggat_waktu.includes('-')) {
+                const parts = item.tenggat_waktu.split('-');
+                if (parts[0].length === 4) deadline = new Date(parts[0], parts[1] - 1, parts[2]);
+                else deadline = new Date(parts[2], parts[1] - 1, parts[0]);
+            } else {
+                deadline = new Date(item.tenggat_waktu);
             }
-            else if (isOverdue) { statusText = isTargetReached ? 'Selesai' : 'Gagal'; badgeClass = isTargetReached ? 'bg-success' : 'bg-danger'; }
-            else { statusText = 'Dalam Progress'; badgeClass = 'bg-warning text-dark'; }
 
             let buttonIsiForm = '';
             if (typeof allowedAssistantRoutes !== 'undefined' && allowedAssistantRoutes.includes(item.asistant_route)) {
@@ -1185,11 +1165,11 @@ function processRawData(details) {
             }
 
             const routeUrl = (typeof assistantRouteUrlMap !== 'undefined' && assistantRouteUrlMap[item.asistant_route]) || '#';
-            const progressBg = badgeClass === 'bg-success' ? '#28a745' : badgeClass === 'bg-danger' ? '#dc3545' : '#ffc107';
+            const progressBg = gradeInfo.solid;
             const jangkaDisplay = item.jangka_target.charAt(0).toUpperCase() + item.jangka_target.slice(1);
 
             processed.push({
-                id: item.id, judul: item.judul, jangkaDisplay, statusText, badgeClass, formattedTarget, jabatanDisplay,
+                id: item.id, judul: item.judul, jangkaDisplay, statusText, statusPill, gradeBadge, formattedTarget, jabatanDisplay,
                 divisi: item.divisi || '-', pembuat: item.pembuat || '-', lengthProgress, progressValueDisplay, progressBg,
                 tenggat_waktu: item.tenggat_waktu, buttonIsiForm, routeUrl, asistant_route: item.asistant_route,
                 deskripsi: item.deskripsi === '-' ? '' : (item.deskripsi || ''),
@@ -1225,14 +1205,14 @@ function renderTable() {
             <tr>
                 <td class="fw-bold buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.judul}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;"><span class="badge bg-light text-primary border border-primary">${item.jangkaDisplay}</span></td>
-                <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;"><span class="badge ${item.badgeClass}">${item.statusText}</span></td>
+                <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.statusPill}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.formattedTarget}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.jabatanDisplay}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.divisi}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.pembuat}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer; min-width:150px;">
                     <div class="progress" style="height: 12px;"><div class="progress-bar" style="width: ${item.lengthProgress}%; background: ${item.progressBg}"></div></div>
-                    <small>${item.progressValueDisplay}</small>
+                    <small>${item.progressValueDisplay}</small> ${item.gradeBadge}
                 </td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;"><small><i class="fa-solid fa-calendar-days me-1"></i> ${item.tenggat_waktu}</small></td>
                 <td>

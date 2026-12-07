@@ -266,6 +266,8 @@ Route::prefix('office')->name('office.')->group(function () {
         Route::get('/export/log/excel', [StockOpnameController::class, 'exportLogExcel'])->name('exportLogExcel');
         Route::get('/export/log/pdf', [StockOpnameController::class, 'exportLogPdf'])->name('exportLogPdf');
         Route::get('/get-log', [StockOpnameController::class, 'getLog'])->name('getLog');
+        Route::get('/nota-keluar', [StockOpnameController::class, 'getNotaKeluar'])->name('getNotaKeluar');
+        Route::get('/nota-keluar/{noNota}/pdf', [StockOpnameController::class, 'notaPdf'])->name('notaPdf');
     });
 
     Route::prefix('biaya-transportasi')->name('biayaTransportasi.')->group(function () {

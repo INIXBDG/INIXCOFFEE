@@ -6,6 +6,7 @@ use App\Models\AnalysisReport;
 use App\Models\ApprovalPendapatan;
 use App\Models\detailPersonKPI;
 use App\Models\IncomeTransaction;
+use App\Models\Invoice;
 use App\Models\karyawan;
 use App\Models\LeadProject;
 use App\Models\Nilaifeedback;
@@ -17,85 +18,73 @@ use Illuminate\Support\Facades\Log;
 use App\Models\Peluang;
 use App\Models\TargetPenjualan;
 use App\Models\User;
+use App\Traits\KPIResolverTrait;
+use App\Support\KPI\AchievementCalculator;
 
 class GMKPIService
 {
-    use KPIDefaultResponseTrait;
+    use KPIDefaultResponseTrait, KPIResolverTrait;
 
     private const MINIMUM_KEPUASAN = 3.5;
 
     public function calculateProgressKepuasanPelanggan($item, $personId)
     {
-        $detail = $item->detailTargetKPI->first();
-        if (!$detail || !$detail->detail_jangka) {
-            Log::warning("Tidak ada detail_jangka untuk target ID: {$item->id}");
-
+        $detailJangka = $item->detailTargetKPI->pluck('detail_jangka')->filter()->first();
+        if (!$detailJangka) {
             return 0;
         }
 
-        $tahun = (int) $detail->detail_jangka;
+        $tahun = (int) $detailJangka;
         if ($tahun < 2000 || $tahun > now()->year + 5) {
-            Log::warning("Tahun tidak valid: {$tahun} untuk target ID: {$item->id}");
-
             return 0;
         }
-
-        $start = "$tahun-01-01";
-        $end = "$tahun-12-31";
 
         $feedbacks = Nilaifeedback::with('rkm.materi')
-            ->whereBetween('created_at', [$start, $end])
+            ->whereBetween('created_at', ["$tahun-01-01 00:00:00", "$tahun-12-31 23:59:59"])
             ->get();
 
-        $groupedFeedbacks = $feedbacks
+        $grouped = $feedbacks
             ->groupBy(function ($feedback) {
                 $materi = optional($feedback->rkm)->materi?->nama_materi;
                 $tanggalAwal = optional($feedback->rkm)->tanggal_awal;
 
-                if (!$materi || !$tanggalAwal) {
-                    return '__invalid_feedback__';
-                }
-
-                return $materi.'/'.$tanggalAwal;
+                return (!$materi || !$tanggalAwal) ? '__invalid_feedback__' : $materi.'/'.$tanggalAwal;
             })
             ->reject(fn ($group, $key) => $key === '__invalid_feedback__');
 
         $averageFeedbacks = [];
-
-        foreach ($groupedFeedbacks as $group) {
-            $totalFeedbacks = $group->count();
-            if ($totalFeedbacks === 0) {
+        foreach ($grouped as $group) {
+            $n = $group->count();
+            if ($n === 0) {
                 continue;
             }
 
-            $averageM = round(($group->sum('M1') + $group->sum('M2') + $group->sum('M3') + $group->sum('M4')) / ($totalFeedbacks * 4), 1);
-            $averageP = round(($group->sum('P1') + $group->sum('P2') + $group->sum('P3') + $group->sum('P4') + $group->sum('P5') + $group->sum('P6') + $group->sum('P7')) / ($totalFeedbacks * 7), 1);
-            $averageF = round(($group->sum('F1') + $group->sum('F2') + $group->sum('F3') + $group->sum('F4') + $group->sum('F5')) / ($totalFeedbacks * 5), 1);
-            $averageI = round(($group->sum('I1') + $group->sum('I2') + $group->sum('I3') + $group->sum('I4') + $group->sum('I5') + $group->sum('I6') + $group->sum('I7') + $group->sum('I8')) / ($totalFeedbacks * 8), 1);
+            $avgM  = round(($group->sum('M1') + $group->sum('M2') + $group->sum('M3') + $group->sum('M4')) / ($n * 4), 1);
+            $avgP  = round(($group->sum('P1') + $group->sum('P2') + $group->sum('P3') + $group->sum('P4') + $group->sum('P5') + $group->sum('P6') + $group->sum('P7')) / ($n * 7), 1);
+            $avgF  = round(($group->sum('F1') + $group->sum('F2') + $group->sum('F3') + $group->sum('F4') + $group->sum('F5')) / ($n * 5), 1);
+            $avgI  = round(($group->sum('I1') + $group->sum('I2') + $group->sum('I3') + $group->sum('I4') + $group->sum('I5') + $group->sum('I6') + $group->sum('I7') + $group->sum('I8')) / ($n * 8), 1);
+            $avgIb = round(($group->sum('I1b') + $group->sum('I2b') + $group->sum('I3b') + $group->sum('I4b') + $group->sum('I5b') + $group->sum('I6b') + $group->sum('I7b') + $group->sum('I8b')) / ($n * 8), 1);
+            $avgIas = round(($group->sum('I1as') + $group->sum('I2as') + $group->sum('I3as') + $group->sum('I4as') + $group->sum('I5as') + $group->sum('I6as') + $group->sum('I7as') + $group->sum('I8as')) / ($n * 8), 1);
 
-            $averageIb = round(($group->sum('I1b') + $group->sum('I2b') + $group->sum('I3b') + $group->sum('I4b') + $group->sum('I5b') + $group->sum('I6b') + $group->sum('I7b') + $group->sum('I8b')) / ($totalFeedbacks * 8), 1);
-            $averageIas = round(($group->sum('I1as') + $group->sum('I2as') + $group->sum('I3as') + $group->sum('I4as') + $group->sum('I5as') + $group->sum('I6as') + $group->sum('I7as') + $group->sum('I8as')) / ($totalFeedbacks * 8), 1);
-
-            $averageValues = [$averageM, $averageP, $averageF, $averageI];
-            if ($averageIb > 0) {
-                $averageValues[] = $averageIb;
+            $values = [$avgM, $avgP, $avgF, $avgI];
+            if ($avgIb > 0) {
+                $values[] = $avgIb;
             }
-            if ($averageIas > 0) {
-                $averageValues[] = $averageIas;
+            if ($avgIas > 0) {
+                $values[] = $avgIas;
             }
 
-            $averageTotal = round(array_sum($averageValues) / count($averageValues), 1);
-            $averageFeedbacks[] = $averageTotal;
+            $averageFeedbacks[] = round(array_sum($values) / count($values), 1);
         }
 
         $total = count($averageFeedbacks);
-        if ($total > 0) {
-            $above = count(array_filter($averageFeedbacks, fn ($v) => $v >= self::MINIMUM_KEPUASAN));
-
-            return round(($above / $total) * 100, 1);
+        if ($total === 0) {
+            return 0;
         }
 
-        return 0;
+        $above = count(array_filter($averageFeedbacks, fn ($v) => $v >= self::MINIMUM_KEPUASAN));
+
+        return round(($above / $total) * 100, 1);
     }
 
     public function calculateProgressKepuasanPelangganDetail($itemDetail, $personId = null)
@@ -126,10 +115,10 @@ class GMKPIService
             return $empty;
         }
 
-        $start = "$tahun-01-01";
-        $end = "$tahun-12-31";
+        $start = "$tahun-01-01 00:00:00";
+        $end = "$tahun-12-31 23:59:59";
 
-        $feedbacks = Nilaifeedback::with('rkm.materi')
+        $feedbacks = Nilaifeedback::with(['rkm.materi', 'rkm.instruktur'])
             ->whereBetween('created_at', [$start, $end])
             ->get();
 
@@ -139,10 +128,10 @@ class GMKPIService
 
         $groupedFeedbacks = $feedbacks
             ->groupBy(function ($feedback) {
-                $materiNama = optional($feedback->rkm)->materi?->nama_materi ?? 'unknown';
-                $tanggalAwal = optional($feedback->rkm)->tanggal_awal ?? '0000-00-00';
+                $materiNama = optional($feedback->rkm)->materi?->nama_materi;
+                $tanggalAwal = optional($feedback->rkm)->tanggal_awal;
 
-                if ($materiNama === 'unknown' || $tanggalAwal === '0000-00-00') {
+                if (!$materiNama || !$tanggalAwal) {
                     return '__invalid_feedback__';
                 }
 
@@ -156,6 +145,7 @@ class GMKPIService
         $categoryTotals = ['M' => 0, 'P' => 0, 'F' => 0, 'I' => 0, 'Ib' => 0, 'Ias' => 0];
         $categoryCounts = ['M' => 0, 'P' => 0, 'F' => 0, 'I' => 0, 'Ib' => 0, 'Ias' => 0];
         $sessionScores = [];
+        $sessionMeta = [];
 
         foreach ($groupedFeedbacks as $key => $group) {
             $totalFeedbacks = $group->count();
@@ -192,8 +182,20 @@ class GMKPIService
             $averageFeedbacks[] = $finalAvg;
             $sessionScores[$key] = $finalAvg;
 
-            $sampleDate = $group->first()->created_at->format('Y-m-d');
+            $firstFeedback = $group->first();
+            $sampleDate = $firstFeedback->created_at->format('Y-m-d');
             $dailyAverages[$sampleDate][] = $finalAvg;
+
+            $rkmRef = $firstFeedback->rkm;
+            $sessionMeta[$key] = [
+                'materi' => $rkmRef?->materi?->nama_materi ?? '-',
+                'tanggal' => $rkmRef?->tanggal_awal ? Carbon::parse($rkmRef->tanggal_awal)->format('Y-m-d') : null,
+                'instruktur' => $rkmRef?->instruktur?->nama_lengkap,
+                'peserta' => $totalFeedbacks,
+                'avg' => $finalAvg,
+                'bulan' => $firstFeedback->created_at->format('Y-m'),
+                'kat' => ['Materi' => $avgM, 'Pelayanan' => $avgP, 'Fasilitas' => $avgF, 'Instruktur' => $avgI],
+            ];
 
             foreach (['M' => $avgM, 'P' => $avgP, 'F' => $avgF, 'I' => $avgI, 'Ib' => $avgIb, 'Ias' => $avgIas] as $k => $v) {
                 if ($v > 0) {
@@ -308,6 +310,150 @@ class GMKPIService
         $prediction = count($months) > 0 ? round(array_sum(array_slice($months, -3)) / min(3, count($months)), 1) : 0;
         $insight = "Kepuasan pelanggan {$trend} dengan perubahan {$trendValue}. Konsistensi {$consistency}.";
 
+        $perBulanSesi = [];
+        $perMateri = [];
+        $perInstruktur = [];
+        $distribusi = ['< 2.0' => 0, '2.0 - 2.49' => 0, '2.5 - 2.99' => 0, '3.0 - 3.49' => 0, '3.5 - 3.99' => 0, '4.0' => 0];
+        $sesiRendah = [];
+        $sesiSatuResponden = 0;
+        $sesiTanpaInstruktur = 0;
+        $respondenTerpakai = 0;
+
+        foreach ($sessionMeta as $meta) {
+            $puasSesi = $meta['avg'] >= self::MINIMUM_KEPUASAN ? 1 : 0;
+            $respondenTerpakai += $meta['peserta'];
+
+            $bulanKey = $meta['bulan'];
+            $perBulanSesi[$bulanKey] = [
+                'sesi' => ($perBulanSesi[$bulanKey]['sesi'] ?? 0) + 1,
+                'puas' => ($perBulanSesi[$bulanKey]['puas'] ?? 0) + $puasSesi,
+                'total_avg' => ($perBulanSesi[$bulanKey]['total_avg'] ?? 0) + $meta['avg'],
+            ];
+
+            $namaMateri = $meta['materi'];
+            $perMateri[$namaMateri] = [
+                'sesi' => ($perMateri[$namaMateri]['sesi'] ?? 0) + 1,
+                'puas' => ($perMateri[$namaMateri]['puas'] ?? 0) + $puasSesi,
+                'peserta' => ($perMateri[$namaMateri]['peserta'] ?? 0) + $meta['peserta'],
+                'total_avg' => ($perMateri[$namaMateri]['total_avg'] ?? 0) + $meta['avg'],
+            ];
+
+            $namaInstruktur = $meta['instruktur'] ?: 'Tanpa instruktur';
+            $perInstruktur[$namaInstruktur] = [
+                'sesi' => ($perInstruktur[$namaInstruktur]['sesi'] ?? 0) + 1,
+                'puas' => ($perInstruktur[$namaInstruktur]['puas'] ?? 0) + $puasSesi,
+                'peserta' => ($perInstruktur[$namaInstruktur]['peserta'] ?? 0) + $meta['peserta'],
+                'total_avg' => ($perInstruktur[$namaInstruktur]['total_avg'] ?? 0) + $meta['avg'],
+            ];
+
+            $avgSesi = $meta['avg'];
+            $bin = $avgSesi < 2.0 ? '< 2.0' : ($avgSesi < 2.5 ? '2.0 - 2.49' : ($avgSesi < 3.0 ? '2.5 - 2.99' : ($avgSesi < 3.5 ? '3.0 - 3.49' : ($avgSesi < 4.0 ? '3.5 - 3.99' : '4.0'))));
+            ++$distribusi[$bin];
+
+            if ($meta['peserta'] === 1) {
+                ++$sesiSatuResponden;
+            }
+            if (!$meta['instruktur']) {
+                ++$sesiTanpaInstruktur;
+            }
+
+            if (!$puasSesi) {
+                $kategoriSesi = $meta['kat'];
+                asort($kategoriSesi);
+                $sesiRendah[] = [
+                    'materi' => $meta['materi'],
+                    'tanggal' => $meta['tanggal'],
+                    'instruktur' => $meta['instruktur'] ?: '-',
+                    'peserta' => $meta['peserta'],
+                    'avg' => $meta['avg'],
+                    'lemah' => array_key_first($kategoriSesi),
+                    'lemah_nilai' => reset($kategoriSesi),
+                ];
+            }
+        }
+
+        $susunKelompok = function (array $kelompok) {
+            return collect($kelompok)
+                ->map(fn ($v, $k) => [
+                    'nama' => $k,
+                    'sesi' => $v['sesi'],
+                    'peserta' => $v['peserta'],
+                    'puas' => $v['puas'],
+                    'avg' => round($v['total_avg'] / $v['sesi'], 2),
+                ])
+                ->sortBy('avg')
+                ->values()
+                ->all();
+        };
+
+        $perMateriList = $susunKelompok($perMateri);
+        $perInstrukturList = $susunKelompok($perInstruktur);
+
+        $perBulanOut = [];
+        foreach ($perBulanSesi as $bulanKey => $v) {
+            $perBulanOut[$bulanKey] = ['sesi' => $v['sesi'], 'puas' => $v['puas'], 'avg' => round($v['total_avg'] / $v['sesi'], 2)];
+        }
+        ksort($perBulanOut);
+
+        usort($sesiRendah, fn ($x, $y) => $x['avg'] <=> $y['avg']);
+
+        $validCount = $groupedFeedbacks->sum(fn ($g) => $g->count());
+        $feedbackDibuang = $feedbacks->count() - $validCount;
+        $feedbackDb = Nilaifeedback::whereBetween('created_at', [$start, $end])->count();
+
+        $sesiRows = [];
+        foreach ($sessionMeta as $meta) {
+            $sesiRows[] = [
+                'materi'     => $meta['materi'],
+                'tanggal'    => $meta['tanggal'],
+                'instruktur' => $meta['instruktur'] ?: '-',
+                'peserta'    => $meta['peserta'],
+                'kat'        => $meta['kat'],
+                'avg'        => $meta['avg'],
+                'puas'       => $meta['avg'] >= self::MINIMUM_KEPUASAN,
+            ];
+        }
+        usort($sesiRows, fn ($x, $y) => strcmp((string) $y['tanggal'], (string) $x['tanggal']));
+
+        $analisis = [
+            'tipe' => 'gm_kepuasan',
+            'data' => [
+                'tahun' => $tahun,
+                'target' => $nilaiTarget,
+                'batas' => self::MINIMUM_KEPUASAN,
+                'progress' => $progress,
+                'total_sesi' => $totalGroups,
+                'puas' => $above,
+                'total_feedback' => $feedbacks->count(),
+                'rata_sesi' => $totalGroups > 0 ? round(array_sum($averageFeedbacks) / $totalGroups, 2) : 0,
+                'distribusi' => $distribusi,
+                'per_bulan' => $perBulanOut,
+                'kategori' => $categoryScores,
+                'per_materi' => array_slice($perMateriList, 0, 40),
+                'per_instruktur' => array_slice($perInstrukturList, 0, 40),
+                'sesi_rendah' => array_slice($sesiRendah, 0, 40),
+                'total_sesi_rendah' => count($sesiRendah),
+                'sesi_rows' => $sesiRows,
+                'materi_terbaik' => array_slice(array_reverse($perMateriList), 0, 5),
+                'materi_terendah' => array_slice($perMateriList, 0, 5),
+                'min_sesi' => $totalGroups > 0 ? min($averageFeedbacks) : 0,
+                'max_sesi' => $totalGroups > 0 ? max($averageFeedbacks) : 0,
+                'kontrol' => [
+                    ['kunci' => 'sesi_bulan', 'a' => $totalGroups, 'b' => array_sum(array_column($perBulanSesi, 'sesi'))],
+                    ['kunci' => 'puas_bulan', 'a' => $above, 'b' => array_sum(array_column($perBulanSesi, 'puas'))],
+                    ['kunci' => 'sesi_materi', 'a' => $totalGroups, 'b' => array_sum(array_column($perMateri, 'sesi'))],
+                    ['kunci' => 'sesi_instruktur', 'a' => $totalGroups, 'b' => array_sum(array_column($perInstruktur, 'sesi'))],
+                    ['kunci' => 'responden_db', 'a' => $feedbacks->count(), 'b' => $feedbackDb],
+                ],
+                'cek' => [
+                    ['kunci' => 'feedback_dibuang', 'jumlah' => $feedbackDibuang],
+                    ['kunci' => 'sesi_satu_responden', 'jumlah' => $sesiSatuResponden],
+                    ['kunci' => 'sesi_tanpa_instruktur', 'jumlah' => $sesiTanpaInstruktur],
+                    ['kunci' => 'sesi_rendah', 'jumlah' => count($sesiRendah)],
+                ],
+            ],
+        ];
+
         return [
             'progress' => $progress,
             'gap' => $gap,
@@ -327,35 +473,30 @@ class GMKPIService
             'total_feedback' => $feedbacks->count(),
             'total_sessions' => $totalGroups,
             'insight' => $insight,
+            'analisis' => $analisis,
         ];
     }
 
     public function calculatePemasukanKotor($item, $personId)
     {
         $detail = $item->detailTargetKPI->first();
-        if (!$detail || !$detail->detail_jangka) {
-            Log::warning("Tidak ada detail_jangka untuk target ID: {$item->id}");
-
-            return 0;
-        }
-
-        $tahun = (int) $detail->detail_jangka;
-        if ($tahun < 2000 || $tahun > now()->year + 5) {
-            Log::warning("Tahun tidak valid: {$tahun} untuk target ID: {$item->id}");
-
+        if (!$detail || !is_numeric($detail->detail_jangka) || !is_numeric($detail->nilai_target)) {
             return 0;
         }
 
         $nilaiTarget = (float) $detail->nilai_target;
-        if ($nilaiTarget <= 0) {
+        $tahun = (int) $detail->detail_jangka;
+
+        if ($nilaiTarget <= 0 || $tahun < 2000 || $tahun > now()->year + 5) {
             return 0;
         }
 
         $totalSales = ApprovalPendapatan::whereYear('tanggal_mulai', $tahun)
-            ->select(DB::raw('SUM(CAST(harga_net AS UNSIGNED) * CAST(pax AS UNSIGNED)) as total_sales'))
+            ->where('status', 'valid')
+            ->selectRaw('SUM(CAST(total_penjualan_kotor AS UNSIGNED)) as total_sales')
             ->value('total_sales');
 
-        return (float) ($totalSales ?? 0);
+        return (float) round((float) ($totalSales ?? 0));
     }
 
     public function calculatePemasukanKotorDetail($itemDetail, $personId = null)
@@ -383,9 +524,9 @@ class GMKPIService
             return $defaultResponse;
         }
 
-        $sales = ApprovalPendapatan::query()
-            ->whereYear('tanggal_mulai', $tahun)
-            ->selectRaw('tanggal_mulai, SUM(CAST(harga_net AS UNSIGNED) * CAST(pax AS UNSIGNED)) as total')
+        $sales = ApprovalPendapatan::whereYear('tanggal_mulai', $tahun)
+            ->where('status', 'valid')
+            ->selectRaw('tanggal_mulai, SUM(CAST(total_penjualan_kotor AS UNSIGNED)) as total')
             ->groupBy('tanggal_mulai')
             ->get();
 
@@ -436,6 +577,159 @@ class GMKPIService
             }
         }
 
+        $validBase = fn () => ApprovalPendapatan::whereYear('tanggal_mulai', $tahun)->where('status', 'valid');
+
+        $agg = function ($query) {
+            $r = $query->selectRaw('COUNT(*) as n, COALESCE(SUM(CAST(total_penjualan_kotor AS SIGNED)), 0) as nilai')->first();
+
+            return ['jumlah' => (int) ($r->n ?? 0), 'nilai' => (float) ($r->nilai ?? 0)];
+        };
+
+        $perBulanRows = $validBase()
+            ->selectRaw('MONTH(tanggal_mulai) as bulan, COUNT(*) as transaksi, SUM(CAST(total_penjualan_kotor AS UNSIGNED)) as kotor, SUM(CAST(total_penjualan_bersih AS UNSIGNED)) as bersih, SUM(CAST(total_diskon AS UNSIGNED)) as diskon, SUM(CAST(total_pa AS UNSIGNED)) as pa, SUM(CAST(total_cashback AS UNSIGNED)) as cashback, SUM(CAST(total_uang_saku AS UNSIGNED)) as uang_saku, SUM(CAST(total_akomodasi AS UNSIGNED)) as akomodasi, SUM(CAST(oleh_oleh AS UNSIGNED)) as oleh_oleh, SUM(CAST(biaya_lain_lain AS UNSIGNED)) as lain, SUM(CAST(entertainment AS UNSIGNED)) as entertainment, SUM(CAST(biaya_transport AS UNSIGNED)) as transport, SUM(CAST(exam AS UNSIGNED)) as exam')
+            ->groupBy('bulan')
+            ->get()
+            ->keyBy('bulan');
+
+        $perBulanAnalisis = [];
+        $komponen = ['diskon' => 0, 'pa' => 0, 'cashback' => 0, 'uang_saku' => 0, 'akomodasi' => 0, 'oleh_oleh' => 0, 'lain' => 0, 'entertainment' => 0, 'transport' => 0, 'exam' => 0, 'bersih' => 0];
+        for ($m = 1; $m <= 12; ++$m) {
+            $r = $perBulanRows->get($m);
+            $perBulanAnalisis[sprintf('%d-%02d', $tahun, $m)] = [
+                'transaksi' => (int) ($r->transaksi ?? 0),
+                'kotor' => (int) ($r->kotor ?? 0),
+                'bersih' => (int) ($r->bersih ?? 0),
+            ];
+            foreach (array_keys($komponen) as $k) {
+                $komponen[$k] += (int) ($r->{$k} ?? 0);
+            }
+        }
+
+        $approvals = ApprovalPendapatan::with(['rkm', 'dataPerusahaan', 'dataMateri'])
+            ->whereYear('tanggal_mulai', $tahun)
+            ->where('status', 'valid')
+            ->get();
+
+        $namaSalesMap = karyawan::whereIn('kode_karyawan', $approvals->map(fn ($r) => $r->rkm?->sales_key)->filter()->unique()->values())
+            ->pluck('nama_lengkap', 'kode_karyawan');
+
+        $agregatSales = [];
+        $agregatKlien = [];
+        $agregatMateri = [];
+
+        foreach ($approvals as $row) {
+            $kotorRow = (int) $row->total_penjualan_kotor;
+            $bersihRow = (int) $row->total_penjualan_bersih;
+            $kodeSales = $row->rkm?->sales_key ?: '-';
+            $namaKlien = $row->dataPerusahaan?->nama_perusahaan ?: 'Tanpa perusahaan';
+            $namaMateri = $row->dataMateri?->nama_materi ?: 'Tanpa materi';
+
+            $agregatSales[$kodeSales] = [
+                'transaksi' => ($agregatSales[$kodeSales]['transaksi'] ?? 0) + 1,
+                'kotor' => ($agregatSales[$kodeSales]['kotor'] ?? 0) + $kotorRow,
+                'bersih' => ($agregatSales[$kodeSales]['bersih'] ?? 0) + $bersihRow,
+            ];
+            $agregatKlien[$namaKlien] = [
+                'transaksi' => ($agregatKlien[$namaKlien]['transaksi'] ?? 0) + 1,
+                'kotor' => ($agregatKlien[$namaKlien]['kotor'] ?? 0) + $kotorRow,
+                'bersih' => ($agregatKlien[$namaKlien]['bersih'] ?? 0) + $bersihRow,
+            ];
+            $agregatMateri[$namaMateri] = [
+                'transaksi' => ($agregatMateri[$namaMateri]['transaksi'] ?? 0) + 1,
+                'kotor' => ($agregatMateri[$namaMateri]['kotor'] ?? 0) + $kotorRow,
+                'bersih' => ($agregatMateri[$namaMateri]['bersih'] ?? 0) + $bersihRow,
+            ];
+        }
+
+        $urutkan = fn (array $agregat) => collect($agregat)
+            ->map(fn ($v, $k) => array_merge(['kunci' => $k], $v))
+            ->sortByDesc('kotor')
+            ->values()
+            ->all();
+
+        $perSalesList = array_map(function ($v) use ($namaSalesMap) {
+            $v['nama'] = $namaSalesMap[$v['kunci']] ?? ($v['kunci'] === '-' ? 'Tanpa sales' : $v['kunci']);
+
+            return $v;
+        }, $urutkan($agregatSales));
+
+        $perKlienList = array_map(function ($v) {
+            $v['nama'] = $v['kunci'];
+
+            return $v;
+        }, $urutkan($agregatKlien));
+
+        $perMateriList = array_map(function ($v) {
+            $v['nama'] = $v['kunci'];
+
+            return $v;
+        }, $urutkan($agregatMateri));
+
+        $revenueBySalesKey = array_map(fn ($v) => $v['kotor'], $agregatSales);
+
+        $idValid = ApprovalPendapatan::where('status', 'valid')->pluck('id_rkm');
+        $belumInvoice = Invoice::with(['rkm.materi', 'rkm.perusahaan', 'rkm.sales'])
+            ->whereHas('rkm', fn ($q) => $q->whereYear('tanggal_awal', $tahun)->whereDate('tanggal_awal', '<=', now()))
+            ->whereNotIn('id_rkm', $idValid)
+            ->get();
+
+        $belumList = $belumInvoice
+            ->map(fn ($i) => [
+                'tanggal' => $i->rkm?->tanggal_awal ? Carbon::parse($i->rkm->tanggal_awal)->format('Y-m-d') : null,
+                'perusahaan' => $i->rkm?->perusahaan?->nama_perusahaan ?? '-',
+                'materi' => $i->rkm?->materi?->nama_materi ?? '-',
+                'sales' => $i->rkm?->sales?->nama_lengkap ?? '-',
+                'nilai' => (float) ($i->harga_jual ?? 0) * (int) ($i->pax ?? 0),
+            ])
+            ->sortByDesc('nilai')
+            ->values();
+
+        $belumValidasi = [
+            'jumlah' => $belumList->count(),
+            'nilai' => (float) $belumList->sum('nilai'),
+            'list' => $belumList->take(50)->all(),
+        ];
+
+        $aturanCek = [
+            'kotor_nol' => 'total_penjualan_kotor IS NULL OR CAST(total_penjualan_kotor AS SIGNED) = 0',
+            'bersih_nol' => 'CAST(total_penjualan_kotor AS SIGNED) > 0 AND (total_penjualan_bersih IS NULL OR CAST(total_penjualan_bersih AS SIGNED) = 0)',
+            'bersih_lebih_kotor' => 'CAST(total_penjualan_bersih AS SIGNED) > CAST(total_penjualan_kotor AS SIGNED)',
+            'kotor_beda_hitung' => 'CAST(total_penjualan_kotor AS SIGNED) <> CAST(harga_net AS SIGNED) * CAST(pax AS SIGNED)',
+        ];
+
+        $cek = [];
+        foreach ($aturanCek as $kunci => $sql) {
+            $r = $agg($validBase()->whereRaw("({$sql})"));
+            $cek[] = ['kunci' => $kunci, 'jumlah' => $r['jumlah'], 'nilai' => $r['nilai']];
+        }
+
+        $tanpaSales = $agregatSales['-'] ?? ['transaksi' => 0, 'kotor' => 0];
+        $cek[] = ['kunci' => 'tanpa_sales', 'jumlah' => (int) $tanpaSales['transaksi'], 'nilai' => (float) $tanpaSales['kotor']];
+
+        $belumValidTabel = $agg(ApprovalPendapatan::whereYear('tanggal_mulai', $tahun)->where(fn ($q) => $q->where('status', '!=', 'valid')->orWhereNull('status')));
+        $cek[] = ['kunci' => 'belum_valid', 'jumlah' => $belumValidTabel['jumlah'], 'nilai' => $belumValidTabel['nilai']];
+
+        $tanpaTanggal = $agg(ApprovalPendapatan::whereNull('tanggal_mulai')->where('status', 'valid'));
+        $cek[] = ['kunci' => 'tanpa_tanggal', 'jumlah' => $tanpaTanggal['jumlah'], 'nilai' => $tanpaTanggal['nilai']];
+
+        $cek[] = ['kunci' => 'belum_divalidasi_rkm', 'jumlah' => $belumValidasi['jumlah'], 'nilai' => $belumValidasi['nilai']];
+
+        $totalSemua = ApprovalPendapatan::count();
+        $totalTahun = ApprovalPendapatan::whereYear('tanggal_mulai', $tahun)->count();
+        $tanggalKosong = ApprovalPendapatan::whereNull('tanggal_mulai')->count();
+        $tahunLain = ApprovalPendapatan::whereNotNull('tanggal_mulai')->whereYear('tanggal_mulai', '!=', $tahun)->count();
+        $jumlahValid = (int) $validBase()->count();
+        $kotorDb = (float) ($validBase()->selectRaw('SUM(CAST(total_penjualan_kotor AS UNSIGNED)) as t')->value('t') ?? 0);
+
+        $kontrol = [
+            ['kunci' => 'kotor_db', 'a' => $progressGlobal, 'b' => $kotorDb],
+            ['kunci' => 'kotor_bulan', 'a' => $progressGlobal, 'b' => array_sum(array_column($perBulanAnalisis, 'kotor'))],
+            ['kunci' => 'jumlah_bulan', 'a' => $jumlahValid, 'b' => array_sum(array_column($perBulanAnalisis, 'transaksi'))],
+            ['kunci' => 'jumlah_sales', 'a' => $jumlahValid, 'b' => array_sum(array_column($agregatSales, 'transaksi'))],
+            ['kunci' => 'jumlah_klien', 'a' => $jumlahValid, 'b' => array_sum(array_column($agregatKlien, 'transaksi'))],
+            ['kunci' => 'jumlah_materi', 'a' => $jumlahValid, 'b' => array_sum(array_column($agregatMateri, 'transaksi'))],
+        ];
+
         $allKaryawan = karyawan::query()
             ->where(function ($q) {
                 $q->where('status_aktif', '1')
@@ -450,18 +744,6 @@ class GMKPIService
                 $q->where('jabatan', 'Sales')->orWhereNull('jabatan');
             })
             ->get();
-
-        $revenueBySalesKey = ApprovalPendapatan::with('rkm')
-            ->whereYear('tanggal_mulai', $tahun)
-            ->get()
-            ->reduce(function ($carry, $item) {
-                if ($item->rkm && $item->rkm->sales_key) {
-                    $key = $item->rkm->sales_key;
-                    $carry[$key] = ($carry[$key] ?? 0) + (float) ($item->total_penjualan_sales ?? 0);
-                }
-
-                return $carry;
-            }, []);
 
         $targetPenjualanTahunan = targetKPI::whereHas('detailTargetKPI.dataTarget', function ($q) {
             $q->where('asistant_route', 'target penjualan tahunan');
@@ -498,6 +780,113 @@ class GMKPIService
             ];
         }
 
+        $statusKontribusi = function (float $totalNilai, float $targetNilai) use ($tahun) {
+            if ($tahun >= now()->year) {
+                return 'on_track';
+            }
+
+            return $totalNilai >= $targetNilai ? 'selesai' : 'gagal';
+        };
+
+        $targetsSales = TargetPenjualan::where('tahun', $tahun)
+            ->pluck('nilai_target', 'id_sales')
+            ->toArray();
+
+        if (empty($targetsSales)) {
+            $kontribusiSales = ['tahun' => $tahun, 'rows' => [], 'total' => null];
+        } else {
+            $usersSales = User::where('status_akun', '1')
+                ->whereNotNull('id_sales')
+                ->whereIn('id_sales', array_keys($targetsSales))
+                ->get();
+
+            $peluang = Peluang::selectRaw('id_sales, MONTH(periode_mulai) as bulan, SUM(netsales) as total_netsales')
+                ->whereYear('periode_mulai', $tahun)
+                ->where(function ($q) {
+                    $q->where('tahap', 'LIKE', '%merah%')->orWhere('merah', 1);
+                })
+                ->where(function ($q) {
+                    $q->where('lost', 0)->orWhereNull('lost');
+                })
+                ->groupBy('id_sales', 'bulan')
+                ->get()
+                ->groupBy('id_sales');
+
+            $kontribusiRows = [];
+            $kontribusiGrand = ['triwulan' => [1 => 0, 2 => 0, 3 => 0, 4 => 0], 'total' => 0, 'target' => 0];
+
+            foreach ($usersSales as $userSales) {
+                $perBulan = $peluang->get($userSales->id_sales, collect())->pluck('total_netsales', 'bulan');
+                $targetUser = (float) ($targetsSales[$userSales->id_sales] ?? 0);
+
+                $triwulanUser = [];
+                $totalUser = 0;
+                for ($qt = 1; $qt <= 4; ++$qt) {
+                    $sum = 0;
+                    for ($m = ($qt - 1) * 3 + 1; $m <= $qt * 3; ++$m) {
+                        $sum += (float) $perBulan->get($m, 0);
+                    }
+                    $triwulanUser[$qt] = round($sum);
+                    $totalUser += $sum;
+                    $kontribusiGrand['triwulan'][$qt] += $sum;
+                }
+
+                $kontribusiGrand['total'] += $totalUser;
+                $kontribusiGrand['target'] += $targetUser;
+
+                $kontribusiRows[] = [
+                    'nama' => $userSales->username,
+                    'triwulan' => $triwulanUser,
+                    'total' => round($totalUser),
+                    'target' => round($targetUser),
+                    'selisih' => round($totalUser - $targetUser),
+                    'persentase' => $targetUser > 0 ? round(($totalUser / $targetUser) * 100, 1) : 0,
+                    'status' => $statusKontribusi($totalUser, $targetUser),
+                ];
+            }
+
+            $kontribusiSales = [
+                'tahun' => $tahun,
+                'rows' => $kontribusiRows,
+                'total' => [
+                    'triwulan' => array_map('round', $kontribusiGrand['triwulan']),
+                    'total' => round($kontribusiGrand['total']),
+                    'target' => round($kontribusiGrand['target']),
+                    'selisih' => round($kontribusiGrand['total'] - $kontribusiGrand['target']),
+                    'persentase' => $kontribusiGrand['target'] > 0 ? round(($kontribusiGrand['total'] / $kontribusiGrand['target']) * 100, 1) : 0,
+                    'status' => $statusKontribusi($kontribusiGrand['total'], $kontribusiGrand['target']),
+                ],
+            ];
+        }
+
+        $bulanBerjalan = $tahun < now()->year ? 12 : ($tahun > now()->year ? 0 : now()->month);
+
+        $analisis = [
+            'tipe' => 'gm_pemasukan_kotor',
+            'data' => [
+                'tahun' => $tahun,
+                'target' => $nilaiTarget,
+                'progress' => $progressGlobal,
+                'bulan_berjalan' => $bulanBerjalan,
+                'per_bulan' => $perBulanAnalisis,
+                'komponen' => $komponen,
+                'per_sales' => $perSalesList,
+                'per_klien' => array_slice($perKlienList, 0, 15),
+                'per_materi' => array_slice($perMateriList, 0, 15),
+                'belum_validasi' => $belumValidasi,
+                'sumber' => [
+                    'total_semua' => $totalSemua,
+                    'total_tahun' => $totalTahun,
+                    'tahun_lain' => $tahunLain,
+                    'tanpa_tanggal' => $tanggalKosong,
+                    'valid' => $jumlahValid,
+                    'belum_valid' => ['jumlah' => $belumValidTabel['jumlah'], 'kotor' => $belumValidTabel['nilai']],
+                ],
+                'kontrol' => $kontrol,
+                'cek' => $cek,
+            ],
+        ];
+
         return [
             'progress' => $progressGlobal,
             'gap' => $gap,
@@ -509,111 +898,32 @@ class GMKPIService
             'daily_progress_per_month' => $dailyProgressPerMonth,
             'triwulan_data' => $triwulanData,
             'sales_performance' => ['type' => 'all', 'data' => $allSalesData],
-            'kontribusi_sales' => $this->buildKontribusiSales($tahun),
-        ];
-    }
-
-    private function statusKontribusi(float $total, float $target, int $tahun): string
-    {
-        if ($tahun >= now()->year) {
-            return 'on_track';
-        }
-
-        return $total >= $target ? 'selesai' : 'gagal';
-    }
-
-    private function buildKontribusiSales(int $tahun): array
-    {
-        $targets = TargetPenjualan::where('tahun', $tahun)
-            ->pluck('nilai_target', 'id_sales')
-            ->toArray();
-
-        if (empty($targets)) {
-            return ['tahun' => $tahun, 'rows' => [], 'total' => null];
-        }
-
-        $users = User::where('status_akun', '1')
-            ->whereNotNull('id_sales')
-            ->whereIn('id_sales', array_keys($targets))
-            ->get();
-
-        $peluang = Peluang::selectRaw('id_sales, MONTH(periode_mulai) as bulan, SUM(netsales) as total_netsales')
-            ->whereYear('periode_mulai', $tahun)
-            ->where(function ($q) {
-                $q->where('tahap', 'LIKE', '%merah%')->orWhere('merah', 1);
-            })
-            ->where(function ($q) {
-                $q->where('lost', 0)->orWhereNull('lost');
-            })
-            ->groupBy('id_sales', 'bulan')
-            ->get()
-            ->groupBy('id_sales');
-
-        $rows = [];
-        $grand = ['triwulan' => [1 => 0, 2 => 0, 3 => 0, 4 => 0], 'total' => 0, 'target' => 0];
-
-        foreach ($users as $user) {
-            $perBulan = $peluang->get($user->id_sales, collect())->pluck('total_netsales', 'bulan');
-            $target = (float) ($targets[$user->id_sales] ?? 0);
-
-            $triwulan = [];
-            $total = 0;
-            for ($q = 1; $q <= 4; ++$q) {
-                $sum = 0;
-                for ($m = ($q - 1) * 3 + 1; $m <= $q * 3; ++$m) {
-                    $sum += (float) $perBulan->get($m, 0);
-                }
-                $triwulan[$q] = round($sum);
-                $total += $sum;
-                $grand['triwulan'][$q] += $sum;
-            }
-
-            $grand['total'] += $total;
-            $grand['target'] += $target;
-
-            $rows[] = [
-                'nama' => $user->username,
-                'triwulan' => $triwulan,
-                'total' => round($total),
-                'target' => round($target),
-                'selisih' => round($total - $target),
-                'persentase' => $target > 0 ? round(($total / $target) * 100, 1) : 0,
-                'status' => $this->statusKontribusi($total, $target, $tahun),
-            ];
-        }
-
-        return [
-            'tahun' => $tahun,
-            'rows' => $rows,
-            'total' => [
-                'triwulan' => array_map('round', $grand['triwulan']),
-                'total' => round($grand['total']),
-                'target' => round($grand['target']),
-                'selisih' => round($grand['total'] - $grand['target']),
-                'persentase' => $grand['target'] > 0 ? round(($grand['total'] / $grand['target']) * 100, 1) : 0,
-                'status' => $this->statusKontribusi($grand['total'], $grand['target'], $tahun),
-            ],
+            'kontribusi_sales' => $kontribusiSales,
+            'analisis' => $analisis,
         ];
     }
 
     public function calculatePemasukanBersih($item, $personId)
     {
         $detail = $item->detailTargetKPI->first();
-        if (!$detail || !$detail->detail_jangka) {
-            Log::warning("Tidak ada detail_jangka untuk target ID: {$item->id}");
+        if (!$detail || !is_numeric($detail->detail_jangka) || !is_numeric($detail->nilai_target)) {
+            return 0;
+        }
 
+        $nilaiTarget = (float) $detail->nilai_target;
+        $tahun = (int) $detail->detail_jangka;
+
+        if ($nilaiTarget <= 0 || $tahun < 2000 || $tahun > now()->year + 5) {
             return 0;
         }
 
         $labaKotor = $this->calculatePemasukanKotor($item, $personId);
-        $tahun = (int) $detail->detail_jangka;
-
-        if ($tahun < 2000 || $tahun > now()->year + 5 || $labaKotor == 0) {
+        if ($labaKotor <= 0) {
             return 0;
         }
 
-        $nominal = AnalysisReport::where('year', $tahun)->sum('nilai');
-        if ($nominal === 0 || $labaKotor < $nominal) {
+        $nominal = (float) AnalysisReport::where('year', $tahun)->sum('nilai');
+        if ($nominal == 0) {
             return 0;
         }
 
@@ -655,7 +965,7 @@ class GMKPIService
         $dataAnalisis = AnalysisReport::where('year', $tahun)->get();
         $nominal = $dataAnalisis->sum('nilai');
 
-        if ($nominal === 0) {
+        if ((float) $nominal == 0) {
             return $empty;
         }
 
@@ -694,6 +1004,65 @@ class GMKPIService
         ksort($daily_breakdown_per_month);
         ksort($daily_progress_per_month);
 
+        $bulanBerjalan = $tahun < now()->year ? 12 : ($tahun > now()->year ? 0 : now()->month);
+
+        $kotorBulan = ApprovalPendapatan::whereYear('tanggal_mulai', $tahun)
+            ->where('status', 'valid')
+            ->selectRaw('MONTH(tanggal_mulai) as bulan, SUM(CAST(total_penjualan_kotor AS UNSIGNED)) as kotor')
+            ->groupBy('bulan')
+            ->pluck('kotor', 'bulan');
+
+        $perBulanLaporan = [];
+        for ($m = 1; $m <= 12; ++$m) {
+            $laporanBulan = $dataAnalisis->filter(fn ($r) => (int) $r->month === $m);
+            $perBulanLaporan[sprintf('%d-%02d', $tahun, $m)] = [
+                'laporan' => $laporanBulan->count(),
+                'nilai' => (float) $laporanBulan->sum('nilai'),
+                'kotor' => (int) ($kotorBulan[$m] ?? 0),
+                'ada_file' => $laporanBulan->contains(fn ($r) => !empty($r->file_paths)),
+                'ada_deskripsi' => $laporanBulan->contains(fn ($r) => !empty($r->description)),
+            ];
+        }
+
+        $bulanTanpaLaporan = 0;
+        $bulanGanda = 0;
+        foreach ($perBulanLaporan as $keyBulan => $v) {
+            $nomorBulan = (int) substr($keyBulan, 5, 2);
+            if ($nomorBulan <= $bulanBerjalan && $v['laporan'] === 0) {
+                ++$bulanTanpaLaporan;
+            }
+            if ($v['laporan'] > 1) {
+                ++$bulanGanda;
+            }
+        }
+
+        $analisis = [
+            'tipe' => 'gm_pemasukan_bersih',
+            'data' => [
+                'tahun' => $tahun,
+                'target' => $nilaiTarget,
+                'progress' => $progress,
+                'laba_kotor' => $labaKotor,
+                'nominal' => (float) $nominal,
+                'bulan_berjalan' => $bulanBerjalan,
+                'per_bulan' => $perBulanLaporan,
+                'kontrol' => [
+                    ['kunci' => 'nominal_db', 'a' => (float) $nominal, 'b' => (float) AnalysisReport::where('year', $tahun)->sum('nilai')],
+                    ['kunci' => 'nominal_bulan', 'a' => (float) $nominal, 'b' => array_sum(array_column($perBulanLaporan, 'nilai'))],
+                    ['kunci' => 'kotor_bulan', 'a' => (float) $labaKotor, 'b' => array_sum(array_column($perBulanLaporan, 'kotor'))],
+                ],
+                'cek' => [
+                    ['kunci' => 'bulan_tanpa_laporan', 'jumlah' => $bulanTanpaLaporan],
+                    ['kunci' => 'laporan_ganda', 'jumlah' => $bulanGanda],
+                    ['kunci' => 'nilai_kosong', 'jumlah' => $dataAnalisis->filter(fn ($r) => is_null($r->nilai))->count()],
+                    ['kunci' => 'nilai_negatif', 'jumlah' => $dataAnalisis->filter(fn ($r) => !is_null($r->nilai) && (float) $r->nilai < 0)->count(), 'nilai' => (float) $dataAnalisis->filter(fn ($r) => !is_null($r->nilai) && (float) $r->nilai < 0)->sum('nilai')],
+                    ['kunci' => 'tanpa_file', 'jumlah' => $dataAnalisis->filter(fn ($r) => empty($r->file_paths))->count()],
+                    ['kunci' => 'tanpa_deskripsi', 'jumlah' => $dataAnalisis->filter(fn ($r) => empty($r->description))->count()],
+                    ['kunci' => 'nominal_lebih_kotor', 'jumlah' => $nominal > $labaKotor ? 1 : 0, 'nilai' => $nominal > $labaKotor ? (float) ($nominal - $labaKotor) : 0],
+                ],
+            ],
+        ];
+
         return [
             'progress' => $progress,
             'gap' => $gap,
@@ -704,31 +1073,29 @@ class GMKPIService
             'monthly_progress' => $monthly_progress,
             'daily_progress_per_month' => $daily_progress_per_month,
             'previous_quarter' => ['year' => $prevYear, 'data' => $previousQuarterData],
+            'analisis' => $analisis,
         ];
     }
 
     public function calculateTargetPenjualanProjectTahunan($item, $personId = null)
     {
         $detail = $item->detailTargetKPI->first();
-        if (!$detail || !$detail->detail_jangka) {
-            Log::warning("Tidak ada detail_jangka untuk target ID: {$item->id}");
-
+        if (!$detail || !is_numeric($detail->detail_jangka) || !is_numeric($detail->nilai_target)) {
             return 0;
         }
 
+        $nilaiTarget = (float) $detail->nilai_target;
         $tahun = (int) $detail->detail_jangka;
-        if ($tahun < 2000 || $tahun > now()->year + 5) {
-            Log::warning("Tahun tidak valid: {$tahun} untuk target ID: {$item->id}");
 
+        if ($nilaiTarget <= 0 || $tahun < 2000 || $tahun > now()->year + 5) {
             return 0;
         }
 
-        $totalSales = (float) (LeadProject::where('status', 'won')
+        $total = (float) LeadProject::where('status', 'won')
             ->where('tahun_periode', $tahun)
-            ->select(DB::raw('SUM(lead_projects.estimasi_nilai) as total_sales'))
-            ->value('total_sales') ?? 0);
+            ->sum('estimasi_nilai');
 
-        return round($totalSales);
+        return round($total, 2);
     }
 
     public function calculateTargetPenjualanProjectTahunanDetail($itemDetail, $personId = null)
@@ -747,11 +1114,15 @@ class GMKPIService
             return $empty;
         }
 
-        $sales = LeadProject::where('status', 'won')
+        $wonRows = LeadProject::where('status', 'won')
             ->where('tahun_periode', $tahun)
-            ->select('lead_projects.tahun_periode', DB::raw('SUM(lead_projects.estimasi_nilai) as total'))
-            ->groupBy('lead_projects.tahun_periode')
-            ->get();
+            ->get(['sales_id', 'created_at', 'estimasi_nilai']);
+
+        $sales = $wonRows
+            ->filter(fn ($r) => $r->created_at)
+            ->groupBy(fn ($r) => $r->created_at->format('Y-m-d'))
+            ->map(fn ($g, $tanggal) => (object) ['tanggal' => $tanggal, 'total' => (float) $g->sum('estimasi_nilai')])
+            ->values();
 
         $totalSales = 0;
         $dailyBreakdownPerMonth = [];
@@ -759,7 +1130,7 @@ class GMKPIService
         $triwulanDataTemp = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
 
         foreach ($sales as $row) {
-            $date = Carbon::parse($row->tahun_periode);
+            $date = Carbon::parse($row->tanggal);
             $dateKey = $date->format('Y-m-d');
             $monthKey = $date->format('Y-m');
             $total = (float) ($row->total ?? 0);
@@ -774,6 +1145,8 @@ class GMKPIService
                 $triwulanDataTemp[$triwulan] += $total;
             }
         }
+
+        $totalSales = (float) $wonRows->sum('estimasi_nilai');
 
         $monthlyData = [];
         foreach ($monthlyDataTemp as $month => $total) {
@@ -826,11 +1199,9 @@ class GMKPIService
                 ->where('status_aktif', '1');
         })->get();
 
-        $salesRevenues = LeadProject::where('status', 'won')
-            ->where('tahun_periode', $tahun)
-            ->select('sales_id', DB::raw('SUM(estimasi_nilai) as total'))
+        $salesRevenues = $wonRows
             ->groupBy('sales_id')
-            ->pluck('total', 'sales_id');
+            ->map(fn ($g) => (float) $g->sum('estimasi_nilai'));
 
         $detailPersons = detailPersonKPI::where('id_target', $itemDetail->id)
             ->whereIn('id_karyawan', $allKaryawan->pluck('id'))
@@ -860,6 +1231,74 @@ class GMKPIService
             ];
         }
 
+        $perStatus = LeadProject::where('tahun_periode', $tahun)
+            ->selectRaw('status, COUNT(*) as jumlah, COALESCE(SUM(estimasi_nilai), 0) as nilai')
+            ->groupBy('status')
+            ->get();
+
+        $namaSalesLead = karyawan::whereIn('kode_karyawan', $wonRows->pluck('sales_id')->filter()->unique()->values())
+            ->pluck('nama_lengkap', 'kode_karyawan');
+
+        $perSalesLead = $wonRows
+            ->groupBy(fn ($r) => $r->sales_id ?: '-')
+            ->map(fn ($g, $kode) => [
+                'kode' => $kode,
+                'nama' => $namaSalesLead[$kode] ?? ($kode === '-' ? 'Tanpa sales' : $kode),
+                'jumlah' => $g->count(),
+                'nilai' => (float) $g->sum('estimasi_nilai'),
+            ])
+            ->sortByDesc('nilai')
+            ->values();
+
+        $perBulanLead = [];
+        foreach ($wonRows->filter(fn ($r) => $r->created_at) as $r) {
+            $bulanLead = $r->created_at->format('Y-m');
+            $perBulanLead[$bulanLead] = [
+                'jumlah' => ($perBulanLead[$bulanLead]['jumlah'] ?? 0) + 1,
+                'nilai' => ($perBulanLead[$bulanLead]['nilai'] ?? 0) + (float) $r->estimasi_nilai,
+            ];
+        }
+        ksort($perBulanLead);
+
+        $wonStatus = $perStatus->firstWhere('status', 'won');
+        $bukanWon = $perStatus->filter(fn ($s) => $s->status !== 'won' && !empty($s->status));
+        $statusKosong = $perStatus->filter(fn ($s) => empty($s->status));
+        $jumlahWon = $wonRows->count();
+
+        $analisis = [
+            'tipe' => 'penjualan_project',
+            'data' => [
+                'tahun' => $tahun,
+                'target' => $nilaiTarget,
+                'progress' => $progressGlobal,
+                'jumlah_won' => $jumlahWon,
+                'total_tahun' => (int) $perStatus->sum('jumlah'),
+                'contoh_tahun_periode' => LeadProject::where('tahun_periode', $tahun)->value('tahun_periode'),
+                'per_status' => $perStatus->map(fn ($s) => ['status' => $s->status, 'jumlah' => (int) $s->jumlah, 'nilai' => (float) $s->nilai])->values()->all(),
+                'per_sales' => $perSalesLead->all(),
+                'per_bulan' => $perBulanLead,
+                'rows' => $wonRows->sortByDesc('estimasi_nilai')->take(30)->map(fn ($r) => [
+                    'sales_id' => $r->sales_id,
+                    'dibuat' => $r->created_at?->format('Y-m-d'),
+                    'nilai' => (float) $r->estimasi_nilai,
+                ])->values()->all(),
+                'untuk_person' => false,
+                'kontrol' => [
+                    ['kunci' => 'nilai_db', 'a' => $progressGlobal, 'b' => (float) (LeadProject::where('status', 'won')->where('tahun_periode', $tahun)->sum('estimasi_nilai'))],
+                    ['kunci' => 'nilai_sales', 'a' => $progressGlobal, 'b' => (float) $perSalesLead->sum('nilai')],
+                    ['kunci' => 'nilai_status', 'a' => $progressGlobal, 'b' => (float) ($wonStatus->nilai ?? 0)],
+                    ['kunci' => 'jumlah_rows', 'a' => $jumlahWon, 'b' => (int) ($wonStatus->jumlah ?? 0)],
+                    ['kunci' => 'jumlah_sales', 'a' => $jumlahWon, 'b' => (int) $perSalesLead->sum('jumlah')],
+                ],
+                'cek' => [
+                    ['kunci' => 'won_tanpa_sales', 'jumlah' => $wonRows->filter(fn ($r) => empty($r->sales_id))->count()],
+                    ['kunci' => 'won_nilai_nol', 'jumlah' => $wonRows->filter(fn ($r) => (float) $r->estimasi_nilai == 0)->count()],
+                    ['kunci' => 'bukan_won', 'jumlah' => (int) $bukanWon->sum('jumlah'), 'nilai' => (float) $bukanWon->sum('nilai')],
+                    ['kunci' => 'status_kosong', 'jumlah' => (int) $statusKosong->sum('jumlah')],
+                ],
+            ],
+        ];
+
         return [
             'progress' => round($progressGlobal, 2),
             'gap' => round($gap, 1),
@@ -871,6 +1310,7 @@ class GMKPIService
             'daily_progress_per_month' => $dailyProgressPerMonth,
             'triwulan_data' => $triwulanData,
             'sales_performance' => ['type' => 'all', 'data' => $allSalesData],
+            'analisis' => $analisis,
         ];
     }
 
@@ -897,13 +1337,21 @@ class GMKPIService
             return 0;
         }
 
-        $biayaOperasional = $this->getBiayaOperasional($detail, $tahun);
+        $fixedCostCodes = [
+            'fc_24', 'fc_25', 'fc_26', 'fc_27', 'fc_28', 'fc_29', 'fc_30', 'fc_31',
+            'fc_32', 'fc_33', 'fc_34', 'fc_35', 'fc_36', 'fc_37', 'fc_38', 'fc_39',
+            'fc_40', 'fc_44', 'fc_49', 'fc_50', 'fc_51', 'fc_84', 'fc_87',
+        ];
+
+        $biayaOperasional = (float) IncomeTransaction::where('year', $tahun)
+            ->whereIn('item_code', $fixedCostCodes)
+            ->sum('amount');
 
         $progress = 0;
         if ($biayaOperasional > 0 && $labaKotor > 0) {
             $rasio = ($biayaOperasional / $labaKotor) * 100;
             if ($rasio > 0) {
-                $progress = $this->calculateRasioProgress($rasio, $nilaiTarget);
+                $progress = $rasio < $nilaiTarget ? 100 : min(99.9, ($nilaiTarget / $rasio) * 100);
             }
         }
 
@@ -929,8 +1377,26 @@ class GMKPIService
             return $this->getDefaultDetailResponse();
         }
 
-        $biayaOperasional = $this->getBiayaOperasional($detail, $tahun);
-        $monthlyIncomes = $this->getMonthlyBiayaOperasional($tahun);
+        $fixedCostCodes = [
+            'fc_24', 'fc_25', 'fc_26', 'fc_27', 'fc_28', 'fc_29', 'fc_30', 'fc_31',
+            'fc_32', 'fc_33', 'fc_34', 'fc_35', 'fc_36', 'fc_37', 'fc_38', 'fc_39',
+            'fc_40', 'fc_44', 'fc_49', 'fc_50', 'fc_51', 'fc_84', 'fc_87',
+        ];
+
+        $hitungRasioProgress = fn (float $rasioNilai, float $targetNilai) => $rasioNilai < $targetNilai
+            ? 100
+            : min(99.9, ($targetNilai / $rasioNilai) * 100);
+
+        $biayaOperasional = (float) IncomeTransaction::where('year', $tahun)
+            ->whereIn('item_code', $fixedCostCodes)
+            ->sum('amount');
+
+        $monthlyIncomes = IncomeTransaction::where('year', $tahun)
+            ->whereIn('item_code', $fixedCostCodes)
+            ->get(['month', 'amount'])
+            ->groupBy(fn ($row) => (int) $row->month)
+            ->map(fn ($rows) => (float) $rows->sum('amount'))
+            ->all();
 
         $progress = 0;
         $rasio = 0;
@@ -938,7 +1404,7 @@ class GMKPIService
         if ($biayaOperasional > 0 && $labaKotor > 0) {
             $rasio = ($biayaOperasional / $labaKotor) * 100;
             if ($rasio > 0) {
-                $progress = $this->calculateRasioProgress($rasio, $nilaiTarget);
+                $progress = $hitungRasioProgress($rasio, $nilaiTarget);
             }
         }
 
@@ -961,7 +1427,7 @@ class GMKPIService
             if ($incomeBulan > 0 && $labaKotor > 0) {
                 $rasioBulan = ($incomeBulan / $labaKotor) * 100;
                 if ($rasioBulan > 0) {
-                    $progressBulan = $this->calculateRasioProgress($rasioBulan, $nilaiTarget);
+                    $progressBulan = $hitungRasioProgress($rasioBulan, $nilaiTarget);
                 }
             }
 
@@ -985,6 +1451,77 @@ class GMKPIService
         ksort($monthlyProgressAverages);
         ksort($dailyProgressPerMonth);
 
+        $transaksiBiaya = IncomeTransaction::where('year', $tahun)
+            ->whereIn('item_code', $fixedCostCodes)
+            ->get(['item_code', 'month', 'amount']);
+
+        $perKode = [];
+        foreach ($fixedCostCodes as $kode) {
+            $perKode[$kode] = ['kode' => $kode, 'transaksi' => 0, 'total' => 0.0];
+        }
+        foreach ($transaksiBiaya as $t) {
+            if (!isset($perKode[$t->item_code])) {
+                continue;
+            }
+            ++$perKode[$t->item_code]['transaksi'];
+            $perKode[$t->item_code]['total'] += (float) $t->amount;
+        }
+
+        $kotorBulanRasio = ApprovalPendapatan::whereYear('tanggal_mulai', $tahun)
+            ->where('status', 'valid')
+            ->selectRaw('MONTH(tanggal_mulai) as bulan, SUM(CAST(total_penjualan_kotor AS UNSIGNED)) as kotor')
+            ->groupBy('bulan')
+            ->pluck('kotor', 'bulan');
+
+        $bulanBerjalan = $tahun < now()->year ? 12 : ($tahun > now()->year ? 0 : now()->month);
+
+        $perBulanAnalisis = [];
+        $bulanTanpaBiaya = 0;
+        $bulanKotorNol = 0;
+        for ($m = 1; $m <= 12; ++$m) {
+            $biayaM = (float) ($monthlyIncomes[$m] ?? 0);
+            $kotorM = (int) ($kotorBulanRasio[$m] ?? 0);
+            $perBulanAnalisis[sprintf('%d-%02d', $tahun, $m)] = ['biaya' => $biayaM, 'kotor' => $kotorM];
+            if ($m <= $bulanBerjalan && $biayaM == 0) {
+                ++$bulanTanpaBiaya;
+            }
+            if ($biayaM > 0 && $kotorM == 0) {
+                ++$bulanKotorNol;
+            }
+        }
+
+        $batasBiaya = ($nilaiTarget / 100) * $labaKotor;
+        $perKodeList = array_values($perKode);
+        usort($perKodeList, fn ($x, $y) => $y['total'] <=> $x['total']);
+
+        $analisis = [
+            'tipe' => 'gm_rasio_biaya',
+            'data' => [
+                'tahun' => $tahun,
+                'target' => $nilaiTarget,
+                'progress' => $progress,
+                'rasio' => round($rasio, 2),
+                'laba_kotor' => $labaKotor,
+                'biaya' => $biayaOperasional,
+                'batas_biaya' => round($batasBiaya),
+                'ruang' => round($batasBiaya - $biayaOperasional),
+                'bulan_berjalan' => $bulanBerjalan,
+                'per_bulan' => $perBulanAnalisis,
+                'per_kode' => $perKodeList,
+                'kontrol' => [
+                    ['kunci' => 'biaya_kode', 'a' => $biayaOperasional, 'b' => array_sum(array_column($perKode, 'total'))],
+                    ['kunci' => 'biaya_bulan', 'a' => $biayaOperasional, 'b' => array_sum(array_column($perBulanAnalisis, 'biaya'))],
+                    ['kunci' => 'kotor_bulan', 'a' => (float) $labaKotor, 'b' => array_sum(array_column($perBulanAnalisis, 'kotor'))],
+                ],
+                'cek' => [
+                    ['kunci' => 'kode_kosong', 'jumlah' => count(array_filter($perKode, fn ($k) => $k['transaksi'] === 0))],
+                    ['kunci' => 'bulan_tanpa_biaya', 'jumlah' => $bulanTanpaBiaya],
+                    ['kunci' => 'amount_negatif', 'jumlah' => $transaksiBiaya->filter(fn ($t) => (float) $t->amount < 0)->count(), 'nilai' => (float) $transaksiBiaya->filter(fn ($t) => (float) $t->amount < 0)->sum('amount')],
+                    ['kunci' => 'bulan_kotor_nol', 'jumlah' => $bulanKotorNol],
+                ],
+            ],
+        ];
+
         return [
             'progress' => $progress,
             'gap' => $gap,
@@ -994,209 +1531,216 @@ class GMKPIService
             'monthly_progress' => $monthlyProgressAverages,
             'daily_progress_per_month' => $dailyProgressPerMonth,
             'dataManual' => ['manual_document' => $detail->manual_document],
+            'analisis' => $analisis,
         ];
-    }
-
-    private function getFixedCostItemCodes(): array
-    {
-        return [
-            'fc_24', 'fc_25', 'fc_26', 'fc_27', 'fc_28', 'fc_29', 'fc_30', 'fc_31',
-            'fc_32', 'fc_33', 'fc_34', 'fc_35', 'fc_36', 'fc_37', 'fc_38', 'fc_39',
-            'fc_40', 'fc_44', 'fc_49', 'fc_50', 'fc_51', 'fc_84', 'fc_87',
-        ];
-    }
-
-    private function calculateRasioProgress(float $rasio, float $target): float
-    {
-        if ($rasio < $target) {
-            return 100;
-        }
-
-        return min(99.9, ($target / $rasio) * 100);
-    }
-
-    private function getBiayaOperasional($detail, int $tahun): float
-    {
-        return (float) IncomeTransaction::where('year', $tahun)
-            ->whereIn('item_code', $this->getFixedCostItemCodes())
-            ->sum('amount');
-    }
-
-    private function getMonthlyBiayaOperasional(int $tahun): array
-    {
-        return IncomeTransaction::where('year', $tahun)
-            ->whereIn('item_code', $this->getFixedCostItemCodes())
-            ->get(['month', 'amount'])
-            ->groupBy(fn ($row) => (int) $row->month)
-            ->map(fn ($rows) => (float) $rows->sum('amount'))
-            ->all();
     }
 
     public function calculatePerformaKPIDepartemen($item, $personId)
     {
+        $detail = $item->detailTargetKPI->first();
+        $tahun = (int) ($detail?->detail_jangka ?: now()->year);
+
+        if ($tahun < 2000 || $tahun > now()->year + 5) {
+            return 0;
+        }
+
+        // Route khusus: mengembalikan nilai mentah (rupiah), dihitung level target
         $routeCalculators = [
-            'pemasukan kotor' => fn ($t, $p) => $this->calculatePemasukanKotor($t, $p),
-            'target penjualan project tahunan' => fn ($t, $p) => $this->calculateTargetPenjualanProjectTahunan($t, $p),
-            'meningkatkan revenue perusahaan' => fn ($t, $p) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, $p),
-            'pendapatan penjualan project' => fn ($t, $p) => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($t, $p),
+            'pemasukan kotor' => fn ($t) => $this->calculatePemasukanKotor($t, null),
+            'target penjualan project tahunan' => fn ($t) => $this->calculateTargetPenjualanProjectTahunan($t, null),
+            'meningkatkan revenue perusahaan' => fn ($t) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, null),
+            'pendapatan penjualan project' => fn ($t) => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($t, null),
         ];
 
-        $allTargets = targetKPI::with(['detailTargetKPI.dataTarget'])->whereYear('created_at', now()->year)->get();
-        $targetsByDivisi = [];
+        $allTargets = targetKPI::with(['detailTargetKPI.dataTarget', 'detailTargetKPI.detailPersonKPI'])
+            ->whereYear('created_at', $tahun)
+            ->get();
+
+        $perDivisi = [];
 
         foreach ($allTargets as $target) {
-            $details = $target->detailTargetKPI;
-            if (!$details || $details->isEmpty()) {
-                continue;
-            }
-
-            foreach ($details->pluck('divisi')->unique()->filter() as $divisi) {
-                $targetsByDivisi[$divisi][] = $target;
-            }
-        }
-
-        $divisionAverages = [];
-        foreach ($targetsByDivisi as $divisi => $items) {
-            $progresses = [];
-            foreach ($items as $itemTarget) {
-                $detail = $itemTarget->detailTargetKPI->firstWhere('divisi', $divisi);
-                if (!$detail) {
+            foreach ($target->detailTargetKPI->groupBy('divisi') as $divisi => $details) {
+                if (!$divisi) {
                     continue;
                 }
 
-                $route = strtolower($detail->dataTarget?->asistant_route ?? '');
-                if ($route === 'performa kpi departemen') {
+                $d = $details->first();
+                $route = strtolower(trim($d->dataTarget?->asistant_route ?? ''));
+                if ($route === '' || $route === 'performa kpi departemen') {
                     continue;
                 }
 
-                $calculator = $routeCalculators[$route] ?? null;
-                if (!$calculator) {
-                    continue;
+                $tipe = $d->tipe_target ?? ($d->dataTarget?->tipe_target ?? 'persen');
+                $nilai = (float) ($d->nilai_target ?? ($d->dataTarget?->nilai_target ?? 0));
+
+                if (isset($routeCalculators[$route])) {
+                    $raw = (float) $routeCalculators[$route]($target);
+                    $achievement = AchievementCalculator::toAchievement($raw, $tipe, $nilai, $route, null);
+                } else {
+                    $personIds = $details->flatMap(fn ($x) => $x->detailPersonKPI)->pluck('id_karyawan')->unique()->values();
+                    if ($personIds->isEmpty()) {
+                        continue;
+                    }
+
+                    $perOrang = [];
+                    foreach ($personIds as $pid) {
+                        $calc = $this->getCalculationByRouteCached($target, $pid);
+                        $raw = (float) ($calc['progress'] ?? 0);
+                        $hasData = $this->inverseHasData($route, $calc);
+                        $perOrang[] = AchievementCalculator::toAchievement($raw, $tipe, $nilai, $route, $hasData);
+                    }
+                    $achievement = array_sum($perOrang) / count($perOrang);
                 }
 
-                $rawValue = $calculator($itemTarget, $personId);
-                $progress = $this->normalizeToPercent($rawValue, $detail->tipe_target, $detail->nilai_target);
-                $progresses[] = $progress;
-            }
-
-            if (!empty($progresses)) {
-                $divisionAverages[] = round(array_sum($progresses) / count($progresses), 1);
+                $perDivisi[$divisi][] = max(0, min(100, (float) $achievement));
             }
         }
 
-        return empty($divisionAverages) ? 0 : round(array_sum($divisionAverages) / count($divisionAverages), 1);
-    }
-
-    protected function normalizeToPercent($rawValue, $tipeTarget, $nilaiTarget): float
-    {
-        $raw = (float) $rawValue;
-        $target = (float) $nilaiTarget;
-        if (in_array($tipeTarget, ['rupiah', 'angka', 'persen']) && $target > 0) {
-            $raw = ($raw / $target) * 100;
+        $averages = [];
+        foreach ($perDivisi as $divisi => $list) {
+            $averages[$divisi] = round(array_sum($list) / count($list), 1);
         }
 
-        return max(0, min(100, $raw));
+        return empty($averages) ? 0 : round(array_sum($averages) / count($averages), 1);
     }
 
     public function calculatePerformaKPIDepartemenDetail($itemDetail, $personId = null)
     {
+        $detail = $itemDetail->detailTargetKPI->first();
+        $tahun = (int) ($detail?->detail_jangka ?: now()->year);
+
+        if ($tahun < 2000 || $tahun > now()->year + 5) {
+            return $this->getDefaultDetailResponse();
+        }
+
+        // === BLOK PERHITUNGAN (identik dengan calculatePerformaKPIDepartemen) ===
         $routeCalculators = [
-            'pemasukan kotor' => fn ($t, $p) => $this->calculatePemasukanKotor($t, $p),
-            'target penjualan project tahunan' => fn ($t, $p) => $this->calculateTargetPenjualanProjectTahunan($t, $p),
-            'meningkatkan revenue perusahaan' => fn ($t, $p) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, $p),
-            'pendapatan penjualan project' => fn ($t, $p) => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($t, $p),
+            'pemasukan kotor' => fn ($t) => $this->calculatePemasukanKotor($t, null),
+            'target penjualan project tahunan' => fn ($t) => $this->calculateTargetPenjualanProjectTahunan($t, null),
+            'meningkatkan revenue perusahaan' => fn ($t) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, null),
+            'pendapatan penjualan project' => fn ($t) => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($t, null),
         ];
 
-        $allTargets = targetKPI::with(['detailTargetKPI.dataTarget'])->whereYear('created_at', now()->year)->get();
-        $targetsByDivisi = [];
+        $allTargets = targetKPI::with(['detailTargetKPI.dataTarget', 'detailTargetKPI.detailPersonKPI'])
+            ->whereYear('created_at', $tahun)
+            ->get();
+
+        $perDivisi = [];
+        $kpiRows = [];
+        $dilewati = [];
+        $semuaDivisi = [];
+        $allProgress = [];
 
         foreach ($allTargets as $target) {
-            $details = $target->detailTargetKPI;
-            if (!$details || $details->isEmpty()) {
-                continue;
-            }
+            foreach ($target->detailTargetKPI->groupBy('divisi') as $divisi => $details) {
+                if (!$divisi) {
+                    continue;
+                }
 
-            foreach ($details->pluck('divisi')->unique()->filter() as $divisi) {
-                $targetsByDivisi[$divisi][] = $target;
+                $d = $details->first();
+                $route = strtolower(trim($d->dataTarget?->asistant_route ?? ''));
+                if ($route === '' || $route === 'performa kpi departemen') {
+                    continue;
+                }
+
+                $semuaDivisi[$divisi] = true;
+
+                $tipe = $d->tipe_target ?? ($d->dataTarget?->tipe_target ?? 'persen');
+                $nilai = (float) ($d->nilai_target ?? ($d->dataTarget?->nilai_target ?? 0));
+
+                if (isset($routeCalculators[$route])) {
+                    $raw = (float) $routeCalculators[$route]($target);
+                    $achievement = AchievementCalculator::toAchievement($raw, $tipe, $nilai, $route, null);
+                } else {
+                    $personIds = $details->flatMap(fn ($x) => $x->detailPersonKPI)->pluck('id_karyawan')->unique()->values();
+                    if ($personIds->isEmpty()) {
+                        $dilewati[] = ['divisi' => $divisi, 'judul' => $target->judul ?? '-', 'route' => $route];
+                        continue;
+                    }
+
+                    $perOrang = [];
+                    foreach ($personIds as $pid) {
+                        $calc = $this->getCalculationByRouteCached($target, $pid);
+                        $raw = (float) ($calc['progress'] ?? 0);
+                        $hasData = $this->inverseHasData($route, $calc);
+                        $perOrang[] = AchievementCalculator::toAchievement($raw, $tipe, $nilai, $route, $hasData);
+                    }
+                    $achievement = array_sum($perOrang) / count($perOrang);
+                }
+
+                $achievement = max(0, min(100, (float) $achievement));
+
+                $perDivisi[$divisi][] = $achievement;
+                $allProgress[] = $achievement;
+                $kpiRows[] = [
+                    'divisi' => $divisi,
+                    'judul' => $target->judul ?? '-',
+                    'route' => $route,
+                    'progress' => round($achievement, 1),
+                ];
             }
         }
 
         $divisionAverages = [];
-        $divisionBreakdown = [];
-        $allProgress = [];
-
-        foreach ($targetsByDivisi as $divisi => $items) {
-            $progresses = [];
-            foreach ($items as $itemTarget) {
-                $detail = $itemTarget->detailTargetKPI->firstWhere('divisi', $divisi);
-                if (!$detail) {
-                    continue;
-                }
-
-                $route = strtolower($detail->dataTarget?->asistant_route ?? '');
-                if ($route === 'performa kpi departemen') {
-                    continue;
-                }
-
-                $calculator = $routeCalculators[$route] ?? null;
-                if (!$calculator) {
-                    continue;
-                }
-
-                $rawValue = $calculator($itemTarget, $personId);
-                $progress = $this->normalizeToPercent($rawValue, $detail->tipe_target, $detail->nilai_target);
-                $progresses[] = $progress;
-                $allProgress[] = $progress;
-            }
-
-            if (!empty($progresses)) {
-                $avg = array_sum($progresses) / count($progresses);
-                $divisionAverages[$divisi] = round($avg, 1);
-                $divisionBreakdown[$divisi] = round($avg, 1);
-            }
+        foreach ($perDivisi as $divisi => $list) {
+            $divisionAverages[$divisi] = round(array_sum($list) / count($list), 1);
         }
 
-        $progress = !empty($divisionAverages) ? round(array_sum($divisionAverages) / count($divisionAverages), 1) : 0;
-        $nilaiTarget = (float) ($itemDetail->nilai_target ?? $itemDetail->dataTarget?->nilai_target ?? 100);
+        if (empty($divisionAverages)) {
+            return $this->getDefaultDetailResponse();
+        }
 
+        $progress = round(array_sum($divisionAverages) / count($divisionAverages), 1);
+        // === AKHIR BLOK PERHITUNGAN ===
+
+        $divisionBreakdown = $divisionAverages;
+
+        $nilaiTarget = (float) ($detail?->nilai_target ?? $detail?->dataTarget?->nilai_target ?? 100);
         if ($nilaiTarget <= 0) {
             $nilaiTarget = 100;
         }
 
         $gapRaw = $progress - $nilaiTarget;
         $gap = rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
-        if ($gap === '-0') {
+        if ($gap === '-0' || $gap === '') {
             $gap = '0';
         }
 
         $above = round(max(0, $progress), 1);
         $below = round(max(0, 100 - $progress), 1);
 
-        arsort($divisionAverages);
-        $topDivisionName = key($divisionAverages);
-        $topDivisionValue = current($divisionAverages);
+        $divisiAnalisis = [];
+        foreach (collect($kpiRows)->groupBy('divisi') as $namaDivisi => $baris) {
+            $terendah = $baris->sortBy('progress')->first();
+            $divisiAnalisis[] = [
+                'nama' => $namaDivisi,
+                'jumlah' => $baris->count(),
+                'rata' => $divisionAverages[$namaDivisi],
+                'terendah_judul' => $terendah['judul'],
+                'terendah_nilai' => $terendah['progress'],
+            ];
+        }
+        usort($divisiAnalisis, fn ($x, $y) => $x['rata'] <=> $y['rata']);
 
-        asort($divisionAverages);
-        $lowestDivisionName = key($divisionAverages);
-        $lowestDivisionValue = current($divisionAverages);
+        $rataDivisiUlang = count($divisiAnalisis) > 0
+            ? round(array_sum(array_column($divisiAnalisis, 'rata')) / count($divisiAnalisis), 1)
+            : 0;
+
+        $sorted = $divisionAverages;
+        arsort($sorted);
+        $topDivisionName = array_key_first($sorted);
+        $topDivisionValue = $sorted[$topDivisionName];
+        asort($sorted);
+        $lowestDivisionName = array_key_first($sorted);
+        $lowestDivisionValue = $sorted[$lowestDivisionName];
 
         $mean = count($allProgress) ? array_sum($allProgress) / count($allProgress) : 0;
-        $variance = 0;
+        $variance = count($allProgress)
+            ? array_sum(array_map(fn ($v) => pow($v - $mean, 2), $allProgress)) / count($allProgress)
+            : 0;
+        $consistency = sqrt($variance) < 10 ? 'stable' : 'fluctuating';
 
-        foreach ($allProgress as $val) {
-            $variance += pow($val - $mean, 2);
-        }
-
-        $variance = count($allProgress) ? $variance / count($allProgress) : 0;
-        $stdDev = sqrt($variance);
-        $consistency = $stdDev < 10 ? 'stable' : 'fluctuating';
-
-        $targetStatus = 'behind';
-        if ($progress >= $nilaiTarget) {
-            $targetStatus = 'on_track';
-        } elseif ($gapRaw >= -5) {
-            $targetStatus = 'at_risk';
-        }
+        $targetStatus = $progress >= $nilaiTarget ? 'on_track' : ($gapRaw >= -5 ? 'at_risk' : 'behind');
 
         $riskDivisions = [];
         foreach ($divisionBreakdown as $div => $val) {
@@ -1205,10 +1749,32 @@ class GMKPIService
             }
         }
 
-        $insight = "Performa KPI departemen stable dengan rata-rata {$progress}%. ";
-        $insight .= "Divisi terbaik {$topDivisionName} ({$topDivisionValue}%), ";
-        $insight .= "terendah {$lowestDivisionName} ({$lowestDivisionValue}%). ";
-        $insight .= "Status target: {$targetStatus}, konsistensi {$consistency}.";
+        $insight = "Performa KPI departemen stable dengan rata-rata {$progress}%. "
+            ."Divisi terbaik {$topDivisionName} ({$topDivisionValue}%), "
+            ."terendah {$lowestDivisionName} ({$lowestDivisionValue}%). "
+            ."Status target: {$targetStatus}, konsistensi {$consistency}.";
+
+        $analisis = [
+            'tipe' => 'gm_performa_departemen',
+            'data' => [
+                'tahun' => $tahun,
+                'target' => $nilaiTarget,
+                'progress' => $progress,
+                'total_target' => $allTargets->count(),
+                'divisi' => $divisiAnalisis,
+                'kpi' => $kpiRows,
+                'dilewati' => $dilewati,
+                'kontrol' => [
+                    ['kunci' => 'divisi_rata', 'a' => $progress, 'b' => $rataDivisiUlang],
+                    ['kunci' => 'jumlah_kpi', 'a' => count($kpiRows), 'b' => array_sum(array_column($divisiAnalisis, 'jumlah'))],
+                ],
+                'cek' => [
+                    ['kunci' => 'kpi_dilewati', 'jumlah' => count($dilewati)],
+                    ['kunci' => 'kpi_nol', 'jumlah' => count(array_filter($kpiRows, fn ($r) => $r['progress'] == 0))],
+                    ['kunci' => 'divisi_tanpa_kpi', 'jumlah' => count($semuaDivisi) - count($divisionAverages)],
+                ],
+            ],
+        ];
 
         return array_merge($this->getDefaultDetailResponse(), [
             'progress' => $progress,
@@ -1225,6 +1791,7 @@ class GMKPIService
             'total_division' => count($divisionBreakdown),
             'risk_divisions' => $riskDivisions,
             'insight' => $insight,
+            'analisis' => $analisis,
         ]);
     }
 }

@@ -82,18 +82,13 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
     }
 
     function classifyEmployee(progress, currentMonth) {
-        const isYearEnd = currentMonth === 12;
-        if (isYearEnd) {
-            if (progress >= 75) return { cls: 'status-top', av: 'av-green', val: 'col-green', badge: '<span class="badge bg-success">Top</span>' };
-            if (progress >= 50) return { cls: 'status-process', av: 'av-amber', val: 'col-amber', badge: '<span class="badge bg-warning text-dark">Cukup</span>' };
-            return { cls: 'status-low', av: 'av-red', val: 'col-red', badge: '<span class="badge bg-danger">Kurang</span>' };
+        if (currentMonth === 12) {
+            return { label: progress >= 80 ? 'Top' : progress >= 60 ? 'Cukup' : 'Kurang' };
         }
         if (progress === 0) {
-            if (currentMonth <= 3) return { cls: 'status-new', av: 'av-indigo', val: 'col-indigo', badge: '<span class="badge bg-primary">Baru</span>' };
-            return { cls: 'status-low', av: 'av-red', val: 'col-red', badge: '<span class="badge bg-danger">Perlu Bimbingan</span>' };
+            return currentMonth <= 3 ? { label: 'Baru', neutral: true } : { label: 'Perlu Bimbingan' };
         }
-        if (progress >= 75) return { cls: 'status-top', av: 'av-green', val: 'col-green', badge: '<span class="badge bg-success">On Track</span>' };
-        return { cls: 'status-process', av: 'av-amber', val: 'col-amber', badge: '<span class="badge bg-warning text-dark">Dalam Proses</span>' };
+        return { label: progress >= 80 ? 'On Track' : 'Dalam Proses' };
     }
 
     function loadData() {
@@ -112,13 +107,8 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
         const idKaryawan = document.getElementById('inputIdKaryawan').value || window.KPI_CONFIG.userId;
 
         const namaUser = window.KPI_CONFIG.userName || 'Anda';
-        if (divisi) {
-            document.getElementById('overviewTitle').innerHTML = `Overview Personal: ${namaUser} <span class="text-muted fw-normal">| ${divisi}</span> ${tahun}`;
-            document.getElementById('employeeTitle').innerHTML = `<i class="fa-solid fa-user" aria-hidden="true"></i> Data KPI Anda`;
-        } else {
-            document.getElementById('overviewTitle').textContent = `Overview Divisi ${tahun}`;
-            document.getElementById('employeeTitle').innerHTML = `<i class="fa-solid fa-users" aria-hidden="true"></i> Karyawan di Departemen`;
-        }
+        document.getElementById('overviewTitle').textContent = `Overview Divisi ${divisi || '-'} ${tahun}`;
+        document.getElementById('employeeTitle').innerHTML = `<i class="fa-solid fa-users" aria-hidden="true"></i> Karyawan di Departemen`;
 
         const formData = new FormData(document.getElementById('FormFilter'));
         if (!formData.has('id_karyawan') && idKaryawan) {
@@ -169,7 +159,7 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
         const selesaiEl = document.getElementById('kpiSelesai');
 
         if (totalEl) totalEl.textContent = (data.total_target || 0) + ' Target';
-        if (rataEl) rataEl.textContent = (data.rata_rata_progress || 0).toFixed(1) + '%';
+        if (rataEl) rataEl.innerHTML = (data.rata_rata_progress || 0).toFixed(1) + '%' + KpiGrade.infoButton();
         if (aktifEl) aktifEl.textContent = data.kpi_aktif || 0;
         if (selesaiEl) selesaiEl.textContent = data.kpi_selesai || 0;
         
@@ -193,14 +183,14 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
             const initial = getInitials(emp.nama);
 
             html += `
-                <div class="emp-card ${info.cls}" data-id="${emp.id_karyawan}">
-                    <div class="emp-avatar ${info.av}">${initial}</div>
-                    <div class="emp-info">
+                <div class="emp-card" data-id="${emp.id_karyawan}">
+                    <div class="emp-avatar" style="background:#eef2ff;color:#4f46e5">${initial}</div>
+                                <div class="emp-info">
                         <div class="emp-name">${emp.nama}</div>
                         <div class="emp-jabatan">${emp.jabatan}</div>
                         <div class="emp-progress-wrapper">
-                            <div class="emp-progress-val ${info.val}">${progressDisplay}%</div>
-                            <div class="emp-badge">${info.badge}${emp.grade && progressNumber > 0 ? KpiGrade.badge(emp.grade, { nama: emp.nama, total: emp.jumlah_target }) : ''}</div>
+                            <div class="emp-progress-val" style="color:#1e293b">${progressDisplay}%</div>
+                            <div class="emp-badge">${KpiGrade.pill(progressNumber, info.label, { neutral: info.neutral, nama: emp.nama, total: emp.jumlah_target })}${emp.grade && progressNumber > 0 ? KpiGrade.badge(emp.grade, { nama: emp.nama, total: emp.jumlah_target }) : ''}</div>
                         </div>
                     </div>
                     <div class="emp-actions">
@@ -249,10 +239,10 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
 
             const names = (empStats || []).map(i => i.nama);
             const progress = (empStats || []).map(i => (i.rata_rata_progress || 0).toFixed(1));
-            const targets = (empStats || []).map(i => i.total_target || 0);
+            const targets = (empStats || []).map(i => i.jumlah_target || 0);
 
-            const barColors = progress.map(p => p >= 75 ? 'rgba(16,185,129,.65)' : p >= 50 ? 'rgba(245,158,11,.65)' : 'rgba(239,68,68,.65)');
-            const borderColors = progress.map(p => p >= 75 ? '#10b981' : p >= 50 ? '#f59e0b' : '#ef4444');
+            const borderColors = progress.map(p => KpiGrade.color(Number(p)).solid);
+            const barColors = borderColors.map(c => c + 'a6');
 
             // Render Chart Bar
             kpiChart = new Chart(document.getElementById('kpiChart'), {
@@ -314,7 +304,7 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
                     labels: pieLabels,
                     datasets: [{
                         data: pieData,
-                        backgroundColor: ['#10b981', '#f59e0b', '#ef4444', '#6366f1'],
+                        backgroundColor: ['#6366f1', '#818cf8', '#94a3b8', '#f59e0b', '#f43f5e'],
                         borderWidth: 0,
                         hoverOffset: 8
                     }]
@@ -341,7 +331,6 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
                 }
             });
             
-            // Hapus panggilan hideSkeleton lama, karena container sudah ditukar
         });
     }
     let targetTableInstance = null;
@@ -369,15 +358,7 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
 
         const tableData = targets.map(t => {
             const pct = Number(t.progress ?? 0).toFixed(1);
-            let barColor, badgeCls;
-            
-            switch (t.status) {
-                case 'Selesai': barColor = '#10b981'; badgeCls = 'bg-success'; break;
-                case 'Gagal': barColor = '#343a40'; badgeCls = 'bg-dark'; break;
-                case 'Sedang Berjalan': barColor = '#0d6efd'; badgeCls = 'bg-primary'; break;
-                case 'Belum Mulai': 
-                default: barColor = '#6c757d'; badgeCls = 'bg-secondary'; break;
-            }
+            const barColor = KpiGrade.color(Number(pct)).solid;
 
             return [
                 `<strong>${t.judul}</strong>`,
@@ -389,7 +370,7 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
                     </div>
                     <small class="fw-semibold">${pct}%</small>
                 </div>`,
-                `<span class="badge ${badgeCls}">${t.status}</span>`
+                KpiGrade.pill(Number(pct), t.status, { nama: t.judul, kind: 'target' })
             ];
         });
 
@@ -510,19 +491,6 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
         }
     });
 
-    const deptToggle = document.querySelector('.filter-bar .dropdown-toggle');
-    if (deptToggle) {
-        deptToggle.addEventListener('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            const menu = this.nextElementSibling;
-            document.querySelectorAll('.filter-bar .dropdown-menu').forEach(m => {
-                if (m !== menu) m.classList.remove('show');
-            });
-            menu.classList.toggle('show');
-        });
-    }
-
     document.getElementById('FormFilter').addEventListener('submit', function(e) {
         e.preventDefault();
         loadData();
@@ -535,33 +503,5 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
         divisiSelect.value = window.KPI_CONFIG.userDivisi;
     }
 
-    const deptExportDropdown = document.querySelector('.filter-bar .dropdown-toggle');
-    if (deptExportDropdown) {
-        deptExportDropdown.addEventListener('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            
-            const menu = this.nextElementSibling;
-            const isOpen = menu.classList.contains('show');
-            
-            document.querySelectorAll('.filter-bar .dropdown-menu').forEach(m => {
-                m.classList.remove('show');
-            });
-            
-            if (!isOpen) {
-                menu.classList.add('show');
-            }
-        });
-    }
-
-    document.addEventListener('click', function(e) {
-        if (!e.target.closest('.filter-bar .dropdown')) {
-            document.querySelectorAll('.filter-bar .dropdown-menu.show').forEach(m => {
-                m.classList.remove('show');
-            });
-        }
-    });
-
-    // Jalankan load data pertama kali
     loadData();
 })();
