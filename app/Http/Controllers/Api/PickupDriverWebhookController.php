@@ -13,7 +13,19 @@ class PickupDriverWebhookController extends Controller
 
     public function handle(Request $request)
     {
-        Log::info('Webhook Pickup Driver Incoming Request:', $request->all());
+        $webhookSecret = (string) config('services.telegram_pickup_driver.webhook_secret', '');
+        $providedSecret = (string) $request->header('X-Telegram-Bot-Api-Secret-Token', '');
+
+        if ($webhookSecret === '') {
+            if (app()->isProduction()) {
+                Log::error('TELEGRAM_PICKUP_WEBHOOK_SECRET belum dikonfigurasi pada production.');
+                return response()->json(['message' => 'Webhook secret not configured'], 500);
+            }
+        } elseif (!hash_equals($webhookSecret, $providedSecret)) {
+            return response()->json(['message' => 'Unauthorized'], 401);
+        }
+
+        Log::info('Webhook Pickup Driver Incoming Request received.');
 
         if (isset($request['message']['text']) && isset($request['message']['reply_to_message']['text'])) {
             $chatId = $request['message']['chat']['id'];

@@ -8,11 +8,13 @@ use App\Models\karyawan;
 use App\Models\Materi;
 use App\Models\RKM;
 use App\Models\User;
+use App\Services\WebsiteInixApiClient;
 use App\Traits\KPIDefaultResponseTrait;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class EducationManagerKPIService
@@ -611,40 +613,83 @@ class EducationManagerKPIService
         ];
     }
 
-    private function getFilteredArticles()
+    private function getFilteredArticles(?int $tahun = null)
     {
-        $apiUrl = 'https://inixindobdg.co.id/api/articles';
-        $response = Http::get($apiUrl);
-        $articles = collect();
+        $cacheKey = 'website_inix:filtered_articles:' . ($tahun ?? 'all');
+        $ttl = max(0, (int) config('services.website_inix.articles_cache_ttl', 300));
 
-        if ($response->successful()) {
-            $apiData = $response->json()['data'] ?? [];
+        $fetch = function () use ($tahun) {
+            $articles = collect();
 
-            $educationUsers = User::with('karyawan')
-                ->whereHas('karyawan', fn($q) => $q->where('divisi', 'Education'))
+            try {
+                $response = app(WebsiteInixApiClient::class)->getArticles($tahun);
+            } catch (ConnectionException $e) {
+                Log::warning('EducationManagerKPIService: gagal terhubung ke WebsiteInix /api/articles', [
+                    'error' => $e->getMessage(),
+                ]);
+
+                return null;
+            }
+
+            if (!$response->successful()) {
+                Log::warning('EducationManagerKPIService: WebsiteInix /api/articles mengembalikan error', [
+                    'status' => $response->status(),
+                ]);
+
+                return null;
+            }
+
+            $apiData = $response->json('data', []);
+            if (!is_array($apiData)) {
+                return null;
+            }
+
+            $educationUsers = User::query()
+                ->select(['id', 'karyawan_id', 'id_instruktur'])
+                ->with(['karyawan:id,nama_lengkap,divisi'])
+                ->whereNotNull('id_instruktur')
+                ->whereHas('karyawan', fn ($q) => $q->where('divisi', 'Education'))
                 ->get();
 
             $userMap = [];
             foreach ($educationUsers as $user) {
-                $name = strtolower(trim($user->karyawan->nama_lengkap ?? ''));
-                if ($name && !is_null($user->id_instruktur)) {
+                $name = strtolower(trim((string) ($user->karyawan->nama_lengkap ?? '')));
+                if ($name !== '') {
                     $userMap[$name] = $user->karyawan->nama_lengkap;
                 }
             }
 
             foreach ($apiData as $item) {
-                $pembuat = strtolower(trim($item['pembuat'] ?? ''));
-                if (isset($userMap[$pembuat])) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $pembuat = strtolower(trim((string) ($item['pembuat'] ?? '')));
+                if ($pembuat !== '' && isset($userMap[$pembuat])) {
                     $item['nama_lengkap_pembuat'] = $userMap[$pembuat];
                     $articles->push($item);
                 }
+            }
+
+            return $articles->values()->all();
+        };
+
+        $cachedArticles = $ttl > 0 ? Cache::get($cacheKey) : null;
+        if (!is_array($cachedArticles)) {
+            $fetched = $fetch();
+            if (is_array($fetched)) {
+                $cachedArticles = $fetched;
+                if ($ttl > 0) {
+                    Cache::put($cacheKey, $cachedArticles, now()->addSeconds($ttl));
+                }
+            } else {
+                $cachedArticles = [];
             }
         }
 
         return [
             'status' => 'success',
             'message' => 'Data artikel berhasil diproses',
-            'data' => $articles,
+            'data' => collect($cachedArticles),
         ];
     }
 
@@ -665,12 +710,19 @@ class EducationManagerKPIService
         $startDate = Carbon::create($tahun, 1, 1);
         $endDate = Carbon::create($tahun, 12, 31);
 
-        $response = $this->getFilteredArticles();
+        $response = $this->getFilteredArticles($tahun);
         $apiArtikel = collect($response['data'] ?? []);
 
         $totalData = $apiArtikel->filter(function ($article) use ($startDate, $endDate) {
-            $tanggal = Carbon::parse($article['tanggal']);
-            return $tanggal->between($startDate, $endDate);
+            if (empty($article['tanggal'])) {
+                return false;
+            }
+            try {
+                $tanggal = Carbon::parse($article['tanggal']);
+                return $tanggal->between($startDate, $endDate);
+            } catch (\Throwable) {
+                return false;
+            }
         })->count();
 
         if ($totalData == 0) {
@@ -701,12 +753,19 @@ class EducationManagerKPIService
         $startDate = Carbon::create($tahun, 1, 1);
         $endDate = Carbon::create($tahun, 12, 31);
 
-        $response = $this->getFilteredArticles();
+        $response = $this->getFilteredArticles($tahun);
         $apiArtikel = collect($response['data'] ?? []);
 
         $getData = $apiArtikel->filter(function ($article) use ($startDate, $endDate) {
-            $tanggal = Carbon::parse($article['tanggal']);
-            return $tanggal->between($startDate, $endDate);
+            if (empty($article['tanggal'])) {
+                return false;
+            }
+            try {
+                $tanggal = Carbon::parse($article['tanggal']);
+                return $tanggal->between($startDate, $endDate);
+            } catch (\Throwable) {
+                return false;
+            }
         });
 
         $totalData = $getData->count();

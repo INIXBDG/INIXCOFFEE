@@ -526,29 +526,33 @@ class RKMController extends Controller
 
     public function jadwalRKM()
     {
-        $today = Carbon::now();
-        $startDate = $today->copy()->subMonths(4)->startOfMonth()->toDateString();
-        $endDate = $today->copy()->endOfMonth()->toDateString();
+        $today = Carbon::now('Asia/Jakarta');
+        $startDate = $today->copy()->subMonths(2)->startOfMonth()->toDateString();
+        $endDate = $today->copy()->addMonths(2)->endOfMonth()->toDateString();
 
-        $result = CacheRegistry::rememberRkm("jadwal_api:{$startDate}:{$endDate}", 300, function () use ($startDate, $endDate) {
-            $rows = RKM::with('materi')
+        $result = CacheRegistry::rememberRkm("jadwal_api_v2:{$startDate}:{$endDate}", 300, function () use ($startDate, $endDate) {
+            $rows = RKM::query()
+                ->select(['id', 'materi_key', 'tanggal_awal', 'tanggal_akhir'])
+                ->with(['materi:id,nama_materi'])
                 ->whereBetween('tanggal_awal', [$startDate, $endDate])
                 ->where('status', '0')
+                ->orderBy('tanggal_awal', 'asc')
                 ->get();
 
             $grouped = $rows->groupBy(function ($item) {
-                return ($item->materi->nama_materi ?? '-') . '|' . $item->tanggal_awal;
+                $tglAwal = Carbon::parse($item->tanggal_awal)->toDateString();
+                return trim((string) ($item->materi->nama_materi ?? '-')) . '|' . $tglAwal;
             });
 
             $mapped = $grouped->map(function ($items, $key) {
-                [$nama_materi, $tanggal_awal] = explode('|', $key);
-                $tanggal_akhir = $items->first()->tanggal_akhir;
+                [$nama_materi, $tanggal_awal] = explode('|', $key, 2);
+                $rawAkhir = $items->max('tanggal_akhir') ?? $items->first()->tanggal_akhir;
+                $tanggal_akhir = $rawAkhir ? Carbon::parse($rawAkhir)->toDateString() : $tanggal_awal;
 
                 return [
                     'nama_materi'   => $nama_materi,
                     'tanggal_awal'  => $tanggal_awal,
                     'tanggal_akhir' => $tanggal_akhir,
-                    'jadwals'       => $items,
                 ];
             })->values();
 

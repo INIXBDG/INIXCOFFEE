@@ -10,6 +10,7 @@ use App\Models\Peserta;
 use App\Models\Registrasi;
 use App\Models\RKM;
 use App\Services\MoodleService;
+use App\Support\CacheRegistry;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -29,88 +30,128 @@ class RegisApiController extends Controller
         $startOfWeek = $now->startOfWeek()->format('Y-m-d');
         $endOfWeek   = $now->endOfWeek()->format('Y-m-d');
 
-        $rows = RKM::with(['materi', 'peluang', 'perusahaan'])
-            ->join('materis', 'r_k_m_s.materi_key', '=', 'materis.id')
-            ->whereBetween('r_k_m_s.tanggal_awal', [$startOfWeek, $endOfWeek])
-            ->whereNot('r_k_m_s.metode_kelas', 'Exam Only')
-            ->where(function ($query) {
-                $query->whereDoesntHave('peluang')
-                    ->orWhereHas('peluang', function ($q) {
-                        $q->where('tahap', 'merah');
-                    });
-            })
-            ->select(
-                DB::raw('GROUP_CONCAT(r_k_m_s.id SEPARATOR ", ") AS id'),
-                DB::raw('GROUP_CONCAT(r_k_m_s.id SEPARATOR ", ") AS id_all'),
-                // Tambahkan kembali agregasi yang dipakai di foreach bawah:
-                DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.sales_key SEPARATOR ", ") AS sales_all'),
-                DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.perusahaan_key SEPARATOR ", ") AS perusahaan_all'),
-                DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.instruktur_key SEPARATOR ", ") AS instruktur_all'),
-                DB::raw('SUM(r_k_m_s.pax) AS total_pax'),
-                'r_k_m_s.materi_key',
-                'materis.nama_materi',
-                'r_k_m_s.ruang',
-                'r_k_m_s.metode_kelas',
-                'r_k_m_s.event',
-                // Pastikan diambil sebagai string murni YYYY-MM-DD dari DB
-                DB::raw('DATE_FORMAT(r_k_m_s.tanggal_awal, "%Y-%m-%d") AS tanggal_awal_raw'),
-                DB::raw('DATE_FORMAT(r_k_m_s.tanggal_akhir, "%Y-%m-%d") AS tanggal_akhir_raw'),
-                'r_k_m_s.tanggal_awal',
-                'r_k_m_s.tanggal_akhir'
-            )
-            ->groupBy(
-                'r_k_m_s.materi_key',
-                'materis.nama_materi',
-                'r_k_m_s.ruang',
-                'r_k_m_s.metode_kelas',
-                'r_k_m_s.event',
-                'r_k_m_s.tanggal_awal',
-                'r_k_m_s.tanggal_akhir'
-            )
-            ->orderBy('r_k_m_s.tanggal_awal', 'asc')
-            ->get();
+        $combinedData = CacheRegistry::rememberRkm(
+            "api_kelas_berjalan:{$startOfWeek}:{$endOfWeek}",
+            300,
+            function () use ($startOfWeek, $endOfWeek) {
+                $rows = RKM::join('materis', 'r_k_m_s.materi_key', '=', 'materis.id')
+                    ->whereBetween('r_k_m_s.tanggal_awal', [$startOfWeek, $endOfWeek])
+                    ->whereNot('r_k_m_s.metode_kelas', 'Exam Only')
+                    ->where(function ($query) {
+                        $query->whereDoesntHave('peluang')
+                            ->orWhereHas('peluang', function ($q) {
+                                $q->where('tahap', 'merah');
+                            });
+                    })
+                    ->select(
+                        DB::raw('GROUP_CONCAT(r_k_m_s.id SEPARATOR ", ") AS id'),
+                        DB::raw('GROUP_CONCAT(r_k_m_s.id SEPARATOR ", ") AS id_all'),
+                        DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.sales_key SEPARATOR ", ") AS sales_all'),
+                        DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.perusahaan_key SEPARATOR ", ") AS perusahaan_all'),
+                        DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.instruktur_key SEPARATOR ", ") AS instruktur_all'),
+                        DB::raw('SUM(r_k_m_s.pax) AS total_pax'),
+                        DB::raw('SUM(r_k_m_s.isi_pax) AS total_isi_pax'),
+                        'r_k_m_s.materi_key',
+                        'materis.nama_materi',
+                        'r_k_m_s.ruang',
+                        'r_k_m_s.metode_kelas',
+                        'r_k_m_s.event',
+                        DB::raw('DATE_FORMAT(r_k_m_s.tanggal_awal, "%Y-%m-%d") AS tanggal_awal_raw'),
+                        DB::raw('DATE_FORMAT(r_k_m_s.tanggal_akhir, "%Y-%m-%d") AS tanggal_akhir_raw'),
+                        'r_k_m_s.tanggal_awal',
+                        'r_k_m_s.tanggal_akhir'
+                    )
+                    ->groupBy(
+                        'r_k_m_s.materi_key',
+                        'materis.nama_materi',
+                        'r_k_m_s.ruang',
+                        'r_k_m_s.metode_kelas',
+                        'r_k_m_s.event',
+                        'r_k_m_s.tanggal_awal',
+                        'r_k_m_s.tanggal_akhir'
+                    )
+                    ->orderBy('r_k_m_s.tanggal_awal', 'asc')
+                    ->get();
 
-        $combinedData = [];
+                // Bulk fetch karyawan & perusahaan sekali saja (hilangkan 3xN query N+1)
+                $allKaryawanCodes = [];
+                $allPerusahaanIds = [];
 
-        foreach ($rows as $row) {
-            // Mengambil tanggal murni tanpa terpengaruh konversi UTC Laravel
-            $tglAwal  = $row->tanggal_awal_raw ?? Carbon::parse($row->getRawOriginal('tanggal_awal'))->format('Y-m-d');
-            $tglAkhir = $row->tanggal_akhir_raw ?? Carbon::parse($row->getRawOriginal('tanggal_akhir'))->format('Y-m-d');
+                foreach ($rows as $row) {
+                    foreach (explode(', ', (string) $row->sales_all) as $code) {
+                        $code = trim($code);
+                        if ($code !== '') {
+                            $allKaryawanCodes[$code] = true;
+                        }
+                    }
+                    foreach (explode(', ', (string) $row->instruktur_all) as $code) {
+                        $code = trim($code);
+                        if ($code !== '') {
+                            $allKaryawanCodes[$code] = true;
+                        }
+                    }
+                    foreach (explode(', ', (string) $row->perusahaan_all) as $pid) {
+                        $pid = trim($pid);
+                        if ($pid !== '') {
+                            $allPerusahaanIds[$pid] = true;
+                        }
+                    }
+                }
 
-            // Memetakan relasi data instruktur, sales, dan perusahaan (dengan pengaman jika kosong)
-            $sales_ids      = $row->sales_all ? explode(', ', $row->sales_all) : [];
-            $perusahaan_ids = $row->perusahaan_all ? explode(', ', $row->perusahaan_all) : [];
-            $instruktur_ids = $row->instruktur_all ? explode(', ', $row->instruktur_all) : [];
+                $karyawanMap = !empty($allKaryawanCodes)
+                    ? karyawan::select(['id', 'kode_karyawan', 'nama_lengkap'])
+                        ->whereIn('kode_karyawan', array_keys($allKaryawanCodes))
+                        ->get()
+                        ->keyBy('kode_karyawan')
+                    : collect();
 
-            $row->instruktur = karyawan::whereIn('kode_karyawan', $instruktur_ids)->get();
-            $row->sales      = karyawan::whereIn('kode_karyawan', $sales_ids)->get();
-            $row->perusahaan = Perusahaan::whereIn('id', $perusahaan_ids)->get();
+                $perusahaanMap = !empty($allPerusahaanIds)
+                    ? Perusahaan::select(['id', 'nama_perusahaan'])
+                        ->whereIn('id', array_keys($allPerusahaanIds))
+                        ->get()
+                        ->keyBy('id')
+                    : collect();
 
-            // Pembuatan string id_baru menggunakan tanggal yang sudah aman
-            $tgl     = Carbon::createFromFormat('Y-m-d', $tglAwal, 'Asia/Jakarta');
-            $metode  = strtolower(str_replace(' ', '', $row->metode_kelas));
-            $id_baru = $row->materi_key . 'ib' . $tgl->format('d') . 'ie' . $tgl->format('Y') . 'ie' . $tgl->format('m') . 'im' . $metode;
+                $combinedData = [];
 
-            // Ubah ke array lalu timpa tanggalnya agar di dalam 'items' juga tidak mundur 1 hari
-            $rowArray = $row->toArray();
-            $rowArray['tanggal_awal']  = $tglAwal;
-            $rowArray['tanggal_akhir'] = $tglAkhir;
+                foreach ($rows as $row) {
+                    $tglAwal  = $row->tanggal_awal_raw ?? Carbon::parse($row->getRawOriginal('tanggal_awal'))->format('Y-m-d');
+                    $tglAkhir = $row->tanggal_akhir_raw ?? Carbon::parse($row->getRawOriginal('tanggal_akhir'))->format('Y-m-d');
 
-            // Penyusunan format akhir data
-            $combinedData[] = [
-                'id_baru'       => $id_baru,
-                'id_all'        => $row->id_all,
-                'materi_key'    => $row->materi_key,
-                'nama_materi'   => $row->nama_materi,
-                'tanggal_awal'  => $tglAwal,
-                'tanggal_akhir' => $tglAkhir,
-                'total_pax'     => $row->total_pax ?? 0,
-                'isi_pax'       => $row->total_isi_pax ?? 0,
-                'metode_kelas'  => $row->metode_kelas,
-                'ruang'         => $row->ruang,
-                'items'         => [$rowArray],
-            ];
-        }
+                    $salesIds      = array_filter(array_map('trim', explode(', ', (string) $row->sales_all)));
+                    $perusahaanIds = array_filter(array_map('trim', explode(', ', (string) $row->perusahaan_all)));
+                    $instrukturIds = array_filter(array_map('trim', explode(', ', (string) $row->instruktur_all)));
+
+                    $row->instruktur = collect($instrukturIds)->map(fn ($k) => $karyawanMap->get($k))->filter()->values();
+                    $row->sales      = collect($salesIds)->map(fn ($k) => $karyawanMap->get($k))->filter()->values();
+                    $row->perusahaan = collect($perusahaanIds)->map(fn ($pid) => $perusahaanMap->get($pid))->filter()->values();
+
+                    $tgl     = Carbon::createFromFormat('Y-m-d', $tglAwal, 'Asia/Jakarta');
+                    $metode  = strtolower(str_replace(' ', '', $row->metode_kelas));
+                    $id_baru = $row->materi_key . 'ib' . $tgl->format('d') . 'ie' . $tgl->format('Y') . 'ie' . $tgl->format('m') . 'im' . $metode;
+
+                    $rowArray = $row->toArray();
+                    $rowArray['tanggal_awal']  = $tglAwal;
+                    $rowArray['tanggal_akhir'] = $tglAkhir;
+
+                    $combinedData[] = [
+                        'id_baru'       => $id_baru,
+                        'id_all'        => $row->id_all,
+                        'materi_key'    => $row->materi_key,
+                        'nama_materi'   => $row->nama_materi,
+                        'tanggal_awal'  => $tglAwal,
+                        'tanggal_akhir' => $tglAkhir,
+                        'total_pax'     => $row->total_pax ?? 0,
+                        'isi_pax'       => $row->total_isi_pax ?? 0,
+                        'metode_kelas'  => $row->metode_kelas,
+                        'ruang'         => $row->ruang,
+                        'items'         => [$rowArray],
+                    ];
+                }
+
+                return $combinedData;
+            }
+        );
 
         return response()->json([
             'data' => $combinedData
@@ -153,40 +194,69 @@ class RegisApiController extends Controller
         $tanggal_awal_str = $tanggal_awal->format('Y-m-d');
         $tanggal_akhir_str = $tanggal_akhir->format('Y-m-d');
 
-        // ✅ QUERY LENGKAP DIPASANG KEMBALI DI SINI
-        $query = RKM::with(['materi', 'peluang', 'perusahaan'])
-            ->join('materis', 'r_k_m_s.materi_key', '=', 'materis.id')
-            ->leftJoin('perusahaans', 'r_k_m_s.perusahaan_key', '=', 'perusahaans.id')
-            ->whereBetween('r_k_m_s.tanggal_awal', [$tanggal_awal_str, $tanggal_akhir_str])
-            ->whereNot('metode_kelas', 'Exam Only')
-            ->where('materis.id', $materi_key)
-            ->select(
-                DB::raw('GROUP_CONCAT(r_k_m_s.id SEPARATOR ", ") AS id'),
-                DB::raw('GROUP_CONCAT(r_k_m_s.id SEPARATOR ", ") AS id_all'),
-                DB::raw('GROUP_CONCAT(CONCAT(r_k_m_s.id, "|", IFNULL(r_k_m_s.perusahaan_key, ""), "|", IFNULL(perusahaans.nama_perusahaan, "")) SEPARATOR "||") AS pasangan'),
-                'r_k_m_s.materi_key',
-                'materis.nama_materi',
-                'r_k_m_s.ruang',
-                'r_k_m_s.metode_kelas',
-                'r_k_m_s.event',
-                'r_k_m_s.tanggal_awal'
-            )
-            ->groupBy(
-                'r_k_m_s.materi_key',
-                'materis.nama_materi',
-                'r_k_m_s.ruang',
-                'r_k_m_s.metode_kelas',
-                'r_k_m_s.event',
-                'r_k_m_s.tanggal_awal'
-            );
+        $cachedClass = CacheRegistry::rememberRkm(
+            'api_cek_peserta:' . md5($id),
+            300,
+            function () use ($materi_key, $tanggal_awal_str, $tanggal_akhir_str, $metode) {
+                $query = RKM::join('materis', 'r_k_m_s.materi_key', '=', 'materis.id')
+                    ->leftJoin('perusahaans', 'r_k_m_s.perusahaan_key', '=', 'perusahaans.id')
+                    ->whereBetween('r_k_m_s.tanggal_awal', [$tanggal_awal_str, $tanggal_akhir_str])
+                    ->whereNot('metode_kelas', 'Exam Only')
+                    ->where('materis.id', $materi_key)
+                    ->select(
+                        DB::raw('GROUP_CONCAT(r_k_m_s.id SEPARATOR ", ") AS id'),
+                        DB::raw('GROUP_CONCAT(r_k_m_s.id SEPARATOR ", ") AS id_all'),
+                        DB::raw('GROUP_CONCAT(CONCAT(r_k_m_s.id, "|", IFNULL(r_k_m_s.perusahaan_key, ""), "|", IFNULL(perusahaans.nama_perusahaan, "")) SEPARATOR "||") AS pasangan'),
+                        DB::raw('MAX(r_k_m_s.instruktur_key) AS instruktur_key'),
+                        'r_k_m_s.materi_key',
+                        'materis.nama_materi',
+                        'r_k_m_s.ruang',
+                        'r_k_m_s.metode_kelas',
+                        'r_k_m_s.event',
+                        'r_k_m_s.tanggal_awal'
+                    )
+                    ->groupBy(
+                        'r_k_m_s.materi_key',
+                        'materis.nama_materi',
+                        'r_k_m_s.ruang',
+                        'r_k_m_s.metode_kelas',
+                        'r_k_m_s.event',
+                        'r_k_m_s.tanggal_awal'
+                    );
 
-        if ($metode) {
-            $query->whereRaw('LOWER(REPLACE(r_k_m_s.metode_kelas, " ", "")) = ?', [$metode]);
-        }
+                if ($metode) {
+                    $query->whereRaw('LOWER(REPLACE(r_k_m_s.metode_kelas, " ", "")) = ?', [$metode]);
+                }
 
-        $data = $query->orderBy('r_k_m_s.tanggal_awal', 'asc')->first();
+                $data = $query->orderBy('r_k_m_s.tanggal_awal', 'asc')->first();
 
-        if (!$data) {
+                if (!$data) {
+                    return null;
+                }
+
+                $checkrkm = collect(explode('||', $data->pasangan ?? ''))
+                    ->filter()
+                    ->map(function ($item) {
+                        $parts = explode('|', $item);
+
+                        return [
+                            'id_rkm'          => $parts[0] ?? null,
+                            'perusahaan_id'   => $parts[1] ?? null,
+                            'nama_perusahaan' => $parts[2] ?? null,
+                        ];
+                    })
+                    ->values()
+                    ->all();
+
+                return [
+                    'kelas'          => $data->toArray(),
+                    'instruktur_key' => $data->instruktur_key,
+                    'check_rkm'      => $checkrkm,
+                ];
+            }
+        );
+
+        if (!$cachedClass) {
             return response()->json([
                 'status' => 'error',
                 'title'  => 'Mohon Maaf',
@@ -194,29 +264,16 @@ class RegisApiController extends Controller
             ], 404);
         }
 
-        $checkrkm = collect(explode('||', $data->pasangan ?? ''))
-            ->filter()
-            ->map(function ($item) {
-                $parts = explode('|', $item);
-
-                return [
-                    'id_rkm'          => $parts[0] ?? null,
-                    'perusahaan_id'   => $parts[1] ?? null,
-                    'nama_perusahaan' => $parts[2] ?? null,
-                ];
-            })
-            ->values();
-
         $maxId = Peserta::max('id');
         $countPeserta = $maxId ? $maxId + 1 : 1;
 
         return response()->json([
             'status' => 'success',
             'data'   => [
-                'kelas'         => $data,
+                'kelas'         => $cachedClass['kelas'],
                 'count_peserta' => $countPeserta,
-                'instruktur_key'=> $data->instruktur_key,
-                'check_rkm'     => $checkrkm,
+                'instruktur_key'=> $cachedClass['instruktur_key'],
+                'check_rkm'     => $cachedClass['check_rkm'],
             ],
         ], 200);
     }
@@ -225,8 +282,15 @@ class RegisApiController extends Controller
     {
         $email = strtolower(trim((string) $request->input('email')));
 
-        $peserta = Peserta::with('perusahaan')
-            ->whereRaw('LOWER(TRIM(email)) = ?', [$email])
+        if ($email === '') {
+            return response()->json([
+                'peserta' => null,
+                'perusahaan_key' => null,
+            ]);
+        }
+
+        $peserta = Peserta::with('perusahaan:id,nama_perusahaan')
+            ->where('email', $email)
             ->first();
 
         return response()->json([
@@ -237,17 +301,25 @@ class RegisApiController extends Controller
 
     public function cekRKM(Request $request)
     {
+        $id = $request->input('id');
+        if (empty($id)) {
+            return response()->json(['rkm' => []]);
+        }
+
         $startDate = Carbon::now()->startOfWeek()->toDateString();
         $endDate = Carbon::now()->endOfWeek()->toDateString();
-        $id = $request->input('id');
-        $peserta = Registrasi::with('peserta', 'rkm', 'materi')
-        ->where('id_peserta', $id)
-        ->whereHas('rkm', function ($query) use ($startDate, $endDate) {
-            $query->whereBetween('tanggal_awal', [$startDate, $endDate]);
-            $query->where('status', '0');
-            $query->whereNull('deleted_at');
-        })
-        ->get();
+        $peserta = Registrasi::with([
+            'peserta:id,nama,email',
+            'rkm:id,materi_key,perusahaan_key,tanggal_awal,tanggal_akhir,metode_kelas,event,status,deleted_at',
+            'materi:id,nama_materi',
+        ])
+            ->where('id_peserta', (string) $id)
+            ->whereHas('rkm', function ($query) use ($startDate, $endDate) {
+                $query->whereBetween('tanggal_awal', [$startDate, $endDate]);
+                $query->where('status', '0');
+                $query->whereNull('deleted_at');
+            })
+            ->get();
 
         return response()->json(['rkm' => $peserta]);
     }
@@ -281,7 +353,9 @@ class RegisApiController extends Controller
 
         try {
             // 1. Cari peserta awal (untuk menentukan perusahaan_key jika dari request kosong)
-            $pesertaAwal = Peserta::whereRaw('LOWER(TRIM(email)) = ?', [$email])->first();
+            $pesertaAwal = Peserta::select(['id', 'perusahaan_key'])
+                ->where('email', $email)
+                ->first();
             $perusahaan_key = $request->perusahaan_key ?? ($pesertaAwal->perusahaan_key ?? null);
 
             // 2. Cari RKM dari id_rkm atau fallback kode URL $id
@@ -376,7 +450,7 @@ class RegisApiController extends Controller
                 }
 
                 // Ambil semua ID peserta yang memiliki email ini
-                $pesertaList = Peserta::whereRaw('LOWER(TRIM(email)) = ?', [$email])
+                $pesertaList = Peserta::where('email', $email)
                     ->lockForUpdate()
                     ->get();
 
@@ -384,8 +458,8 @@ class RegisApiController extends Controller
 
                 // Cek apakah SALAH SATU dari ID peserta ber-email ini sudah terdaftar di RKM ini
                 if ($pesertaList->isNotEmpty()) {
-                    $sudahAda = Registrasi::whereIn('id_peserta', $pesertaList->pluck('id'))
-                        ->where('id_rkm', $lockedRkm->id)
+                    $sudahAda = Registrasi::whereIn('id_peserta', $pesertaList->pluck('id')->map(fn ($v) => (string) $v)->all())
+                        ->where('id_rkm', (string) $lockedRkm->id)
                         ->first();
 
                     if ($sudahAda) {
@@ -483,36 +557,36 @@ class RegisApiController extends Controller
             // 4. JALANKAN MOODLE & NOTIFIKASI SETELAH RESPONSE DIKIRIM KE USER
             // =========================================================================
             dispatch(function () use ($rkm, $peserta, $registrasi, $idKaryawan) {
-                // A. Proses Moodle
-                try {
-                    $moodle = app(MoodleService::class);
-                    if ($moodle) {
-                        $moodleUserId = $peserta->moodle_user_id;
+                // A. Proses Moodle (dikomentari sementara untuk keperluan testing)
+                // try {
+                //     $moodle = app(MoodleService::class);
+                //     if ($moodle) {
+                //         $moodleUserId = $peserta->moodle_user_id;
 
-                        if (!$moodleUserId) {
-                            $moodleUserId = $moodle->syncUser($peserta);
-                            if ($moodleUserId) {
-                                $peserta->update(['moodle_user_id' => $moodleUserId]);
-                            }
-                        }
+                //         if (!$moodleUserId) {
+                //             $moodleUserId = $moodle->syncUser($peserta);
+                //             if ($moodleUserId) {
+                //                 $peserta->update(['moodle_user_id' => $moodleUserId]);
+                //             }
+                //         }
 
-                        $courseId = $moodle->findCourse(
-                            $rkm->materi?->nama_materi ?? '',
-                            $rkm->perusahaan?->nama_perusahaan
-                        );
+                //         $courseId = $moodle->findCourse(
+                //             $rkm->materi?->nama_materi ?? '',
+                //             $rkm->perusahaan?->nama_perusahaan
+                //         );
 
-                        if ($moodleUserId && $courseId !== null) {
-                            $moodle->enroll((int) $moodleUserId, (int) $courseId);
-                            $registrasi->update(['moodle_course_id' => $courseId]);
-                        }
-                    }
-                } catch (\Throwable $e) {
-                    Log::error('Background Moodle sync/enroll error: ' . $e->getMessage(), [
-                        'participant_id'  => $peserta->id,
-                        'registration_id' => $registrasi->id,
-                        'exception'       => get_class($e),
-                    ]);
-                }
+                //         if ($moodleUserId && $courseId !== null) {
+                //             $moodle->enroll((int) $moodleUserId, (int) $courseId);
+                //             $registrasi->update(['moodle_course_id' => $courseId]);
+                //         }
+                //     }
+                // } catch (\Throwable $e) {
+                //     Log::error('Background Moodle sync/enroll error: ' . $e->getMessage(), [
+                //         'participant_id'  => $peserta->id,
+                //         'registration_id' => $registrasi->id,
+                //         'exception'       => get_class($e),
+                //     ]);
+                // }
 
                 // B. Proses Kirim Notifikasi
                 try {

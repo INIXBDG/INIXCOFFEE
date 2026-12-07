@@ -464,6 +464,18 @@ class KoordinasiOfficeBoyController extends Controller
 
     public function webhook(Request $request)
     {
+        $webhookSecret = (string) config('services.telegram_koordinasi_ob.webhook_secret', '');
+        $providedSecret = (string) $request->header('X-Telegram-Bot-Api-Secret-Token', '');
+
+        if ($webhookSecret === '') {
+            if (app()->isProduction()) {
+                Log::error('TELEGRAM_KOORDINASI_OB_WEBHOOK_SECRET belum dikonfigurasi pada production.');
+                return response()->json(['message' => 'Webhook secret not configured'], 500);
+            }
+        } elseif (!hash_equals($webhookSecret, $providedSecret)) {
+            return response()->json(['message' => 'Unauthorized'], 401);
+        }
+
         $update = $request->all();
 
         if (!isset($update['callback_query']['data'])) {

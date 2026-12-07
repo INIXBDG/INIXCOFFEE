@@ -74,6 +74,7 @@ class Kernel extends HttpKernel
         'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
         'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
         'api.basic' => \App\Http\Middleware\ApiBasicAuth::class,
+        'api.website' => \App\Http\Middleware\VerifyExternalWebApi::class,
         'logviewer.access' => \App\Http\Middleware\LogViewerAccessMiddleware::class,
     ];
 }

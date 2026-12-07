@@ -1291,21 +1291,7 @@ class examController extends Controller
             NotificationFacade::send($user, new updateExamNotification($dataExam, $pathExam, $user->id));
         }
 
-        try {
-            Http::withHeaders([
-                'Accept' => 'application/json',
-                'X-Webhook-Secret' => 'RAHASIA_KITA',
-            ])->post('https://inixindobdg.co.id/api/new-ticket-notification', [
-                'ticket_id' => $ticket->ticket_id,
-                'nama_karyawan' => $ticket->nama_karyawan,
-                'divisi' => $ticket->divisi,
-                'kategori' => $ticket->kategori,
-                'keperluan' => $ticket->keperluan,
-                'detail_kendala' => $ticket->detail_kendala,
-            ]);
-        } catch (\Exception $e) {
-            Log::error('Gagal mengirim webhook: '.$e->getMessage());
-        }
+        app(\App\Services\TicketTelegramService::class)->sendNewTicketNotification($ticket);
 
         return redirect()->back()->with(['success' => 'Pengajuan berhasil dibuat, alur tiket dan notifikasi ganda telah dijalankan.']);
     }

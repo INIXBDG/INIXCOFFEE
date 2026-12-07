@@ -246,10 +246,26 @@ class ChartController extends Controller
         $feedbacks = Nilaifeedback::with('rkm', 'rkm.instruktur')->whereYear('created_at', $year)->get();
         $totalFeedbacks = $feedbacks->count();
         $ratarata_feedback = [
-            'materi' => $feedbacks->avg(fn($feedback) => ($feedback->M1 + $feedback->M2 + $feedback->M3 + $feedback->M4) / 4) ?? 0,
-            'pelayanan' => $feedbacks->avg(fn($feedback) => ($feedback->P1 + $feedback->P2 + $feedback->P3 + $feedback->P4 + $feedback->P5 + $feedback->P6 + $feedback->P7) / 7) ?? 0,
-            'fasilitas' => $feedbacks->avg(fn($feedback) => ($feedback->F1 + $feedback->F2 + $feedback->F3 + $feedback->F4 + $feedback->F5) / 5) ?? 0,
-            'instruktur' => $feedbacks->avg(fn($feedback) => ($feedback->I1 + $feedback->I2 + $feedback->I3 + $feedback->I4 + $feedback->I5 + $feedback->I6 + $feedback->I7 + $feedback->I8) / 8) ?? 0,
+            'materi' => $feedbacks->avg(fn ($feedback) => Nilaifeedback::averageNumeric([
+                $feedback->M1, $feedback->M2, $feedback->M3, $feedback->M4,
+            ], 4)) ?? 0,
+            'pelayanan' => $feedbacks->avg(function ($feedback) {
+                $values = [
+                    $feedback->P1, $feedback->P2, $feedback->P3, $feedback->P4,
+                    $feedback->P5, $feedback->P6, $feedback->P7,
+                ];
+                if (Nilaifeedback::supportsP8($feedback->rkm)) {
+                    $values[] = $feedback->P8;
+                }
+                return Nilaifeedback::averageNumeric($values, 4);
+            }) ?? 0,
+            'fasilitas' => $feedbacks->avg(fn ($feedback) => Nilaifeedback::averageNumeric([
+                $feedback->F1, $feedback->F2, $feedback->F3, $feedback->F4, $feedback->F5,
+            ], 4)) ?? 0,
+            'instruktur' => $feedbacks->avg(fn ($feedback) => Nilaifeedback::averageNumeric([
+                $feedback->I1, $feedback->I2, $feedback->I3, $feedback->I4,
+                $feedback->I5, $feedback->I6, $feedback->I7, $feedback->I8,
+            ], 4)) ?? 0,
         ];
     
         $ratarata_feedback = array_map(fn($value) => round($value, 1), $ratarata_feedback);

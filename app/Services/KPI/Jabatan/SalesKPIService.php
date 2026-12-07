@@ -460,17 +460,17 @@ class SalesKPIService
 
         if (empty($allowedUsernames)) return 0;
 
-        $response = Http::get('https://inixcoffee.inixindobdg.co.id/api/moodle-grades-sharingknowledge');
-        if (!$response->successful()) {
+        try {
+            $result = app(\App\Http\Controllers\MoodleApiController::class)->fetchGradesSharingKnowledgeData();
+        } catch (\Throwable $e) {
             return 0;
         }
 
-        $dataKnowledge = json_decode($response->body(), true);
-        if (json_last_error() !== JSON_ERROR_NONE || !isset($dataKnowledge['data']['data'])) {
+        if (!$result['ok'] || !isset($result['data']['data']) || !is_array($result['data']['data'])) {
             return 0;
         }
 
-        $collection = collect($dataKnowledge['data']['data'])->map(function ($row) {
+        $collection = collect($result['data']['data'])->map(function ($row) {
             if (isset($row['username'])) {
                 $row['username'] = strtolower(trim($row['username']));
             }
@@ -538,16 +538,15 @@ class SalesKPIService
         }
 
         try {
-            $response = Http::get('https://inixcoffee.inixindobdg.co.id/api/moodle-grades-sharingknowledge');
-            if (!$response->successful()) {
+            $result = app(\App\Http\Controllers\MoodleApiController::class)->fetchGradesSharingKnowledgeData();
+            if (!$result['ok']) {
                 return $this->getDefaultDetailResponse();
             }
-            $dataKnowledge = json_decode($response->body(), true);
-        } catch (\Exception $e) {
+            $moodleData = $result['data']['data'] ?? null;
+        } catch (\Throwable $e) {
             return $this->getDefaultDetailResponse();
         }
 
-        $moodleData = $dataKnowledge['data']['data'] ?? null;
         if (empty($moodleData) || !is_array($moodleData)) {
             return $this->getDefaultDetailResponse();
         }

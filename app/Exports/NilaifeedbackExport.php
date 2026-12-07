@@ -42,6 +42,7 @@ class NilaifeedbackExport implements FromArray, WithHeadings
             'Pelayanan 5',
             'Pelayanan 6',
             'Pelayanan 7',
+            'Pelayanan 8',
             'Fasilitas laboratorium 1',
             'Fasilitas laboratorium 2',
             'Fasilitas laboratorium 3',
