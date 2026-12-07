@@ -169,9 +169,6 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
                         response.grade = daftarTarget.length ? KpiGrade.calc(response.rata_rata_progress) : null;
                     }
 
-                    console.log('jabatanUser:', jabatanUser, 'isKoordinator:', isKoordinator);
-                    console.log('targets after filter:', daftarTarget.map(t => t.judul));
-
                     updateHeader(response);
                     updateStats(response);
                     updateCharts(statistik, response.distribusi_status);
@@ -207,24 +204,14 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
         if (statusPieChart) statusPieChart.destroy();
 
         const targetLabels = statistikTargets.map(item => item.judul.length > 20 ? item.judul.substring(0, 20) + '...' : item.judul);
-        const targetProgress = statistikTargets.map(item => {
-            if ((item.tipe_target === "rupiah" || item.tipe_target === "angka") && item.target > 0) {
-                return Number(fmt1((item.progress / item.target) * 100));
-            }
-            return Number(fmt1(item.progress));
-        });
+        const targetProgress = statistikTargets.map(item => Number(fmt1(item.achievement_percent ?? 0)));
 
-        const backgroundColors = statistikTargets.map(item => {
-            let progress = item.progress || 0;
-            if (progress === 0) return 'rgba(254, 215, 24, 0.7)';
-            if (item.tipe_target === "rupiah") {
-                let percent = item.target ? (progress / item.target) * 100 : 0;
-                return percent >= 100 ? 'rgba(40, 207, 180, 0.7)' : 'rgba(254, 124, 150, 0.7)';
-            }
-            return progress >= item.target ? 'rgba(40, 207, 180, 0.7)' : 'rgba(254, 124, 150, 0.7)';
+        const solidColors = statistikTargets.map(item => {
+            const a = Number(item.achievement_percent ?? 0);
+            return a === 0 ? '#94a3b8' : KpiGrade.color(a).solid; 
         });
-
-        const borderColors = backgroundColors.map(c => c.replace('0.7', '1'));
+        const backgroundColors = solidColors.map(c => c + 'b3');
+        const borderColors = solidColors;
 
         const performanceCtx = document.getElementById('performanceChart');
         if (performanceCtx) {
@@ -260,7 +247,7 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
                     labels: pieLabels,
                     datasets: [{
                         data: pieData,
-                        backgroundColor: ['#28CFB4', '#FE7C96', '#FED718'],
+                        backgroundColor: ['#6366f1', '#f43f5e', '#a5b4fc', '#cbd5e1'],
                         borderWidth: 0,
                         hoverOffset: 8
                     }]
@@ -275,6 +262,81 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
         }
     }
 
+    const pct1 = (v) => fmt1(v).replace('.', ',');
+
+    function formatTargetText(t) {
+        if (t.tipe_target === 'rupiah') return 'Rp ' + Number(t.target).toLocaleString('id-ID');
+        if (t.tipe_target === 'persen') return t.target + '%';
+        return t.target;
+    }
+
+    function formatRealisasiText(t) {
+        if (t.tipe_target === 'rupiah') return 'Rp ' + Number(t.progress).toLocaleString('id-ID');
+        if (t.tipe_target === 'angka') return t.progress;
+        return fmt1(t.progress) + '%';
+    }
+
+    function ensurePenjelasanModal() {
+        if (document.getElementById('modalPenjelasanProgress')) return;
+        document.body.insertAdjacentHTML('beforeend', `
+            <div class="modal fade" id="modalPenjelasanProgress" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content border-0 rounded-4">
+                        <div class="modal-header border-0 pb-0">
+                            <h5 class="modal-title fw-bold">Cara membaca pencapaian</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body" id="penjelasanProgressBody"></div>
+                        <div class="modal-footer border-0">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Mengerti</button>
+                        </div>
+                    </div>
+                </div>
+            </div>`);
+    }
+
+    function bukaPenjelasanProgress(id) {
+        const t = allTargetsData.find(x => String(x.id) === String(id));
+        if (!t) return;
+        ensurePenjelasanModal();
+
+        const ach = Number(t.achievement_percent ?? 0);
+        const g = hitungGrade(ach);
+        const gi = KpiGrade.color(ach);
+
+        const skala = GRADE_SCALE.map(r =>
+            `<li>${r.grade}${r.level ? ' (' + r.level + ')' : ''}: capaian ${r.min}% ke atas, ${r.label}</li>`
+        ).join('');
+
+        document.getElementById('penjelasanProgressBody').innerHTML = `
+            <div class="fw-semibold mb-3">${t.judul}</div>
+            <div class="row g-2 mb-3 text-center">
+                <div class="col-4"><div class="border rounded-3 p-2"><div class="small text-muted">Target</div><div class="fw-bold">${formatTargetText(t)}</div></div></div>
+                <div class="col-4"><div class="border rounded-3 p-2"><div class="small text-muted">Realisasi</div><div class="fw-bold">${formatRealisasiText(t)}</div></div></div>
+                <div class="col-4"><div class="border rounded-3 p-2"><div class="small text-muted">Capaian</div><div class="fw-bold" style="color:${gi.text}">${pct1(ach)}%</div></div></div>
+            </div>
+            <ul class="small ps-3 mb-3">
+                <li class="mb-1"><b>Target</b>: angka yang ingin dicapai pada periode ini.</li>
+                <li class="mb-1"><b>Realisasi</b>: angka yang sudah tercapai sampai hari ini.</li>
+                <li class="mb-1"><b>Capaian</b>: seberapa dekat realisasi dengan target. 100% berarti target terpenuhi.</li>
+                <li><b>Grade</b>: nilai huruf dari capaian. Untuk target ini grade-nya <b>${g.grade}</b> (${g.label}).</li>
+            </ul>
+            <div class="small fw-semibold mb-1">Skala grade</div>
+            <ul class="small ps-3 mb-3">${skala}</ul>
+            <div class="small text-muted">Untuk target yang makin kecil makin baik (misalnya batas biaya) atau yang hitungannya khusus, capaian tidak selalu sama dengan realisasi dibagi target. Buka detail target untuk melihat rumus lengkapnya.</div>`;
+
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalPenjelasanProgress')).show();
+    }
+
+    // Capture phase agar klik "?" tidak ikut membuka modal detail target
+    document.addEventListener('click', function (e) {
+        const el = e.target.closest('.info-progress');
+        if (!el) return;
+        e.preventDefault();
+        e.stopPropagation();
+        bukaPenjelasanProgress(el.dataset.id);
+    }, true);
+
     function updateTargetCards(targets) {
         const container = $('#targetCardContainer');
         if (!targets || targets.length === 0) {
@@ -284,60 +346,52 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
 
         let html = '';
         targets.forEach(target => {
-            let progressBarColor = target.progress >= target.target ? 'bg-success' : 'bg-primary';
-            let statusBadgeColor = target.status === 'Selesai' ? 'bg-success' : 'bg-warning text-dark';
-            let cardBorderColor = target.progress >= 75 ? 'border-success' : (target.progress >= 50 ? 'border-primary' : 'border-warning');
-
-            let perubahanProgressRupiah = (target.tipe_target === 'rupiah' || target.tipe_target === 'angka')
-                ? (target.progress / target.target) * 100
-                : target.progress;
-
-            let targetChange = target.tipe_target === "rupiah" ? "Rp " + Number(target.target).toLocaleString("id-ID") :
-                               (target.tipe_target === "persen" ? target.target + "%" : target.target);
-
-            let realisasiChange = target.tipe_target === "rupiah" ? "Rp " + Number(target.progress).toLocaleString("id-ID") :
-                                  (target.tipe_target === "angka" ? target.progress : fmt1(target.progress) + "%");
-
-            let buttonIsiForm = allowedAssistantRoutes.includes(target.asistant_route) ? 'true' : '';
+            const ach = Number(target.achievement_percent ?? 0);
+            const gi = KpiGrade.color(ach);
+            const g = hitungGrade(ach);
+            const gradeBadge = KpiGrade.badge(KpiGrade.calc(ach), { nama: target.judul, kind: 'target' });
+            const buttonIsiForm = allowedAssistantRoutes.includes(target.asistant_route) ? 'true' : '';
+            const lebar = Math.max(0, Math.min(100, ach));
+            const desc = String(target.deskripsi || '').trim();
+            const adaDesc = desc.length > 1;
 
             html += `
                 <div class="col-12 col-sm-6 col-lg-4 mb-4">
-                    <div class="target-card border-start border-4 ${cardBorderColor}">
+                    <div class="target-card">
                         ${buttonIsiForm ? `<button type="button" class="action-btn buttonForm" data-id="${target.id}" data-value="${target.manual_value}" data-route="${target.asistant_route}" data-bs-toggle="modal" data-bs-target="#modalFormManual" title="Isi Data"><i class="fa-solid fa-file-pen"></i></button>` : ''}
-                        <button type="button" class="btn btn-link p-0 text-start w-100 h-100 text-decoration-none buttonDetailTarget" data-id="${target.id}" data-bs-toggle="modal" data-bs-target="#detailTargetModal" style="outline: none;">
+                        <button type="button" class="btn btn-link p-0 text-start w-100 h-100 text-decoration-none buttonDetailTarget" data-id="${target.id}" data-bs-toggle="modal" data-bs-target="#detailTargetModal" style="outline:none;">
                             <div class="card-body-inner">
-                                <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
-                                    <span class="badge bg-primary bg-opacity-10 text-primary status-badge">${target.periode}</span>
-                                    <span class="badge ${statusBadgeColor} status-badge">${target.status}</span>
-                                </div>
-                                <h6 class="fw-bold text-dark mb-2 lh-base title-badge">${target.judul}</h6>
-                                <p class="text-muted small mb-3" style="display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 40px;">${target.deskripsi || 'Tidak ada deskripsi'}</p>
-                                <div class="mt-auto">
-                                    <div class="mb-3">
-                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <small class="text-muted fw-semibold" style="font-size: 0.8rem;">Progress</small>
-                                            <small class="fw-bold text-primary" style="font-size: 0.8rem;">${target.progress_display}</small>
+                                <div class="small text-secondary mb-2">${target.periode} · ${target.status}</div>
+                                <h6 class="fw-bold text-dark lh-base mb-2" style="min-height:2.6em;">${target.judul}</h6>
+                                ${adaDesc ? `<p class="text-secondary small mb-2" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${desc}</p>` : ''}
+
+                                <div class="mt-auto pt-3">
+                                    <div class="d-flex justify-content-between align-items-end mb-2">
+                                        <div>
+                                            <div class="small text-secondary">Realisasi</div>
+                                            <div class="fw-bold" style="font-size:1.75rem;line-height:1.1;color:${gi.text};">${formatRealisasiText(target)}</div>
                                         </div>
-                                        <div class="progress">
-                                            <div class="progress-bar ${progressBarColor}" role="progressbar" style="width: ${perubahanProgressRupiah}%"></div>
+                                        <div class="text-end">
+                                            ${gradeBadge}
+                                            <div class="small text-secondary mt-1">${g.label}</div>
                                         </div>
                                     </div>
-                                    <div class="row g-2 pt-2 border-top">
-                                        <div class="col-6">
-                                            <small class="text-muted d-block" style="font-size: 0.75rem;">Target</small>
-                                            <strong class="text-dark" style="font-size: 0.9rem;">${targetChange}</strong>
-                                        </div>
-                                        <div class="col-6 text-end">
-                                            <small class="text-muted d-block" style="font-size: 0.75rem;">Realisasi</small>
-                                            <strong class="text-primary" style="font-size: 0.9rem;">${realisasiChange}</strong>
+                                    <div class="progress mb-3" style="height:8px;">
+                                        <div class="progress-bar" role="progressbar" style="width:${lebar}%;background:${gi.solid};"></div>
+                                    </div>
+                                    <div class="d-flex justify-content-between small">
+                                        <div><span class="text-secondary">Target</span> <strong class="text-dark ms-1">${formatTargetText(target)}</strong></div>
+                                        <div>
+                                            <span class="text-secondary">Pencapaian</span>
+                                            <span class="info-progress ms-1" role="button" tabindex="0" data-id="${target.id}" title="Apa artinya?" style="cursor:pointer;"><i class="fa-regular fa-circle-question"></i></span>
+                                            <strong class="ms-1" style="color:${gi.text};">${pct1(ach)}%</strong>
                                         </div>
                                     </div>
                                 </div>
                             </div>
                         </button>
                     </div>
-                </div>
-            `;
+                </div>`;
         });
         container.html(html);
     }
@@ -479,13 +533,10 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
                         function isDateAfter(date1, date2) { return new Date(date1) > new Date(date2); }
 
                         const dataDetail = data.data_detail || {};
-                        const progressVal = dataDetail.progress ?? 0;
-                        const targetVal   = data.nilai_target ?? 0;
-
-                        const isInverse = dataDetail.is_inverse === true;
-                        const capai = isInverse
-                            ? progressVal <= targetVal
-                            : progressVal >= targetVal;
+                        const achievement = Number(data.achievement ?? 0);
+                        const isInverse   = data.is_inverse === true;
+                        const capai       = achievement >= 100;
+                        const gi          = KpiGrade.color(achievement);
 
                         let Tercapai;
                         if (isDateBefore(dateNow, startOfYear)) {
@@ -514,16 +565,7 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
 
                         let bgCard = Tercapai === "Mencapai Target" ? "success" : Tercapai === "Target Gagal" ? "danger" : Tercapai === "Sedang Berjalan" ? "warning" : "secondary";
 
-                        let FormatedProgress = 0;
-                        if (data.nilai_target && data.nilai_target > 0) {
-                            if (data.tipe_target === "rupiah") {
-                                FormatedProgress = Math.min((data.data_detail.progress / data.nilai_target) * 100, 100).toFixed(1);
-                            } else if (data.tipe_target === "angka") {
-                                FormatedProgress = ((data.data_detail.progress / data.nilai_target) * 100).toFixed(1);
-                            } else {
-                                FormatedProgress = Math.min(data.data_detail.progress, 100).toFixed(1);
-                            }
-                        }
+                        const FormatedProgress = Math.min(100, achievement).toFixed(1);
 
                         const contents = KpiDetail.buildContents(data, 'personal');
 
@@ -540,17 +582,25 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
                                                 <div class="card-body">
                                                     <div class="d-flex justify-content-between align-items-center mb-3">
                                                         <span class="badge bg-primary">${data.jangka_target}</span>
-                                                        <span class="badge bg-${bgCard}">${Tercapai}</span>
+                                                        ${KpiGrade.pill(achievement, Tercapai, { nama: data.judul, kind: 'target' })}
                                                     </div>
                                                     <div class="row text-center mb-3">
                                                         <div class="col"><small class="text-muted d-block">Target</small><h4 class="fw-bold mb-0" style="font-size: 25px">${targetValue}</h4></div>
-                                                        <div class="col"><small class="text-muted d-block">Progress</small><h1 class="fw-bold text-${bgCard} mb-0" style="font-size: 55px;">${progressValue}</h1></div>
+                                                        <div class="col"><small class="text-muted d-block">Realisasi</small><h1 class="fw-bold mb-0" style="font-size: 55px;color:${gi.text}">${progressValue}</h1></div>
                                                         <div class="col"><small class="text-muted d-block">Gap</small><h4 class="fw-bold text-danger mb-0" style="font-size: 25px">${isInverse ? gapValue : `-${gapValue}`}</h4></div>
                                                     </div>
-                                                    <div class="position-relative mb-3">
-                                                        <div class="progress" style="height:18px;"><div class="progress-bar bg-${bgCard} progress-bar-striped progress-bar-animated" style="width: ${FormatedProgress}%"></div></div>
-                                                        <div class="position-absolute bg-light top-0" style="left:${data.nilai_target}%; height:18px; width:2px;"></div>
+                                                    <div class="d-flex justify-content-between align-items-end mb-1 flex-wrap gap-1">
+                                                        <div>
+                                                            <span class="text-muted small">Pencapaian</span>
+                                                            <span class="fw-bold fs-5 ms-1" style="color:${gi.text}">${fmt1(achievement)}%</span>
+                                                        </div>
+                                                        <div class="small text-muted">
+                                                            Realisasi <strong class="text-dark">${progressValue}</strong>
+                                                            dari target <strong class="text-dark">${targetValue}</strong>
+                                                        </div>
                                                     </div>
+                                                    <div class="position-relative mb-3">
+                                                    <div class="progress" style="height:18px;"><div class="progress-bar progress-bar-striped" style="width:${FormatedProgress}%;background:${gi.solid}"></div></div>                                                    </div>
                                                     <div class="text-muted mb-4"><i class="fa-solid fa-calendar-days me-1"></i> Deadline: <strong>${data.tenggat_waktu}</strong></div>
                                                     <div class="row g-4">
                                                         <div class="col-md-6">

@@ -65,7 +65,6 @@
                 <th width="6%">Satuan</th>
                 <th width="11%">Notes</th>
                 <th width="9%">PIC</th>
-                <th width="8%">Updated</th>
                 <th width="5%">Bukti</th>
             </tr>
         </thead>
@@ -83,10 +82,10 @@
                     <td>{{ $item->satuan }}</td>
                     <td>{{ $item->notes ?? '-' }}</td>
                     <td>{{ $item->picData?->nama_lengkap ?? '-' }}</td>
-                    <td>{{ $item->updated_at?->format('d/m/Y H:i') ?? '-' }}</td>
-                    <td>
-                        @if ($item->latestBukti?->bukti_url)
-                            <a href="{{ $item->latestBukti->bukti_url }}">Lihat</a>
+                    <td style="text-align:center">
+                        @php $img = \App\Support\BuktiImage::dataUri($item->latestBukti?->bukti, 80); @endphp
+                        @if ($img)
+                            <img src="{{ $img }}" style="max-width:45px;max-height:45px">
                         @else
                             -
                         @endif

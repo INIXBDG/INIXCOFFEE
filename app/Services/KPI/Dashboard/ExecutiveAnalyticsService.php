@@ -5,6 +5,7 @@ namespace App\Services\KPI\Dashboard;
 use App\Models\karyawan;
 use App\Models\nilaiKPI;
 use App\Models\targetKPI;
+use App\Support\KPI\AchievementCalculator;
 use App\Traits\KPIResolverTrait;
 use Carbon\Carbon;
 
@@ -135,7 +136,7 @@ class ExecutiveAnalyticsService
         $allPoints = [];
 
         foreach ($employees as $emp) {
-            $kpiTargets = targetKPI::with(['detailTargetKPI.detailPersonKPI'])
+            $kpiTargets = targetKPI::with(['detailTargetKPI.detailPersonKPI', 'detailTargetKPI.dataTarget'])
                 ->whereYear('created_at', $tahun)
                 ->whereHas('detailTargetKPI.detailPersonKPI', fn($q) => $q->where('id_karyawan', $emp->id))
                 ->get();
@@ -162,7 +163,9 @@ class ExecutiveAnalyticsService
                         if (!$result || !isset($result['progress'])) continue;
 
                         $rawProgress = $this->normalizeNumber($result['progress']);
-                        $percent = $this->normalizeToAchievement($rawProgress, $detail->tipe_target, $detail->nilai_target);
+                        $route   = strtolower($detail->dataTarget?->asistant_route ?? '');
+                        $hasData = isset($result['jumlah_dinilai']) ? ((float) $result['jumlah_dinilai'] > 0) : null;
+                        $percent = $this->normalizeToAchievement($rawProgress, $detail->tipe_target, $detail->nilai_target, $route, $hasData);
                         $progressValues[] = $percent;
                     }
                 }
@@ -297,43 +300,36 @@ class ExecutiveAnalyticsService
     {
         $progressData = [];
         $processedTargets = [];
+        $allowedIds = $this->getKaryawanIdsFromFilters($filters);   // sekali saja
 
         foreach ($targets as $target) {
             foreach ($target->detailTargetKPI as $detail) {
-                $assignedPersons = $detail->detailPersonKPI
-                    ->whereIn('id_karyawan', $this->getKaryawanIdsFromFilters($filters))
-                    ->groupBy('id_karyawan');
-
+                $assignedPersons = $detail->detailPersonKPI->whereIn('id_karyawan', $allowedIds)->groupBy('id_karyawan');
                 if ($assignedPersons->isEmpty()) continue;
+
+                $route = strtolower($detail->dataTarget?->asistant_route ?? '');
 
                 foreach ($assignedPersons as $personId => $assignments) {
                     $targetKey = $target->id . '_' . $detail->id . '_' . $personId;
                     if (isset($processedTargets[$targetKey])) continue;
                     $processedTargets[$targetKey] = true;
 
-                    // Menggunakan trait KPIResolverTrait
                     $result = $this->getCalculationByRoute($target, $personId);
-
                     if (!$result || !isset($result['progress'])) continue;
 
-                    $rawProgress = $this->normalizeNumber($result['progress']);
-                    $percent = $this->normalizeToAchievement($rawProgress, $detail->tipe_target, $detail->nilai_target);
+                    foreach (($result['monthly_progress'] ?? []) as $month => $mp) {
+                        if (!is_numeric($mp)) continue;
 
-                    $monthlyProgress = $result['monthly_progress'] ?? [];
-
-                    foreach ($monthlyProgress as $month => $mp) {
-                        if (is_numeric($mp) && $mp >= 0 && $mp <= 100) {
-                            $progressData[] = [
-                                'target_id' => $target->id,
-                                'employee_id' => $personId,
-                                'divisi' => $detail->divisi ?? null,
-                                'jabatan' => $detail->jabatan ?? null,
-                                'period' => $month,
-                                'period_type' => 'monthly',
-                                'progress' => max(0, (float) $mp),
-                                'created_at' => $target->created_at
-                            ];
-                        }
+                        $progressData[] = [
+                            'target_id'   => $target->id,
+                            'employee_id' => $personId,
+                            'divisi'      => $detail->divisi ?? null,
+                            'jabatan'     => $detail->jabatan ?? null,
+                            'period'      => $month,
+                            'period_type' => 'monthly',
+                            'progress'    => $this->normalizeToAchievement($mp, $detail->tipe_target, $detail->nilai_target, $route),
+                            'created_at'  => $target->created_at,
+                        ];
                     }
                 }
             }
@@ -347,16 +343,9 @@ class ExecutiveAnalyticsService
         return (float) str_replace(',', '', $value);
     }
 
-    private function normalizeToAchievement($rawValue, $tipeTarget, $nilaiTarget): float
+    private function normalizeToAchievement($raw, $tipe, $target, ?string $route = null, ?bool $hasData = null): float
     {
-        $raw = (float) $rawValue;
-        $target = (float) $nilaiTarget;
-
-        if ($target > 0 && in_array($tipeTarget, ['rupiah', 'angka'], true)) {
-            $raw = ($raw / $target) * 100;
-        }
-
-        return round(max(0, min(100, $raw)), 2);
+        return AchievementCalculator::toAchievement($raw, $tipe, $target, $route, $hasData);
     }
 
     private function calculateTrendMetrics($progressData, $granularity)

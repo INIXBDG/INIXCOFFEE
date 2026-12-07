@@ -165,8 +165,110 @@
                 word-break: break-word;
             }
         }
+
+        .tab-content,
+        .tab-pane {
+            min-width: 0;
+        }
+
+        .stock-card {
+            max-width: 100%;
+            overflow: hidden;
+        }
+
+        .table-responsive {
+            max-width: 100%;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        #myTab {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            overflow-y: hidden;
+            white-space: nowrap;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        #myTab::-webkit-scrollbar {
+            display: none;
+        }
+
+        #myTab .nav-item {
+            flex: 0 0 auto;
+        }
+
+        @media (max-width: 768px) {
+            .stock-card {
+                padding: 12px;
+                border-radius: 12px;
+            }
+
+            #filterStock,
+            #filterLog,
+            #filterKeluar,
+            #filterSemuaKeluar,
+            #searchKeluar,
+            #tglDariKeluar,
+            #tglSampaiKeluar {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+            }
+
+            .filter-bar>*,
+            .filter-bar>div>* {
+                flex: 1 1 100%;
+            }
+
+            .filter-bar .btn {
+                width: 100%;
+            }
+
+            .toast-notification {
+                left: 10px;
+                right: 10px;
+                top: 10px;
+                min-width: 0;
+            }
+
+            .dt-container .dt-layout-row,
+            .dt-container .row {
+                flex-direction: column;
+                align-items: stretch;
+                gap: .5rem;
+            }
+
+            .dt-container .dt-layout-cell,
+            .dt-container .dt-search,
+            .dt-container .dt-length,
+            .dt-container .dt-info,
+            .dt-container .dt-paging {
+                text-align: left !important;
+                width: 100%;
+            }
+
+            .dt-container .dt-search input {
+                width: 100% !important;
+                margin-left: 0 !important;
+            }
+
+            .dt-container .pagination {
+                flex-wrap: wrap;
+                justify-content: flex-start;
+            }
+
+            .table th,
+            .table td {
+                font-size: 13px;
+            }
+
+            .modal-dialog {
+                margin: .5rem;
+            }
+        }
     </style>
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
             <h4 class="fw-bold mb-1">Stock Opname Barang</h4>
             <small class="text-muted">
@@ -187,10 +289,14 @@
             <button class="nav-link" id="keluar-tab" data-bs-toggle="tab" data-bs-target="#keluar" type="button"
                 role="tab" aria-controls="keluar" aria-selected="false">Form Stock Keluar</button>
         </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="semuakeluar-tab" data-bs-toggle="tab" data-bs-target="#semuakeluar" type="button"
+                role="tab" aria-controls="semuakeluar" aria-selected="false">Riwayat Barang Keluar</button>
+        </li>
     </ul>
     <div class="tab-content" id="myTabContent">
         <div class="tab-pane fade show active" id="home" role="tabpanel" aria-labelledby="home-tab">
-            <div class="d-flex gap-2 mb-2">
+            <div class="filter-bar d-flex gap-2 mb-2 flex-wrap align-items-center">
                 <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalTambahBarang">
                     <i class="fas fa-plus"></i> Tambah Barang
                 </button>
@@ -202,6 +308,7 @@
                     <i class="fas fa-file-pdf"></i>
                     Export PDF
                 </a>
+                <select id="filterStock" class="form-select ms-md-auto" style="width:auto;min-width:200px"></select>
             </div>
             <div class="stock-card">
                 <div class="table-responsive">
@@ -231,9 +338,9 @@
             </div>
         </div>
         <div class="tab-pane fade" id="profile" role="tabpanel" aria-labelledby="profile-tab">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <div></div>
-                <div class="d-flex gap-2">
+            <div class="filter-bar d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <select id="filterLog" class="form-select" style="width:auto;min-width:200px"></select>
+                <div class="d-flex gap-2 flex-wrap">
                     <div class="dropdown d-inline-block">
                         <button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown"
                             aria-expanded="false">
@@ -256,7 +363,8 @@
                             </li>
 
                             <li>
-                                <a href="{{ route('office.stockOpname.exportLogPdf') }}" class="dropdown-item text-danger">
+                                <a href="{{ route('office.stockOpname.exportLogPdf') }}"
+                                    class="dropdown-item text-danger">
                                     <i class="fas fa-file-pdf me-2"></i> Export Log PDF
                                 </a>
                             </li>
@@ -291,37 +399,109 @@
         </div>
         <div class="tab-pane fade" id="keluar" role="tabpanel" aria-labelledby="keluar-tab">
             <div class="stock-card">
-                <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
-                    <h6 class="mb-0">Catat Stock Keluar</h6>
-                    <input type="search" id="searchKeluar" class="form-control form-control-sm" style="max-width:240px"
-                        placeholder="Cari barang...">
-                </div>
-                <form id="formStockKeluar" enctype="multipart/form-data">
-                    @csrf
+                <div id="keluarStep1">
+                    <div class="filter-bar d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
+                        <h6 class="mb-0">Pilih Barang yang Keluar</h6>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <select id="filterKeluar" class="form-select form-select-sm"
+                                style="width:auto;min-width:180px"></select>
+                            <input type="search" id="searchKeluar" class="form-control form-control-sm"
+                                style="max-width:240px" placeholder="Cari barang...">
+                        </div>
+                    </div>
                     <div class="table-responsive">
                         <table class="table align-middle" id="tableKeluar">
                             <thead>
                                 <tr>
-                                    <th width="5%">Pilih</th>
-                                    <th width="25%">Barang</th>
+                                    <th width="8%">Pilih</th>
+                                    <th>Barang</th>
+                                    <th>Kategori</th>
+                                    <th>Stock Saat Ini</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mt-3 flex-wrap">
+                        <span id="infoPilih" class="text-muted small">0 barang dipilih</span>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-secondary" id="btnResetPilih">
+                                <i class="fas fa-undo"></i> Reset Pilihan
+                            </button>
+                            <button type="button" class="btn btn-primary" id="btnProses" disabled>
+                                <i class="fas fa-arrow-right"></i> Proses (0)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <form id="formStockKeluar" class="d-none" enctype="multipart/form-data">
+                    @csrf
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="mb-0">Isi Detail Stock Keluar</h6>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnKembali">
+                            <i class="fas fa-arrow-left"></i> Kembali
+                        </button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table align-middle" id="tableProses">
+                            <thead>
+                                <tr>
+                                    <th width="26%">Barang</th>
                                     <th width="12%">Stock Saat Ini</th>
-                                    <th width="13%">Qty Keluar</th>
-                                    <th width="20%">Catatan</th>
-                                    <th width="25%">Bukti</th>
+                                    <th width="13%">Jumlah Keluar</th>
+                                    <th width="20%">Keterangan</th>
+                                    <th width="24%">Bukti (Foto Kamera)</th>
+                                    <th width="5%"></th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
                         </table>
                     </div>
                     <div class="d-flex justify-content-end gap-2 mt-3">
-                        <button type="button" class="btn btn-secondary" id="btnResetForm">
-                            <i class="fas fa-undo"></i> Reset
-                        </button>
+                        <button type="button" class="btn btn-secondary" id="btnBatalProses">Kembali</button>
                         <button type="submit" class="btn btn-danger">
                             <i class="fas fa-paper-plane"></i> Catat Semua Keluar
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+        <div class="tab-pane fade" id="semuakeluar" role="tabpanel" aria-labelledby="semuakeluar-tab">
+            <div class="filter-bar d-flex gap-2 mb-3 flex-wrap align-items-end">
+                <div>
+                    <label class="form-label small mb-1">Kategori</label>
+                    <select id="filterSemuaKeluar" class="form-select" style="width:auto;min-width:200px"></select>
+                </div>
+                <div>
+                    <label class="form-label small mb-1">Dari Tanggal</label>
+                    <input type="date" id="tglDariKeluar" class="form-control">
+                </div>
+                <div>
+                    <label class="form-label small mb-1">Sampai Tanggal</label>
+                    <input type="date" id="tglSampaiKeluar" class="form-control">
+                </div>
+                <button type="button" class="btn btn-light" id="btnResetTglKeluar">Reset Tanggal</button>
+                <button type="button" class="btn btn-light ms-md-auto" id="btnRefreshSemuaKeluar">Refresh</button>
+            </div>
+            <div class="stock-card">
+                <div id="ringkasanSemuaKeluar" class="text-muted small mb-3"></div>
+                <div class="table-responsive">
+                    <table id="tableSemuaKeluar" class="table table-hover align-middle">
+                        <thead>
+                            <tr>
+                                <th>No</th>
+                                <th>Tanggal</th>
+                                <th>No Nota</th>
+                                <th>PIC</th>
+                                <th>Jumlah Item</th>
+                                <th>Total Qty</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tableSemuaKeluarBody"></tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -383,7 +563,8 @@
                         </div>
                         <div class="form-group mt-3">
                             <label>Bukti Stock Awal <span class="text-danger">*</span></label>
-                            <input type="file" name="bukti" class="form-control" accept="image/*" required>
+                            <input type="file" name="bukti" class="form-control" accept="image/*"
+                                capture="environment" required>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -470,7 +651,8 @@
                         </div>
                         <div class="form-group mt-3">
                             <label>Bukti <small class="text-muted">(wajib jika Stock Awal diubah)</small></label>
-                            <input type="file" name="bukti" id="edit_bukti" class="form-control" accept="image/*">
+                            <input type="file" name="bukti" id="edit_bukti" class="form-control" accept="image/*"
+                                capture="environment">
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -532,7 +714,8 @@
                     </div>
                     <div class="modal-body">
                         <p id="buktiInfo" class="text-muted small"></p>
-                        <input type="file" id="buktiFile" class="form-control" accept="image/*" required>
+                        <input type="file" id="buktiFile" class="form-control" accept="image/*"
+                            capture="environment" required>
                         <img id="buktiPreviewInput" class="img-fluid rounded mt-3 d-none">
                     </div>
                     <div class="modal-footer">
@@ -564,6 +747,44 @@
         </div>
     </div>
 
+    <div class="modal fade" id="modalDetailNota" tabindex="-1">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title mb-0">Detail Nota Keluar</h5>
+                        <small class="text-muted" id="detailNotaInfo"></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="table-responsive">
+                        <table class="table align-middle">
+                            <thead>
+                                <tr>
+                                    <th>No</th>
+                                    <th>Kode</th>
+                                    <th>Nama Barang</th>
+                                    <th>Kategori</th>
+                                    <th>Jumlah</th>
+                                    <th>Keterangan</th>
+                                    <th>Bukti</th>
+                                </tr>
+                            </thead>
+                            <tbody id="detailNotaBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <a id="detailNotaPdf" class="btn btn-danger">
+                        <i class="fas fa-file-pdf"></i> Export Nota PDF
+                    </a>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/moment.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.4/locale/id.min.js"></script>
     <script>
@@ -574,6 +795,21 @@
             let tableStock = null;
             let tableLog = null;
             let pendingBukti = null;
+            let dataBarang = [];
+            let dataLog = [];
+            let dataNota = [];
+            const URL_PDF_TPL = "{{ route('office.stockOpname.notaPdf', ['noNota' => '__NOTA__']) }}";
+            const urlPdfNota = (no) => URL_PDF_TPL.replace('__NOTA__', encodeURIComponent(no));
+            let barangLoaded = false;
+            let logLoaded = false;
+            const selectedKeluar = new Set();
+            const detailKeluar = {};
+            const FKEY = {
+                stock: 'so_filter_stock',
+                log: 'so_filter_log',
+                keluar: 'so_filter_keluar',
+                semuaKeluar: 'so_filter_semua_keluar'
+            };
             const CSRF = $('meta[name="csrf-token"]').attr('content');
 
             function showLoading() {
@@ -638,25 +874,207 @@
                 });
             }
 
-            function reloadLogTable() {
-                loadLog();
+            function getSaved(key) {
+                try {
+                    return localStorage.getItem(key);
+                } catch (e) {
+                    return null;
+                }
             }
 
-            function renderKeluar(data) {
+            function setSaved(key, val) {
+                try {
+                    localStorage.setItem(key, val);
+                } catch (e) {}
+            }
+
+            function kategoriList() {
+                const set = new Set();
+                dataBarang.forEach(b => {
+                    if (b.kategori) set.add(b.kategori);
+                });
+                dataLog.forEach(l => {
+                    if (l.barang?.kategori) set.add(l.barang.kategori);
+                });
+                return Array.from(set).sort((a, b) => a.localeCompare(b));
+            }
+
+            function kategoriDefault() {
+                let oldest = null;
+                dataBarang.forEach(b => {
+                    if (b.kategori && (!oldest || b.id < oldest.id)) oldest = b;
+                });
+                return oldest ? oldest.kategori : '';
+            }
+
+            function populateFilter(sel, key) {
+                const $sel = $(sel);
+                const cats = kategoriList();
+                const cur = $sel.data('ready') ? $sel.val() : getSaved(key);
+
+                $sel.html('<option value="">Semua Kategori</option>' +
+                    cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(''));
+
+                const val = (cur !== null && (cur === '' || cats.includes(cur))) ? cur : kategoriDefault();
+                $sel.val(val).data('ready', true);
+                setSaved(key, val);
+            }
+
+            function populateFilters() {
+                populateFilter('#filterStock', FKEY.stock);
+                populateFilter('#filterLog', FKEY.log);
+                populateFilter('#filterKeluar', FKEY.keluar);
+                populateFilter('#filterSemuaKeluar', FKEY.semuaKeluar);
+            }
+
+            function renderStock() {
+                const kat = $('#filterStock').val();
+                const list = dataBarang.filter(b => !kat || b.kategori === kat);
                 let html = '';
-                data.forEach(function(item) {
+
+                list.forEach(function(item, index) {
                     html += `
-                        <tr class="row-keluar">
-                            <td><input type="checkbox" class="form-check-input chk-keluar" value="${item.id}"></td>
+                        <tr>
+                            <td>${index + 1}</td>
+                            <td>${esc(item.kode_barang)}</td>
+                            <td class="editable" contenteditable="true" data-id="${item.id}" data-field="nama_barang">${esc(item.nama_barang)}</td>
+                            <td><span class="badge bg-light text-dark border">${numberFormat(item.stock_awal)}</span></td>
+                            <td class="editable" contenteditable="true" data-id="${item.id}" data-field="stock_masuk" data-placeholder="Isi stock masuk">${item.stock_masuk}</td>
+                            <td><span class="badge bg-secondary text-white">${numberFormat(item.stock_keluar)}</span></td>
+                            <td><span class="badge bg-primary">${numberFormat(item.stock_sekarang)}</span></td>
+                            <td class="editable" contenteditable="true" data-id="${item.id}" data-field="kategori">${esc(item.kategori)}</td>
+                            <td class="editable" contenteditable="true" data-id="${item.id}" data-field="satuan">${esc(item.satuan)}</td>
+                            <td class="editable" style="min-width: 300px; max-width: 300px; white-space: normal;" contenteditable="true" data-id="${item.id}" data-field="notes" data-placeholder="Kosong">${esc(item.notes)}</td>
+                            <td>${esc(item.picData?.nama_lengkap)}</td>
+                            <td>${item.updated_at ? moment(item.updated_at).locale('id').fromNow() : '-'}</td>
+                            <td>${buktiCell(item.bukti_url)}</td>
+                            <td>
+                                <div class="input-group mb-3">
+                                    <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Action</button>
+                                    <ul class="dropdown-menu">
+                                        <li><button type="button" class="dropdown-item btnEdit" data-bs-toggle="modal" data-bs-target="#modalEditBarang" data-id="${item.id}" data-kode="${esc(item.kode_barang)}" data-nama="${esc(item.nama_barang)}" data-stock_awal="${item.stock_awal}" data-stock_masuk="${item.stock_masuk}" data-stock_keluar="${item.stock_keluar}" data-kategori="${esc(item.kategori)}" data-satuan="${esc(item.satuan)}" data-notes="${esc(item.notes)}" data-pic="${esc(item.pic)}"><i class="fas fa-edit"></i> Edit</button></li>
+                                        <li><button type="button" class="dropdown-item btnSyncBaseline" data-id="${item.id}" data-stock="${item.stock_awal}"><i class="fas fa-sync"></i> Jadikan Baseline</button></li>
+                                        <li><button type="button" class="dropdown-item btnDelete" data-id="${item.id}"><i class="fas fa-trash"></i> Hapus</button></li>
+                                    </ul>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                if ($.fn.DataTable.isDataTable('#tableStock')) {
+                    $('#tableStock').DataTable().destroy();
+                }
+
+                $('#tableStock tbody').html(html);
+
+                tableStock = $('#tableStock').DataTable({
+                    pageLength: 10,
+                    responsive: true,
+                    ordering: true,
+                    destroy: true,
+                    language: {
+                        search: "Cari:",
+                        lengthMenu: "Tampilkan _MENU_ data",
+                        info: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
+                        paginate: {
+                            previous: "Sebelumnya",
+                            next: "Selanjutnya"
+                        },
+                        zeroRecords: "Data tidak ditemukan",
+                        emptyTable: "Belum ada data stock opname pada kategori ini"
+                    }
+                });
+
+                bindEditableEvents();
+                initTooltips();
+            }
+
+            function renderKeluarList() {
+                const kat = $('#filterKeluar').val();
+                const q = ($('#searchKeluar').val() || '').toLowerCase().trim();
+                const list = dataBarang.filter(b =>
+                    (!kat || b.kategori === kat) &&
+                    (!q || `${b.nama_barang} ${b.kode_barang}`.toLowerCase().includes(q))
+                );
+
+                let html = '';
+                list.forEach(function(item) {
+                    const habis = Number(item.stock_sekarang) <= 0;
+                    const checked = selectedKeluar.has(String(item.id));
+                    html += `
+                        <tr class="${checked ? 'table-active' : ''}">
+                            <td><input type="checkbox" class="form-check-input chk-keluar" value="${item.id}" ${checked ? 'checked' : ''} ${habis ? 'disabled' : ''}></td>
                             <td>${esc(item.nama_barang)}<div class="small text-muted">${esc(item.kode_barang)}</div></td>
-                            <td><span class="badge bg-light text-dark border current-stock">${numberFormat(item.stock_sekarang)}</span></td>
-                            <td><input type="number" class="form-control qty-input" min="1" max="${item.stock_sekarang}" placeholder="0" disabled></td>
-                            <td><input type="text" class="form-control notes-input" maxlength="255" placeholder="Opsional" disabled></td>
-                            <td><input type="file" class="form-control bukti-input" accept="image/*" disabled></td>
+                            <td>${esc(item.kategori)}</td>
+                            <td><span class="badge bg-light text-dark border">${numberFormat(item.stock_sekarang)}</span>${habis ? ' <span class="badge bg-danger">Habis</span>' : ''}</td>
                         </tr>`;
                 });
-                $('#tableKeluar tbody').html(html || '<tr><td colspan="6" class="text-center text-muted py-4">Belum ada barang</td></tr>');
-                $('#searchKeluar').val('');
+
+                $('#tableKeluar tbody').html(html ||
+                    '<tr><td colspan="4" class="text-center text-muted py-4">Tidak ada barang</td></tr>');
+                updateInfoPilih();
+            }
+
+            function updateInfoPilih() {
+                const n = selectedKeluar.size;
+                $('#infoPilih').text(`${n} barang dipilih`);
+                $('#btnProses').prop('disabled', n === 0).html(`<i class="fas fa-arrow-right"></i> Proses (${n})`);
+            }
+
+            function renderProses() {
+                let html = '';
+                dataBarang.filter(b => selectedKeluar.has(String(b.id))).forEach(function(item) {
+                    const d = detailKeluar[item.id] || {};
+                    html += `
+                        <tr data-id="${item.id}">
+                            <td>${esc(item.nama_barang)}<div class="small text-muted">${esc(item.kode_barang)} · ${esc(item.kategori)}</div></td>
+                            <td><span class="badge bg-light text-dark border">${numberFormat(item.stock_sekarang)}</span></td>
+                            <td><input type="number" class="form-control qty-input" min="1" max="${item.stock_sekarang}" value="${esc(d.qty)}" placeholder="0" required></td>
+                            <td><input type="text" class="form-control notes-input" maxlength="255" value="${esc(d.notes)}" placeholder="Opsional"></td>
+                            <td><input type="file" class="form-control bukti-input" accept="image/*" capture="environment" required></td>
+                            <td><button type="button" class="btn btn-sm btn-outline-danger btnHapusProses" title="Batalkan barang ini"><i class="fas fa-times"></i></button></td>
+                        </tr>`;
+                });
+                $('#tableProses tbody').html(html);
+            }
+
+            function simpanDetail() {
+                $('#tableProses tbody tr').each(function() {
+                    detailKeluar[$(this).data('id')] = {
+                        qty: $(this).find('.qty-input').val(),
+                        notes: $(this).find('.notes-input').val()
+                    };
+                });
+            }
+
+            function tampilStep1() {
+                $('#formStockKeluar').addClass('d-none');
+                $('#keluarStep1').removeClass('d-none');
+                renderKeluarList();
+            }
+
+            $('#filterSemuaKeluar').on('change', function() {
+                setSaved(FKEY.semuaKeluar, this.value);
+                renderSemuaKeluar();
+            });
+
+            $('#tglDariKeluar, #tglSampaiKeluar').on('change', renderSemuaKeluar);
+
+            $('#btnResetTglKeluar').on('click', function() {
+                $('#tglDariKeluar, #tglSampaiKeluar').val('');
+                renderSemuaKeluar();
+            });
+
+            $('#btnRefreshSemuaKeluar').on('click', loadNota);
+
+            $('#semuakeluar-tab').on('shown.bs.tab', function() {
+                loadNota();
+            });
+
+            function reloadLogTable() {
+                loadLog();
+                loadNota();
             }
 
             function reloadTableStock() {
@@ -665,68 +1083,22 @@
                     url: "{{ route('office.stockOpname.getData') }}",
                     type: 'GET',
                     success: function(response) {
-                        let html = '';
+                        dataBarang = response;
+                        barangLoaded = true;
 
-                        if (response.length === 0) {
-                            html = `<tr><td colspan="14" class="text-center py-5 text-muted">Belum ada data stock opname</td></tr>`;
-                        } else {
-                            response.forEach(function(item, index) {
-                                html += `
-                                    <tr>
-                                        <td>${index + 1}</td>
-                                        <td>${esc(item.kode_barang)}</td>
-                                        <td class="editable" contenteditable="true" data-id="${item.id}" data-field="nama_barang">${esc(item.nama_barang)}</td>
-                                        <td><span class="badge bg-light text-dark border">${numberFormat(item.stock_awal)}</span></td>
-                                        <td class="editable" contenteditable="true" data-id="${item.id}" data-field="stock_masuk" data-placeholder="Isi stock masuk">${item.stock_masuk}</td>
-                                        <td><span class="badge bg-secondary text-white">${numberFormat(item.stock_keluar)}</span></td>
-                                        <td><span class="badge bg-primary">${numberFormat(item.stock_sekarang)}</span></td>
-                                        <td class="editable" contenteditable="true" data-id="${item.id}" data-field="kategori">${esc(item.kategori)}</td>
-                                        <td class="editable" contenteditable="true" data-id="${item.id}" data-field="satuan">${esc(item.satuan)}</td>
-                                        <td class="editable" style="min-width: 300px; max-width: 300px; white-space: normal;" contenteditable="true" data-id="${item.id}" data-field="notes" data-placeholder="Kosong">${esc(item.notes)}</td>
-                                        <td>${esc(item.picData?.nama_lengkap)}</td>
-                                        <td>${item.updated_at ? moment(item.updated_at).locale('id').fromNow() : '-'}</td>
-                                        <td>${buktiCell(item.bukti_url)}</td>
-                                        <td>
-                                            <div class="input-group mb-3">
-                                                <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">Action</button>
-                                                <ul class="dropdown-menu">
-                                                    <li><button type="button" class="dropdown-item btnEdit" data-bs-toggle="modal" data-bs-target="#modalEditBarang" data-id="${item.id}" data-kode="${esc(item.kode_barang)}" data-nama="${esc(item.nama_barang)}" data-stock_awal="${item.stock_awal}" data-stock_masuk="${item.stock_masuk}" data-stock_keluar="${item.stock_keluar}" data-kategori="${esc(item.kategori)}" data-satuan="${esc(item.satuan)}" data-notes="${esc(item.notes)}" data-pic="${esc(item.pic)}"><i class="fas fa-edit"></i> Edit</button></li>
-                                                    <li><button type="button" class="dropdown-item btnSyncBaseline" data-id="${item.id}" data-stock="${item.stock_awal}"><i class="fas fa-sync"></i> Jadikan Baseline</button></li>
-                                                    <li><button type="button" class="dropdown-item btnDelete" data-id="${item.id}"><i class="fas fa-trash"></i> Hapus</button></li>
-                                                </ul>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                `;
-                            });
-                        }
-
-                        if ($.fn.DataTable.isDataTable('#tableStock')) {
-                            $('#tableStock').DataTable().destroy();
-                        }
-
-                        $('#tableStock tbody').html(html);
-
-                        tableStock = $('#tableStock').DataTable({
-                            pageLength: 10,
-                            responsive: true,
-                            ordering: true,
-                            destroy: true,
-                            language: {
-                                search: "Cari:",
-                                lengthMenu: "Tampilkan _MENU_ data",
-                                info: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
-                                paginate: {
-                                    previous: "Sebelumnya",
-                                    next: "Selanjutnya"
-                                },
-                                zeroRecords: "Data tidak ditemukan"
-                            }
+                        const valid = new Set(response.filter(b => Number(b.stock_sekarang) > 0).map(
+                            b => String(b.id)));
+                        Array.from(selectedKeluar).forEach(id => {
+                            if (!valid.has(id)) selectedKeluar.delete(id);
                         });
 
-                        bindEditableEvents();
-                        renderKeluar(response);
-                        initTooltips();
+                        populateFilters();
+                        renderStock();
+                        renderKeluarList();
+                        if (logLoaded) {
+                            renderLog();
+                            renderSemuaKeluar();
+                        }
                         hideLoading();
                     },
                     error: function() {
@@ -879,7 +1251,8 @@
 
                 $('.editable').off('paste').on('paste', function(e) {
                     e.preventDefault();
-                    const text = (e.originalEvent.clipboardData || window.clipboardData).getData('text/plain');
+                    const text = (e.originalEvent.clipboardData || window.clipboardData).getData(
+                        'text/plain');
                     document.execCommand('insertText', false, text);
                 });
 
@@ -890,6 +1263,158 @@
                 });
             }
 
+            function renderLog() {
+                const kat = $('#filterLog').val();
+                const list = dataLog.filter(l => !kat || l.barang?.kategori === kat);
+                let html = '';
+
+                const jenisMap = {
+                    masuk: '<span class="badge bg-success">Masuk</span>',
+                    keluar: '<span class="badge bg-danger">Keluar</span>',
+                    awal: '<span class="badge bg-info text-dark">Stock Awal</span>'
+                };
+
+                list.forEach(function(item, index) {
+                    const jenisLabel = jenisMap[item.jenis_transaksi] ?? esc(item.jenis_transaksi);
+
+                    html += `
+                        <tr>
+                            <td>${index + 1}</td>
+                            <td>${item.updated_at ? moment(item.updated_at).locale('id').format('DD MMMM YYYY HH:mm') : '-'}</td>
+                            <td>${esc(item.barang?.nama_barang ?? '-')}</td>
+                            <td>${jenisLabel}</td>
+                            <td>${item.stock_sebelumnya ?? 0}</td>
+                            <td>${item.stock_hari_ini ?? 0}</td>
+                            <td>${item.selisih ?? 0}</td>
+                            <td>${esc(item.notes ?? '-')}</td>
+                            <td>${esc(item.karyawan?.nama_lengkap ?? '-')}</td>
+                            <td>${buktiCell(item.bukti_url)}</td>
+                        </tr>
+                    `;
+                });
+
+                if ($.fn.DataTable.isDataTable('#tableLog')) {
+                    $('#tableLog').DataTable().clear().destroy();
+                }
+
+                $('#tableStockOpnameLog').html(html);
+
+                tableLog = $('#tableLog').DataTable({
+                    destroy: true,
+                    pageLength: 10,
+                    responsive: true,
+                    ordering: true,
+                    language: {
+                        search: "Cari:",
+                        lengthMenu: "Tampilkan _MENU_ data",
+                        info: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
+                        paginate: {
+                            previous: "Sebelumnya",
+                            next: "Selanjutnya"
+                        },
+                        zeroRecords: "Data tidak ditemukan",
+                        emptyTable: "Belum ada log pada kategori ini"
+                    }
+                });
+            }
+
+            function loadNota() {
+                $.get("{{ route('office.stockOpname.getNotaKeluar') }}")
+                    .done(function(res) {
+                        dataNota = res;
+                        renderSemuaKeluar();
+                    })
+                    .fail(function() {
+                        showToast('Gagal memuat riwayat nota', 'error');
+                    });
+            }
+
+            function renderSemuaKeluar() {
+                const kat = $('#filterSemuaKeluar').val();
+                const dari = $('#tglDariKeluar').val();
+                const sampai = $('#tglSampaiKeluar').val();
+
+                const list = dataNota.filter(function(n) {
+                    if (kat && !n.items.some(i => i.kategori === kat)) return false;
+                    const tgl = moment(n.tanggal).format('YYYY-MM-DD');
+                    if (dari && tgl < dari) return false;
+                    if (sampai && tgl > sampai) return false;
+                    return true;
+                });
+
+                let totalItem = 0, totalQty = 0, html = '';
+
+                list.forEach(function(n, index) {
+                    totalItem += n.total_item;
+                    totalQty += n.total_qty;
+                    html += `
+                        <tr>
+                            <td>${index + 1}</td>
+                            <td data-order="${moment(n.tanggal).valueOf()}">${moment(n.tanggal).locale('id').format('DD MMMM YYYY HH:mm')}</td>
+                            <td><span class="badge bg-light text-dark border">${esc(n.no_nota)}</span></td>
+                            <td>${esc(n.pic ?? '-')}</td>
+                            <td>${numberFormat(n.total_item)} barang</td>
+                            <td><span class="badge bg-danger">${numberFormat(n.total_qty)}</span></td>
+                            <td>
+                                <button type="button" class="btn btn-sm btn-outline-primary btnDetailNota" data-nota="${esc(n.no_nota)}">
+                                    <i class="fas fa-eye"></i> Detail
+                                </button>
+                                <a href="${urlPdfNota(n.no_nota)}" class="btn btn-sm btn-outline-danger">
+                                    <i class="fas fa-file-pdf"></i> Nota
+                                </a>
+                            </td>
+                        </tr>`;
+                });
+
+                $('#ringkasanSemuaKeluar').html(
+                    `<strong>${numberFormat(list.length)}</strong> nota keluar, <strong>${numberFormat(totalItem)}</strong> item barang, total <strong>${numberFormat(totalQty)}</strong> unit`
+                );
+
+                if ($.fn.DataTable.isDataTable('#tableSemuaKeluar')) {
+                    $('#tableSemuaKeluar').DataTable().clear().destroy();
+                }
+                $('#tableSemuaKeluarBody').html(html);
+
+                $('#tableSemuaKeluar').DataTable({
+                    destroy: true,
+                    pageLength: 10,
+                    responsive: true,
+                    ordering: true,
+                    order: [],
+                    language: {
+                        search: "Cari:",
+                        lengthMenu: "Tampilkan _MENU_ data",
+                        info: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
+                        paginate: { previous: "Sebelumnya", next: "Selanjutnya" },
+                        zeroRecords: "Data tidak ditemukan",
+                        emptyTable: "Belum ada nota keluar pada filter ini"
+                    }
+                });
+            }
+
+            $(document).on('click', '.btnDetailNota', function() {
+                const nota = dataNota.find(n => n.no_nota === String($(this).data('nota')));
+                if (!nota) return;
+
+                $('#detailNotaInfo').text(
+                    `${nota.no_nota} · ${moment(nota.tanggal).locale('id').format('DD MMMM YYYY HH:mm')} · PIC: ${nota.pic ?? '-'}`
+                );
+                $('#detailNotaPdf').attr('href', urlPdfNota(nota.no_nota));
+
+                $('#detailNotaBody').html(nota.items.map((it, i) => `
+                    <tr>
+                        <td>${i + 1}</td>
+                        <td>${esc(it.kode ?? '-')}</td>
+                        <td>${esc(it.nama ?? '-')}</td>
+                        <td>${esc(it.kategori ?? '-')}</td>
+                        <td><span class="badge bg-danger">${numberFormat(it.qty)}</span> ${esc(it.satuan ?? '')}</td>
+                        <td>${esc(it.notes ?? '-')}</td>
+                        <td>${buktiCell(it.bukti_url)}</td>
+                    </tr>`).join(''));
+
+                $('#modalDetailNota').modal('show');
+            });
+
             function loadLog() {
                 showLoading();
 
@@ -897,57 +1422,16 @@
                     url: "{{ route('office.stockOpname.getLog') }}",
                     type: 'GET',
                     success: function(response) {
-                        let html = '';
+                        dataLog = response;
+                        logLoaded = true;
 
-                        const jenisMap = {
-                            masuk: '<span class="badge bg-success">Masuk</span>',
-                            keluar: '<span class="badge bg-danger">Keluar</span>',
-                            awal: '<span class="badge bg-info text-dark">Stock Awal</span>'
-                        };
-
-                        response.forEach(function(item, index) {
-                            const jenisLabel = jenisMap[item.jenis_transaksi] ?? esc(item.jenis_transaksi);
-
-                            html += `
-                                <tr>
-                                    <td>${index + 1}</td>
-                                    <td>${item.updated_at ? moment(item.updated_at).locale('id').format('DD MMMM YYYY HH:mm') : '-'}</td>
-                                    <td>${esc(item.barang?.nama_barang ?? '-')}</td>
-                                    <td>${jenisLabel}</td>
-                                    <td>${item.stock_sebelumnya ?? 0}</td>
-                                    <td>${item.stock_hari_ini ?? 0}</td>
-                                    <td>${item.selisih ?? 0}</td>
-                                    <td>${esc(item.notes ?? '-')}</td>
-                                    <td>${esc(item.karyawan?.nama_lengkap ?? '-')}</td>
-                                    <td>${buktiCell(item.bukti_url)}</td>
-                                </tr>
-                            `;
-                        });
-
-                        if ($.fn.DataTable.isDataTable('#tableLog')) {
-                            $('#tableLog').DataTable().clear().destroy();
+                        if (barangLoaded) {
+                            populateFilters();
+                            renderLog();
+                            renderSemuaKeluar();
                         }
-
-                        $('#tableStockOpnameLog').html(html);
-
-                        tableLog = $('#tableLog').DataTable({
-                            destroy: true,
-                            pageLength: 10,
-                            responsive: true,
-                            ordering: true,
-                            language: {
-                                search: "Cari:",
-                                lengthMenu: "Tampilkan _MENU_ data",
-                                info: "Menampilkan _START_ - _END_ dari _TOTAL_ data",
-                                paginate: {
-                                    previous: "Sebelumnya",
-                                    next: "Selanjutnya"
-                                },
-                                zeroRecords: "Data tidak ditemukan"
-                            }
-                        });
-
                         hideLoading();
+                        loadNota();
                     },
                     error: function(xhr) {
                         console.log(xhr.responseText);
@@ -1044,7 +1528,8 @@
                 $('#edit_id').val($(this).data('id'));
                 $('#edit_kode_barang').val($(this).data('kode'));
                 $('#edit_nama_barang').val($(this).data('nama'));
-                $('#edit_stock_awal').val($(this).data('stock_awal')).data('orig', $(this).data('stock_awal'));
+                $('#edit_stock_awal').val($(this).data('stock_awal')).data('orig', $(this).data(
+                    'stock_awal'));
                 $('#edit_stock_masuk').val($(this).data('stock_masuk'));
                 $('#edit_stock_keluar').val($(this).data('stock_keluar'));
                 $('#edit_kategori').val($(this).data('kategori'));
@@ -1057,7 +1542,8 @@
             $('#formEditBarang').off('submit').on('submit', function(e) {
                 e.preventDefault();
 
-                const berubah = parseInt($('#edit_stock_awal').val()) !== parseInt($('#edit_stock_awal').data('orig'));
+                const berubah = parseInt($('#edit_stock_awal').val()) !== parseInt($('#edit_stock_awal')
+                    .data('orig'));
                 if (berubah && !$('#edit_bukti')[0].files.length) {
                     showToast('Stock awal diubah, bukti wajib diupload', 'warning');
                     return;
@@ -1125,7 +1611,9 @@
             $('#formCleanLog').off('submit').on('submit', function(e) {
                 e.preventDefault();
 
-                if (!confirm('Yakin ingin menghapus log stock opname? Data yang dihapus tidak bisa dikembalikan!')) {
+                if (!confirm(
+                        'Yakin ingin menghapus log stock opname? Data yang dihapus tidak bisa dikembalikan!'
+                    )) {
                     return;
                 }
 
@@ -1152,70 +1640,99 @@
                 loadLog();
             });
 
+            $('#filterStock').on('change', function() {
+                setSaved(FKEY.stock, this.value);
+                renderStock();
+            });
+
+            $('#filterLog').on('change', function() {
+                setSaved(FKEY.log, this.value);
+                renderLog();
+            });
+
+            $('#filterKeluar').on('change', function() {
+                setSaved(FKEY.keluar, this.value);
+                renderKeluarList();
+            });
+
+            $('#searchKeluar').on('input', renderKeluarList);
+
             $(document).on('change', '.chk-keluar', function() {
-                const row = $(this).closest('tr');
-                const on = this.checked;
-                const inputs = row.find('.qty-input, .notes-input, .bukti-input');
+                const id = String(this.value);
+                if (this.checked) selectedKeluar.add(id);
+                else selectedKeluar.delete(id);
+                $(this).closest('tr').toggleClass('table-active', this.checked);
+                updateInfoPilih();
+            });
 
-                inputs.prop('disabled', !on);
-                row.find('.qty-input, .bukti-input').prop('required', on);
-                row.toggleClass('table-active', on);
+            $('#btnResetPilih').on('click', function() {
+                selectedKeluar.clear();
+                Object.keys(detailKeluar).forEach(k => delete detailKeluar[k]);
+                renderKeluarList();
+            });
 
-                if (on) {
-                    row.find('.qty-input').focus();
-                } else {
-                    inputs.val('');
+            $('#btnProses').on('click', function() {
+                if (!selectedKeluar.size) {
+                    showToast('Centang minimal 1 barang', 'warning');
+                    return;
                 }
+                renderProses();
+                $('#keluarStep1').addClass('d-none');
+                $('#formStockKeluar').removeClass('d-none');
             });
 
-            $('#searchKeluar').on('input', function() {
-                const q = this.value.toLowerCase();
-                $('#tableKeluar tbody tr').each(function() {
-                    $(this).toggle($(this).find('td:eq(1)').text().toLowerCase().includes(q));
-                });
+            $('#btnKembali, #btnBatalProses').on('click', function() {
+                simpanDetail();
+                tampilStep1();
             });
 
-            $('#btnResetForm').on('click', function() {
-                $('.chk-keluar:checked').prop('checked', false).trigger('change');
-                $('#searchKeluar').val('').trigger('input');
+            $(document).on('click', '.btnHapusProses', function() {
+                const tr = $(this).closest('tr');
+                const id = tr.data('id');
+                selectedKeluar.delete(String(id));
+                delete detailKeluar[id];
+                tr.remove();
+                if (!selectedKeluar.size) tampilStep1();
             });
 
             $('#formStockKeluar').off('submit').on('submit', function(e) {
                 e.preventDefault();
 
-                const checked = $('.chk-keluar:checked');
-                if (!checked.length) {
-                    showToast('Centang minimal 1 barang', 'warning');
+                const rows = $('#tableProses tbody tr');
+                if (!rows.length) {
+                    showToast('Tidak ada barang untuk diproses', 'warning');
                     return;
                 }
 
                 const fd = new FormData();
                 let valid = true;
 
-                checked.each(function(i) {
-                    const row = $(this).closest('tr');
-                    const nama = row.find('td:eq(1)').contents().first().text().trim();
+                rows.each(function(i) {
+                    const row = $(this);
+                    const id = row.data('id');
+                    const item = dataBarang.find(b => String(b.id) === String(id));
+                    const nama = item ? item.nama_barang : '';
+                    const stock = item ? Number(item.stock_sekarang) : 0;
                     const qty = parseInt(row.find('.qty-input').val());
-                    const stock = parseInt(row.find('.current-stock').text().replace(/\./g, '')) || 0;
                     const file = row.find('.bukti-input')[0].files[0];
 
                     if (!qty || qty <= 0) {
-                        showToast(`Qty keluar "${nama}" harus diisi`, 'warning');
+                        showToast(`Jumlah keluar "${nama}" harus diisi`, 'warning');
                         valid = false;
                         return false;
                     }
                     if (qty > stock) {
-                        showToast(`Qty keluar "${nama}" melebihi stock tersedia`, 'error');
+                        showToast(`Jumlah keluar "${nama}" melebihi stock tersedia`, 'error');
                         valid = false;
                         return false;
                     }
                     if (!file) {
-                        showToast(`Bukti "${nama}" wajib diupload`, 'warning');
+                        showToast(`Bukti "${nama}" wajib difoto`, 'warning');
                         valid = false;
                         return false;
                     }
 
-                    fd.append(`items[${i}][barang_id]`, this.value);
+                    fd.append(`items[${i}][barang_id]`, id);
                     fd.append(`items[${i}][qty_keluar]`, qty);
                     fd.append(`items[${i}][notes_keluar]`, row.find('.notes-input').val() || '');
                     fd.append(`items[${i}][bukti]`, file);
@@ -1235,6 +1752,11 @@
                     contentType: false,
                     success: function(response) {
                         showToast(response.message || 'Stock keluar berhasil dicatat');
+                        selectedKeluar.clear();
+                        Object.keys(detailKeluar).forEach(k => delete detailKeluar[k]);
+                        $('#tableProses tbody').html('');
+                        $('#formStockKeluar').addClass('d-none');
+                        $('#keluarStep1').removeClass('d-none');
                         reloadTableStock();
                         reloadLogTable();
                     },

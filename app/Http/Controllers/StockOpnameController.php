@@ -13,6 +13,7 @@ use App\Exports\StockOpnameLogExport;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use App\Support\BuktiImage;
 
 class StockOpnameController extends Controller
 {
@@ -21,7 +22,7 @@ class StockOpnameController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View StockOpname', ['only' => ['index', 'getData']]);
+        $this->middleware('permission:View StockOpname', ['only' => ['index', 'getData', 'getNotaKeluar', 'notaPdf']]);
         $this->middleware('permission:Store StockOpname', ['only' => ['store']]);
         $this->middleware('permission:Update StockOpname', ['only' => ['update']]);
         $this->middleware('permission:Delete StockOpname', ['only' => ['delete']]);
@@ -50,7 +51,7 @@ class StockOpnameController extends Controller
         return response()->json($dataLog);
     }
 
-    private function catatLog(StockOpname $barang, string $jenis, int $sebelum, int $sesudah, ?string $notes, string $bukti): void
+    private function catatLog(StockOpname $barang, string $jenis, int $sebelum, int $sesudah, ?string $notes, string $bukti, ?string $noNota = null): void
     {
         $karyawan = karyawan::where('id', Auth::id())->first();
 
@@ -63,10 +64,10 @@ class StockOpnameController extends Controller
             'selisih' => $sesudah - $sebelum,
             'notes' => $notes,
             'bukti' => $bukti,
+            'no_nota' => $noNota,
             'updated_by' => $karyawan?->kode_karyawan,
         ]);
     }
-
     public function getData()
     {
         $barang = StockOpname::with('latestBukti')
@@ -154,8 +155,10 @@ class StockOpnameController extends Controller
             'items.*.bukti' => 'required|' . self::BUKTI_RULE,
         ]);
 
+        $noNota = 'NK-' . now()->format('YmdHis') . '-' . Auth::id();
+
         try {
-            DB::transaction(function () use ($request) {
+            DB::transaction(function () use ($request, $noNota) {
                 foreach ($request->items as $i => $item) {
                     $barang = StockOpname::lockForUpdate()->findOrFail($item['barang_id']);
                     $qty = (int) $item['qty_keluar'];
@@ -169,7 +172,15 @@ class StockOpnameController extends Controller
 
                     $path = $request->file("items.$i.bukti")->store('stock-opname/bukti', 'public');
 
-                    $this->catatLog($barang, 'keluar', $oldKeluar, $newKeluar, $item['notes_keluar'] ?? null, $path);
+                    $this->catatLog(
+                        $barang,
+                        'keluar',
+                        $oldKeluar,
+                        $newKeluar,
+                        $item['notes_keluar'] ?? null,
+                        $path,
+                        $noNota
+                    );
 
                     $barang->update([
                         'stock_keluar' => $newKeluar,
@@ -185,8 +196,9 @@ class StockOpnameController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => "{$processed} barang berhasil dicatat",
+            'message' => "Nota {$noNota}: {$processed} barang berhasil dicatat",
             'processed' => $processed,
+            'no_nota' => $noNota,
         ]);
     }
 
@@ -302,5 +314,66 @@ class StockOpnameController extends Controller
             ->get();
         $pdf = Pdf::loadView('office.stockopname.pdf-log', compact('dataLog'))->setPaper('a4', 'landscape');
         return $pdf->download('stock-opname-log-' . now()->format('Y-m-d') . '.pdf');
+    }
+
+    private function notaKey($l): string
+    {
+        return $l->no_nota ?? 'NT-' . $l->updated_by . '-' . $l->created_at->format('YmdHi');
+    }
+
+    private function logsByNota(string $noNota)
+    {
+        $q = StockOpnameLog::with(['barang', 'karyawan'])->where('jenis_transaksi', 'keluar');
+
+        if (!str_starts_with($noNota, 'NT-')) {
+            return $q->where('no_nota', $noNota)->orderBy('id')->get();
+        }
+
+        return $q->whereNull('no_nota')->orderBy('id')->get()
+            ->filter(fn($l) => $this->notaKey($l) === $noNota)->values();
+    }
+
+    public function getNotaKeluar()
+    {
+        $logs = StockOpnameLog::with(['barang', 'karyawan'])
+            ->where('jenis_transaksi', 'keluar')
+            ->orderBy('id')
+            ->get();
+
+        $notas = $logs->groupBy(fn($l) => $this->notaKey($l))->map(function ($items, $key) {
+            $first = $items->first();
+            return [
+                'no_nota'    => $key,
+                'tanggal'    => $first->created_at->toIso8601String(),
+                'pic'        => $first->karyawan?->nama_lengkap,
+                'total_item' => $items->count(),
+                'total_qty'  => (int) $items->sum('selisih'),
+                'items'      => $items->map(fn($l) => [
+                    'kode'     => $l->barang?->kode_barang,
+                    'nama'     => $l->barang?->nama_barang,
+                    'kategori' => $l->barang?->kategori,
+                    'satuan'   => $l->barang?->satuan,
+                    'qty'      => (int) $l->selisih,
+                    'notes'    => $l->notes,
+                    'bukti_url'=> $l->bukti_url,
+                ])->values(),
+            ];
+        })->sortByDesc('tanggal')->values();
+
+        return response()->json($notas);
+    }
+
+    public function notaPdf($noNota)
+    {
+        $logs = $this->logsByNota($noNota);
+        abort_if($logs->isEmpty(), 404);
+
+        $pdf = Pdf::loadView('office.stockopname.pdf-nota', [
+            'noNota' => $noNota,
+            'logs'   => $logs,
+            'first'  => $logs->first(),
+        ])->setPaper('a4', 'portrait');
+
+        return $pdf->download('nota-keluar-' . $noNota . '.pdf');
     }
 }

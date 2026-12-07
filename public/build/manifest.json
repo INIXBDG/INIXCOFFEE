@@ -18,7 +18,7 @@
     "isEntry": true
   },
   "resources/css/pages/kpi.css": {
-    "file": "assets/kpi-DltcocCv.css",
+    "file": "assets/kpi-Brqfo2Zc.css",
     "src": "resources/css/pages/kpi.css",
     "isEntry": true
   },
@@ -48,10 +48,9 @@
     ]
   },
   "resources/js/pages/dashboard.js": {
-    "file": "assets/dashboard-CipFuv-a.js",
+    "file": "assets/dashboard-OJv7NQrz.js",
     "name": "dashboard",
     "src": "resources/js/pages/dashboard.js",
-    "isEntry": true,
     "isDynamicEntry": true
   },
   "resources/js/pages/itsm-sla.js": {
@@ -67,31 +66,31 @@
     "isEntry": true
   },
   "resources/js/pages/kpi/kpi-detail-content.js": {
-    "file": "assets/kpi-detail-content-D8N2V7C9.js",
+    "file": "assets/kpi-detail-content-SNpHlywI.js",
     "name": "kpi-detail-content",
     "src": "resources/js/pages/kpi/kpi-detail-content.js",
     "isEntry": true
   },
   "resources/js/pages/kpi/kpiGrade.js": {
-    "file": "assets/kpiGrade-D0TWwkCy.js",
+    "file": "assets/kpiGrade-CONVs_qc.js",
     "name": "kpiGrade",
     "src": "resources/js/pages/kpi/kpiGrade.js",
     "isEntry": true
   },
   "resources/js/pages/kpi/kpiIndex.js": {
-    "file": "assets/kpiIndex-BnkC0tbb.js",
+    "file": "assets/kpiIndex-f_o0vrbA.js",
     "name": "kpiIndex",
     "src": "resources/js/pages/kpi/kpiIndex.js",
     "isEntry": true
   },
   "resources/js/pages/kpi/kpiOverview.js": {
-    "file": "assets/kpiOverview-D2qvMfSQ.js",
+    "file": "assets/kpiOverview-LyVFx1qS.js",
     "name": "kpiOverview",
     "src": "resources/js/pages/kpi/kpiOverview.js",
     "isEntry": true
   },
   "resources/js/pages/kpi/kpiPersonal.js": {
-    "file": "assets/kpiPersonal-DID1q_3d.js",
+    "file": "assets/kpiPersonal-AeeHdCr8.js",
     "name": "kpiPersonal",
     "src": "resources/js/pages/kpi/kpiPersonal.js",
     "isEntry": true
@@ -130,7 +129,7 @@
     "isEntry": true
   },
   "resources/js/pages/penilaian360/detail.js": {
-    "file": "assets/detail-DuoSYnZy.js",
+    "file": "assets/detail-CgtU_LJZ.js",
     "name": "detail",
     "src": "resources/js/pages/penilaian360/detail.js",
     "isEntry": true
@@ -148,7 +147,7 @@
     "isEntry": true
   },
   "resources/js/pages/penilaian360/index.js": {
-    "file": "assets/index-DuJZrYzW.js",
+    "file": "assets/index-WJ2ZoDiX.js",
     "name": "index",
     "src": "resources/js/pages/penilaian360/index.js",
     "isEntry": true

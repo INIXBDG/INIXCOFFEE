@@ -382,12 +382,27 @@ class CustomerCareKPIService
         $gapRaw = $progress - $nilaiTarget;
         $gap = $progress > $nilaiTarget ? 0 : rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
 
+        $adaNilai = !is_null($detail->manual_value) && is_numeric($detail->manual_value) && (float) $detail->manual_value > 0;
+        $adaDokumen = !empty($detail->manual_document);
+
         return array_merge($this->getDefaultDetailResponse(), [
             'progress' => $progress,
             'gap' => $gap,
             'dataManual' => [
                 'manual_document' => $detail->manual_document ?? null,
-            ]
+            ],
+            'analisis' => [
+                'tipe' => 'inovasi',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'capaian' => $progress,
+                    'ada_nilai' => $adaNilai,
+                    'ada_dokumen' => $adaDokumen,
+                    'nama_dokumen' => $adaDokumen ? basename((string) $detail->manual_document) : null,
+                    'tercapai' => $progress >= $nilaiTarget,
+                ],
+            ],
         ]);
     }
 
@@ -440,8 +455,9 @@ class CustomerCareKPIService
         $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
-        $komplainData = KomplainPeserta::select('created_at', 'tanggal_selesai')
+        $komplainData = KomplainPeserta::select('id', 'created_at', 'tanggal_selesai')
             ->whereBetween('created_at', [$start, $end])
+            ->orderBy('created_at')
             ->get();
 
         $totalData = $komplainData->count();
@@ -453,26 +469,88 @@ class CustomerCareKPIService
         $dataTepatWaktu = 0;
         $dataTidakTepatWaktu = 0;
         $dailyValues = [];
+        $belumSelesai = 0;
+        $terlambatSelesai = 0;
+        $durasiList = [];
+        $bulanStat = [];
+        $hariStat = [];
+        $daftarMasalah = [];
+        $distribusi = [
+            'sama_hari' => 0,
+            '1_hari' => 0,
+            '2_3_hari' => 0,
+            '4_7_hari' => 0,
+            'lebih_7_hari' => 0,
+            'belum' => 0,
+        ];
 
         foreach ($komplainData as $data) {
             $createdDate = Carbon::parse($data->created_at);
             $dateKey = $createdDate->format('Y-m-d');
+            $bulanKey = $createdDate->format('Y-m');
+            $hariKey = (int) $createdDate->dayOfWeekIso;
 
             $isTepatWaktu = 0;
+            $durasi = null;
 
             if ($data->tanggal_selesai) {
                 $finishedDate = Carbon::parse($data->tanggal_selesai);
+                $durasi = (int) abs($createdDate->copy()->startOfDay()->diffInDays($finishedDate->copy()->startOfDay()));
+                $durasiList[] = $durasi;
+
                 if ($createdDate->format('Y-m-d') === $finishedDate->format('Y-m-d')) {
                     $dataTepatWaktu++;
                     $isTepatWaktu = 1;
                 } else {
                     $dataTidakTepatWaktu++;
+                    $terlambatSelesai++;
                 }
             } else {
                 $dataTidakTepatWaktu++;
+                $belumSelesai++;
             }
 
             $dailyValues[$dateKey][] = $isTepatWaktu * 100;
+
+            $bulanStat[$bulanKey] ??= ['total' => 0, 'tepat' => 0, 'terlambat' => 0, 'belum' => 0, 'durasi' => []];
+            $bulanStat[$bulanKey]['total']++;
+            if ($isTepatWaktu) {
+                $bulanStat[$bulanKey]['tepat']++;
+            } elseif ($durasi === null) {
+                $bulanStat[$bulanKey]['belum']++;
+            } else {
+                $bulanStat[$bulanKey]['terlambat']++;
+            }
+            if ($durasi !== null) {
+                $bulanStat[$bulanKey]['durasi'][] = $durasi;
+            }
+
+            $hariStat[$hariKey] ??= ['total' => 0, 'tepat' => 0];
+            $hariStat[$hariKey]['total']++;
+            if ($isTepatWaktu) {
+                $hariStat[$hariKey]['tepat']++;
+            }
+
+            $kelompok = match (true) {
+                $durasi === null => 'belum',
+                $durasi === 0 => 'sama_hari',
+                $durasi === 1 => '1_hari',
+                $durasi <= 3 => '2_3_hari',
+                $durasi <= 7 => '4_7_hari',
+                default => 'lebih_7_hari',
+            };
+            $distribusi[$kelompok]++;
+
+            if (!$isTepatWaktu) {
+                $umur = $durasi ?? (int) abs($createdDate->copy()->startOfDay()->diffInDays(now()->startOfDay()));
+                $daftarMasalah[] = [
+                    'id' => $data->id,
+                    'masuk' => $createdDate->format('Y-m-d'),
+                    'selesai' => $data->tanggal_selesai ? Carbon::parse($data->tanggal_selesai)->format('Y-m-d') : null,
+                    'umur' => $umur,
+                    'status' => $durasi === null ? 'belum' : 'terlambat',
+                ];
+            }
         }
 
         $progress = round(($dataTepatWaktu / $totalData) * 100, 1);
@@ -502,7 +580,7 @@ class CustomerCareKPIService
 
         $monthlyAverages = [];
         $monthlyProgressAverages = [];
-        
+
         foreach ($monthlyData as $month => $dailyVals) {
             $monthlyAverages[$month] = round(array_sum($dailyVals) / count($dailyVals), 1);
         }
@@ -514,6 +592,37 @@ class CustomerCareKPIService
         ksort($dailyBreakdownPerMonth);
         ksort($monthlyProgressAverages);
         ksort($dailyProgressPerMonth);
+        ksort($bulanStat);
+
+        $rataDurasi = count($durasiList) ? round(array_sum($durasiList) / count($durasiList), 1) : 0;
+        $tercepat = count($durasiList) ? min($durasiList) : 0;
+        $terlama = count($durasiList) ? max($durasiList) : 0;
+        $tercapai = $progress >= $nilaiTarget;
+
+        $kurangTepat = 0;
+        if (!$tercapai && $nilaiTarget < 100) {
+            $kurangTepat = max(0, (int) ceil((($nilaiTarget / 100) * $totalData - $dataTepatWaktu) / (1 - $nilaiTarget / 100)));
+        }
+
+        $perBulan = [];
+        foreach ($bulanStat as $bk => $v) {
+            $perBulan[] = [
+                'bulan' => $bk,
+                'total' => $v['total'],
+                'tepat' => $v['tepat'],
+                'terlambat' => $v['terlambat'],
+                'belum' => $v['belum'],
+                'rata_durasi' => count($v['durasi']) ? round(array_sum($v['durasi']) / count($v['durasi']), 1) : 0,
+            ];
+        }
+
+        $perHari = [];
+        for ($no = 1; $no <= 7; $no++) {
+            $v = $hariStat[$no] ?? ['total' => 0, 'tepat' => 0];
+            $perHari[] = ['hari' => $no, 'total' => $v['total'], 'tepat' => $v['tepat']];
+        }
+
+        usort($daftarMasalah, fn($a, $b) => $b['umur'] <=> $a['umur']);
 
         return [
             'progress' => $progress,
@@ -523,6 +632,26 @@ class CustomerCareKPIService
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress' => $monthlyProgressAverages,
             'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'komplain',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'total' => $totalData,
+                    'tepat' => $dataTepatWaktu,
+                    'terlambat' => $terlambatSelesai,
+                    'belum' => $belumSelesai,
+                    'rata_durasi' => $rataDurasi,
+                    'tercepat' => $tercepat,
+                    'terlama' => $terlama,
+                    'kurang_tepat' => $kurangTepat,
+                    'per_bulan' => $perBulan,
+                    'per_hari' => $perHari,
+                    'distribusi' => $distribusi,
+                    'masalah' => array_slice($daftarMasalah, 0, 30),
+                    'total_masalah' => count($daftarMasalah),
+                ],
+            ],
         ];
     }
 
@@ -655,7 +784,7 @@ class CustomerCareKPIService
                 $monthlyTotals[$monthKey] = 0;
                 $monthlyProgress[$monthKey] = 0;
             }
-            
+
             $monthlyTotals[$monthKey] += 1;
             $monthlyProgress[$monthKey] = $monthlyTarget > 0
                 ? round(($monthlyTotals[$monthKey] / $monthlyTarget) * 100, 1)
@@ -670,6 +799,114 @@ class CustomerCareKPIService
         $gapRaw = $progress - $nilaiTarget;
         $gap = $progress > $nilaiTarget ? 0 : rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
 
+        $komponenUtama = ['materi', 'kelas', 'cb', 'maksi', 'keperluan_kelas'];
+        $komponenSub = [
+            'materi_module', 'materi_elearning', 'cb_instruktur', 'cb_peserta',
+            'maksi_instruktur', 'maksi_peserta', 'kelas_ac', 'kelas_jam', 'kelas_buku',
+            'kelas_pulpen', 'kelas_permen', 'kelas_camilan', 'kelas_minuman', 'kelas_lampu',
+            'kelas_kondisi_kebersihan',
+        ];
+
+        $semuaChecklist = ChecklistKeperluan::with(['rkm', 'subChecklistKeperluans'])
+            ->whereHas('rkm', function ($query) use ($tahun) {
+                $query->whereYear('tanggal_awal', $tahun);
+            })
+            ->get();
+
+        $rkmList = RKM::where('status', '0')->whereYear('tanggal_awal', $tahun)->get();
+
+        $totalChecklist = $semuaChecklist->count();
+        $statUtama = array_fill_keys($komponenUtama, 0);
+        $statSub = array_fill_keys($komponenSub, 0);
+        $statTanggal = 0;
+        $cekPerRkm = [];
+
+        foreach ($semuaChecklist as $cl) {
+            $kurangList = [];
+
+            if (is_null($cl->tanggal_keperluan)) {
+                $kurangList[] = 'tanggal_keperluan';
+            } else {
+                $statTanggal++;
+            }
+
+            foreach ($komponenUtama as $key) {
+                if ((int) $cl->{$key} === 1) {
+                    $statUtama[$key]++;
+                } else {
+                    $kurangList[] = $key;
+                }
+            }
+
+            $subs = \Illuminate\Support\Collection::wrap($cl->subChecklistKeperluans);
+            $subTerbaik = $subs->first();
+            $subLengkap = false;
+            foreach ($subs as $sub) {
+                $semuaOk = true;
+                foreach ($komponenSub as $key) {
+                    if ((int) $sub->{$key} !== 1) { $semuaOk = false; break; }
+                }
+                if ($semuaOk) { $subLengkap = true; $subTerbaik = $sub; break; }
+            }
+
+            foreach ($komponenSub as $key) {
+                if ($subTerbaik && (int) $subTerbaik->{$key} === 1) {
+                    $statSub[$key]++;
+                } else {
+                    $kurangList[] = $key;
+                }
+            }
+
+            $tuntasCl = empty($kurangList) || (!$subTerbaik ? false : ($subLengkap && count(array_diff($kurangList, [])) === 0));
+            $rkmKey = $cl->rkm?->getKey();
+            if ($rkmKey !== null) {
+                if (!isset($cekPerRkm[$rkmKey]) || (!$cekPerRkm[$rkmKey]['tuntas'] && ($tuntasCl || count($kurangList) < count($cekPerRkm[$rkmKey]['kurang'])))) {
+                    $cekPerRkm[$rkmKey] = ['tuntas' => $tuntasCl, 'kurang' => $kurangList];
+                }
+            }
+        }
+
+        $bulanStat = [];
+        $daftarBelum = [];
+
+        foreach ($rkmList->sortBy('tanggal_awal') as $rkmRow) {
+            $tglAwal = Carbon::parse($rkmRow->tanggal_awal);
+            $bk = $tglAwal->format('Y-m');
+            $bulanStat[$bk] ??= ['total' => 0, 'tuntas' => 0, 'tanpa' => 0];
+            $bulanStat[$bk]['total']++;
+
+            $cek = $cekPerRkm[$rkmRow->getKey()] ?? null;
+
+            if ($cek && $cek['tuntas']) {
+                $bulanStat[$bk]['tuntas']++;
+                continue;
+            }
+
+            if (!$cek) {
+                $bulanStat[$bk]['tanpa']++;
+                $daftarBelum[] = ['tanggal' => $tglAwal->format('Y-m-d'), 'tanpa_checklist' => true, 'kurang' => []];
+            } else {
+                $daftarBelum[] = ['tanggal' => $tglAwal->format('Y-m-d'), 'tanpa_checklist' => false, 'kurang' => $cek['kurang']];
+            }
+        }
+        ksort($bulanStat);
+
+        $perBulan = [];
+        foreach ($bulanStat as $bk => $v) {
+            $perBulan[] = ['bulan' => $bk, 'total' => $v['total'], 'tuntas' => $v['tuntas'], 'tanpa' => $v['tanpa']];
+        }
+
+        $utama = [];
+        foreach ($komponenUtama as $key) {
+            $utama[] = ['key' => $key, 'ok' => $statUtama[$key]];
+        }
+        $utama[] = ['key' => 'tanggal_keperluan', 'ok' => $statTanggal];
+
+        $sub = [];
+        foreach ($komponenSub as $key) {
+            $sub[] = ['key' => $key, 'ok' => $statSub[$key]];
+        }
+
         return [
             'progress' => min(100, round($progress, 1)),
             'gap' => $gap,
@@ -681,6 +918,21 @@ class CustomerCareKPIService
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress' => $monthlyProgress,
             'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'persiapan_kelas',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'total_kelas' => $totalRkm,
+                    'tuntas' => $totalTuntas,
+                    'total_checklist' => $totalChecklist,
+                    'per_bulan' => $perBulan,
+                    'utama' => $utama,
+                    'sub' => $sub,
+                    'belum_list' => array_slice($daftarBelum, 0, 50),
+                    'total_belum_list' => count($daftarBelum),
+                ],
+            ],
         ];
     }
 }

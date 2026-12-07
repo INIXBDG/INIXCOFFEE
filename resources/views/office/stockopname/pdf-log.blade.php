@@ -94,9 +94,10 @@
                     <td class="r">{{ number_format($log->selisih ?? 0) }}</td>
                     <td>{{ $log->notes ?? '-' }}</td>
                     <td>{{ $log->karyawan?->nama_lengkap ?? '-' }}</td>
-                    <td>
-                        @if ($log->bukti_url)
-                            <a href="{{ $log->bukti_url }}">Lihat</a>
+                    <td style="text-align:center">
+                        @php $img = \App\Support\BuktiImage::dataUri($log->bukti, 80); @endphp
+                        @if ($img)
+                            <img src="{{ $img }}" style="max-width:45px;max-height:45px">
                         @else
                             -
                         @endif

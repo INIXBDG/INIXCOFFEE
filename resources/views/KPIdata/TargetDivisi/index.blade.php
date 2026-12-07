@@ -4,10 +4,13 @@
     <link rel="stylesheet" href="{{ asset('assets/vendor/vendorStyle/select2/select2.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/vendor/vendorStyle/select2/select2-bootstrap-5-theme.min.css') }}">
 
-    <div class="modal fade" id="detailTargetModal" tabindex="-1" aria-labelledby="detailTargetModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content">
-                <div id="bodyContentDetailTarget" class="p-0"></div>
+    <div class="modal fade" id="detailTargetModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable"
+            style="width: 96vw; max-width: 1680px; height: calc(100dvh - 1rem); max-height: calc(100dvh - 1rem); margin: 0.5rem auto;">
+            <div class="modal-content" style="height: 100%; min-height: 100%; max-height: 100%; overflow: hidden;">
+                <div id="bodyContentDetailTarget" class="p-0"
+                    style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;">
+                </div>
             </div>
         </div>
     </div>
@@ -676,6 +679,7 @@
 
     {{-- ===== EXTERNAL JS FILE ===== --}}
     @push('scripts')
+        @vite(['resources/js/pages/kpi/kpiGrade.js'])
         @vite(['resources/js/pages/kpi/kpiIndex.js'])
         @vite(['resources/js/pages/kpi/kpi-detail-content.js'])
     @endpush
