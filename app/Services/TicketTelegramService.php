@@ -35,14 +35,21 @@ class TicketTelegramService
         }
 
         try {
-            $telegramMessage = "🔔 *Ada Ticketing Masuk:*\n\n"
-                ."ID Tiket: `{$ticket->ticket_id}`\n"
-                ."Nama: {$ticket->nama_karyawan}\n"
-                ."Divisi: {$ticket->divisi}\n"
-                ."Kategori: {$ticket->kategori}\n"
-                ."Keperluan: {$ticket->keperluan}\n"
-                ."Kendala: {$ticket->detail_kendala}\n\n"
-                ."Silahkan klik tombol di bawah atau balas dengan `/terima {$ticket->ticket_id}`";
+            $ticketId = e((string) $ticket->ticket_id);
+            $namaKaryawan = e((string) ($ticket->nama_karyawan ?? '-'));
+            $divisi = e((string) ($ticket->divisi ?? '-'));
+            $kategori = e((string) ($ticket->kategori ?? '-'));
+            $keperluan = e((string) ($ticket->keperluan ?? '-'));
+            $detailKendala = e((string) ($ticket->detail_kendala ?? '-'));
+
+            $telegramMessage = "🔔 <b>Ada Ticketing Masuk:</b>\n\n"
+                ."ID Tiket: <code>{$ticketId}</code>\n"
+                ."Nama: {$namaKaryawan}\n"
+                ."Divisi: {$divisi}\n"
+                ."Kategori: {$kategori}\n"
+                ."Keperluan: {$keperluan}\n"
+                ."Kendala: {$detailKendala}\n\n"
+                ."Silahkan klik tombol di bawah atau balas dengan <code>/terima {$ticketId}</code>";
 
             $response = Http::withOptions($this->httpOptions())
                 ->connectTimeout(5)
@@ -50,7 +57,7 @@ class TicketTelegramService
                 ->post("https://api.telegram.org/bot{$this->botToken}/sendMessage", [
                     'chat_id' => $this->groupId,
                     'text' => $telegramMessage,
-                    'parse_mode' => 'Markdown',
+                    'parse_mode' => 'HTML',
                     'reply_markup' => json_encode([
                         'inline_keyboard' => [
                             [
@@ -76,6 +83,7 @@ class TicketTelegramService
                 Log::warning('TicketTelegramService: gagal kirim tiket baru ke Telegram', [
                     'ticket_id' => $ticket->ticket_id,
                     'status' => $response->status(),
+                    'description' => $response->json('description'),
                 ]);
             }
         } catch (\Throwable $e) {
@@ -96,23 +104,24 @@ class TicketTelegramService
         }
 
         try {
-            $picName = $pic ?? ($ticket->pic ?? '-');
-            $infoKeterangan = $keterangan ?? '-';
+            $ticketId = e((string) $ticket->ticket_id);
+            $picName = e((string) ($pic ?? ($ticket->pic ?? '-')));
+            $infoKeterangan = e((string) ($keterangan ?? '-'));
 
             if ($action === 'accepted') {
-                $text = "✅ *TICKET DITERIMA*\n\n"
-                    ."ID: `{$ticket->ticket_id}`\n"
+                $text = "✅ <b>TICKET DITERIMA</b>\n\n"
+                    ."ID: <code>{$ticketId}</code>\n"
                     ."PIC: {$picName}\n"
                     .'Status: Sedang Diproses';
             } elseif ($action === 'finished') {
-                $text = "🏁 *TICKET SELESAI*\n\n"
-                    ."ID: `{$ticket->ticket_id}`\n"
+                $text = "🏁 <b>TICKET SELESAI</b>\n\n"
+                    ."ID: <code>{$ticketId}</code>\n"
                     ."PIC: {$picName}\n"
                     ."Keterangan: {$infoKeterangan}\n"
                     .'Status: Selesai';
             } else {
-                $text = "🚫 *TICKET TERKENDALA / DITOLAK*\n\n"
-                    ."ID: `{$ticket->ticket_id}`\n"
+                $text = "🚫 <b>TICKET TERKENDALA / DITOLAK</b>\n\n"
+                    ."ID: <code>{$ticketId}</code>\n"
                     ."Keterangan: {$infoKeterangan}\n"
                     .'Status: Dibatalkan / Terkendala';
             }
@@ -123,7 +132,7 @@ class TicketTelegramService
                 ->post("https://api.telegram.org/bot{$this->botToken}/sendMessage", [
                     'chat_id' => $this->groupId,
                     'text' => $text,
-                    'parse_mode' => 'Markdown',
+                    'parse_mode' => 'HTML',
                 ]);
 
             if (!$response->successful()) {
@@ -131,6 +140,7 @@ class TicketTelegramService
                     'ticket_id' => $ticket->ticket_id,
                     'action' => $action,
                     'status' => $response->status(),
+                    'description' => $response->json('description'),
                 ]);
                 return false;
             }

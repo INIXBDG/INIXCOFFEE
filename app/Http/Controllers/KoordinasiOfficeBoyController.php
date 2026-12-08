@@ -17,8 +17,8 @@ class KoordinasiOfficeBoyController extends Controller
 
     public function __construct()
     {
-        $this->botToken = config('services.telegram.bot_token');
-        $this->groupId = config('services.telegram.group_id');
+        $this->botToken = config('services.telegram_koordinasi_ob.bot_token') ?: config('services.telegram.bot_token');
+        $this->groupId = config('services.telegram_koordinasi_ob.group_id') ?: config('services.telegram.group_id');
 
         $this->middleware('permission:View KoordinasiOfficeBoy', ['only' => ['index', 'getData']]);
         $this->middleware('permission:Store KoordinasiOfficeBoy', ['only' => ['store']]);
