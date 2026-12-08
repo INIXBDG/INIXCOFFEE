@@ -1268,7 +1268,8 @@
 
         .modal-dialog-scrollable .modal-body {
             overflow-y: auto;
-            max-height: calc(100vh - 220px);
+            max-height: calc(100vh - 260px);
+            min-height: 200px;
         }
 
         #modalReminder .modal-content {
@@ -2523,7 +2524,7 @@
                 ' big"></i>Pratinjau tidak tersedia untuk file ini.</div>';
         }
 
-        function renderViewer(key) {
+        function renderViewer(key, pratinjau) {
             var v = viewer[key];
             var cfg = PENGEMBANGAN[key];
             var $box = $(cfg.box);
@@ -2553,7 +2554,9 @@
                 '<button type="button" class="btn btn-sm btn-line vw-next" data-key="' + key + '"' + mati +
                 ' aria-label="Dokumen berikutnya"><i class="fa-solid fa-chevron-right"></i></button>' +
                 '</div>' +
-                '<div class="vw-body">' + pratinjauDokumen(it) + '</div>' + kaki + '</div>');
+                '<div class="vw-body">' + (pratinjau ? pratinjauDokumen(it) :
+                    '<div class="empty"><i class="fa-regular fa-file big"></i>Pratinjau dimuat saat tab dibuka.</div>') +
+                    '</div>' + kaki + '</div>');
 
             $(cfg.body + ' tr').removeClass('table-active').eq(v.idx).addClass('table-active');
         }
@@ -2580,7 +2583,7 @@
                     '<tr><td colspan="' + cfg.cols + '" class="text-center text-muted">' + cfg.kosong +
                     '</td></tr>');
 
-                renderViewer(key);
+                renderViewer(key, false);
             });
         }
 
@@ -2952,13 +2955,27 @@
 
             var arah = $(this).hasClass('vw-next') ? 1 : -1;
             v.idx = (v.idx + arah + n) % n;
-            renderViewer(key);
+            renderViewer(key, true);
         });
 
         $(document).on('click', '.vw-row', function() {
             var key = $(this).attr('data-key');
             viewer[key].idx = parseInt($(this).attr('data-idx'), 10) || 0;
-            renderViewer(key);
+            renderViewer(key, true);
+        });
+
+        $('#modalDetail').on('shown.bs.tab', 'button[data-bs-toggle="tab"]', function() {
+            var t = $(this).attr('data-bs-target');
+            if (t === '#tabSertifikasi') renderViewer('sert', true);
+            if (t === '#tabPelatihan') renderViewer('latih', true);
+        });
+
+        $('#modalDetail').on('shown.bs.tab', 'button[data-bs-toggle="tab"]', function() {
+            $('#modalDetail .modal-body').scrollTop(0);
+        });
+
+        $('#modalDetail').on('shown.bs.modal', function() {
+            $(this).find('.modal-body').scrollTop(0);
         });
 
         $(document).on('click', '.btn-upload', function() {

@@ -40,13 +40,14 @@
     <table class="data">
         <thead>
             <tr>
-                <th style="width: 5%;">No</th>
-                <th style="width: 29%;">Nama / Jabatan</th>
-                <th style="width: 15%;">Rekening Maybank</th>
-                <th style="width: 15%;">Basic Salary (Rp)</th>
-                <th style="width: 8%;">Masa Kerja</th>
-                <th style="width: 10%;">Kategori</th>
-                <th style="width: 18%;">Nilai THR (Rp)</th>
+                <th style="width: 4%;">No</th>
+                <th style="width: 24%;">Nama / Jabatan</th>
+                <th style="width: 14%;">Rekening Maybank</th>
+                <th style="width: 13%;">Basic Salary (Rp)</th>
+                <th style="width: 7%;">Masa Kerja THR</th>
+                <th style="width: 14%;">Total Masa Kerja (s/d hari ini)</th>
+                <th style="width: 8%;">Kategori</th>
+                <th style="width: 16%;">Nilai THR (Rp)</th>
             </tr>
         </thead>
         <tbody>
@@ -60,18 +61,19 @@
                     <td class="center">{{ $row['rekening_maybank'] }}</td>
                     <td class="right">{{ $row['basic_fmt'] }}</td>
                     <td class="center">{{ $row['bulan_kerja'] }} Bln</td>
+                    <td class="center">{{ $row['total_masa_kerja_teks'] }}</td>
                     <td class="center">{{ $row['kategori'] }}</td>
                     <td class="right">{{ $row['nilai_fmt'] }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="7" class="center">Tidak ada data.</td>
+                    <td colspan="8" class="center">Tidak ada data.</td>
                 </tr>
             @endforelse
             <tr class="total">
                 <td colspan="3" class="right">TOTAL ({{ $summary['total_karyawan'] }} Karyawan)</td>
                 <td class="right">{{ $summary['total_basic_fmt'] }}</td>
-                <td colspan="2"></td>
+                <td colspan="3"></td>
                 <td class="right">{{ $summary['total_thr_fmt'] }}</td>
             </tr>
         </tbody>
