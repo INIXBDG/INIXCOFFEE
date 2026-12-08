@@ -496,6 +496,8 @@ class MasterKaryawanController extends Controller
         return karyawan::query()
             ->whereNull('resigned_at')
             ->where('status_aktif', '1')
+            ->whereNotNull('nip')
+            ->where('nip', '!=', '')
             ->where(function ($q) {
                 $q->whereNull('jabatan')->orWhere(function ($q) {
                     $q->where('jabatan', '!=', 'Outsource')->where('jabatan', 'not like', 'OL%');
