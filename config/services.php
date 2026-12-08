@@ -45,10 +45,14 @@ return [
     'telegram_pickup_driver' => [
         'bot_token'      => env('TELEGRAM_PICKUP_BOT_TOKEN'),
         'chat_id'        => env('TELEGRAM_PICKUP_CHAT_ID'),
+        'webhook_url'    => env('TELEGRAM_PICKUP_WEBHOOK_URL'),
         'webhook_secret' => env('TELEGRAM_PICKUP_WEBHOOK_SECRET', env('TELEGRAM_WEBHOOK_SECRET')),
     ],
 
     'telegram_koordinasi_ob' => [
+        'bot_token'      => env('TELEGRAM_KOORDINASI_OB_BOT_TOKEN'),
+        'group_id'       => env('TELEGRAM_KOORDINASI_OB_GROUP_ID'),
+        'webhook_url'    => env('TELEGRAM_KOORDINASI_OB_WEBHOOK_URL'),
         'webhook_secret' => env('TELEGRAM_KOORDINASI_OB_WEBHOOK_SECRET', env('TELEGRAM_WEBHOOK_SECRET')),
     ],
 

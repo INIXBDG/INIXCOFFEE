@@ -672,4 +672,85 @@ class CrossAppApiSecurityAndIntegrationTest extends TestCase
         $this->assertNotNull($found, 'Kelas harus langsung muncul di /api/kelasBerjalan setelah peluang.tahap diubah menjadi merah.');
         $this->assertSame($startOfWeek, $found['tanggal_awal']);
     }
+
+    public function test_ticket_telegram_service_uses_html_parse_mode_and_escapes_special_characters(): void
+    {
+        Http::fake([
+            'https://api.telegram.org/*' => Http::response([
+                'ok'     => true,
+                'result' => ['message_id' => 98765],
+            ], 200),
+        ]);
+
+        $ticket = Tickets::create([
+            'ticket_id'      => 'NIX-ESC-' . uniqid(),
+            'nama_karyawan'  => 'User_Test & <Admin>',
+            'divisi'         => 'IT_Ops *Core*',
+            'kategori'       => 'Software',
+            'keperluan'      => 'Programmer',
+            'detail_kendala' => 'Error pada file_export_2026.xlsx & <script>alert(1)</script>',
+            'timestamp'      => now(),
+            'status'         => 'Menunggu',
+        ]);
+
+        $service = new TicketTelegramService();
+        $messageId = $service->sendNewTicketNotification($ticket);
+        $this->assertSame(98765, $messageId);
+
+        Http::assertSent(function (HttpClientRequest $req) {
+            $body = $req->data();
+            return ($body['parse_mode'] ?? null) === 'HTML'
+                && str_contains((string) ($body['text'] ?? ''), 'User_Test &amp; &lt;Admin&gt;')
+                && str_contains((string) ($body['text'] ?? ''), 'file_export_2026.xlsx &amp; &lt;script&gt;alert(1)&lt;/script&gt;');
+        });
+    }
+
+    public function test_set_telegram_webhooks_command_registers_secrets_safely_and_validates_charset(): void
+    {
+        config([
+            'app.url'                                           => 'https://inixcoffee.inixindobdg.co.id',
+            'services.telegram.bot_token'                       => 'bot-ticket-token',
+            'services.telegram.webhook_url'                     => 'https://inixcoffee.inixindobdg.co.id/api/telegram/webhook',
+            'services.telegram.webhook_secret'                  => 'valid_ticket_secret-123',
+            'services.telegram_pickup_driver.bot_token'         => 'bot-pickup-token',
+            'services.telegram_pickup_driver.webhook_url'       => 'https://inixcoffee.inixindobdg.co.id/api/pickup-driver/webhook',
+            'services.telegram_pickup_driver.webhook_secret'    => 'valid_pickup_secret-456',
+            'services.telegram_koordinasi_ob.bot_token'         => '',
+            'services.telegram_koordinasi_ob.webhook_secret'    => 'valid_ob_secret-789',
+        ]);
+
+        Http::fake([
+            'https://api.telegram.org/bot*/setWebhook' => Http::response([
+                'ok'          => true,
+                'result'      => true,
+                'description' => 'Webhook was set',
+            ], 200),
+            'https://api.telegram.org/bot*/getWebhookInfo' => Http::response([
+                'ok'     => true,
+                'result' => [
+                    'url'                  => 'https://inixcoffee.inixindobdg.co.id/api/pickup-driver/webhook',
+                    'pending_update_count' => 0,
+                ],
+            ], 200),
+        ]);
+
+        // 1. --bot=all mendaftarkan ticket & pickup, dan melewati ob karena berbagi token / tidak punya bot terpisah
+        $this->artisan('telegram:set-webhooks --bot=all')
+            ->assertExitCode(0);
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (HttpClientRequest $req) => str_contains($req->url(), '/botbot-ticket-token/setWebhook')
+            && ($req->data()['secret_token'] ?? null) === 'valid_ticket_secret-123');
+        Http::assertSent(fn (HttpClientRequest $req) => str_contains($req->url(), '/botbot-pickup-token/setWebhook')
+            && ($req->data()['secret_token'] ?? null) === 'valid_pickup_secret-456');
+
+        // 2. --info mode memeriksa status tanpa memanggil setWebhook tambahan
+        $this->artisan('telegram:set-webhooks --bot=pickup --info')
+            ->assertExitCode(0);
+
+        // 3. Karakter tidak valid pada secret_token (mis. !@#) ditolak sebelum memanggil Telegram API
+        config(['services.telegram_pickup_driver.webhook_secret' => 'invalid secret!@#']);
+        $this->artisan('telegram:set-webhooks --bot=pickup')
+            ->assertExitCode(1);
+    }
 }
