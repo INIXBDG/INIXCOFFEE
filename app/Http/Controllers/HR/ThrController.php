@@ -559,7 +559,7 @@ class ThrController extends Controller
             ->whereIn('karyawan_id', $eligibleIds)
             ->where('is_excluded', false)
             ->where('total_masa_kerja_bulan', '>', 0)
-            ->with('karyawan:id,nip,divisi');
+            ->with('karyawan:id,nip,divisi,awal_probation,awal_kontrak,awal_tetap');
 
         if ($mode === 'per_orang') {
             $query->where('id', (int) $request->input('item_id', 0));
@@ -621,6 +621,12 @@ class ThrController extends Controller
                 'tanggal_join_teks' => $it->tanggal_join ? Carbon::parse($it->tanggal_join)->translatedFormat('d F Y') : '-',
                 'bulan_kerja' => $bulanInt,
                 'masa_kerja_teks' => $it->masa_kerja_teks ?: ($bulanInt . ' Bulan'),
+                'total_masa_kerja_teks' => $this->durasiSampaiHariIni(
+                    optional($it->karyawan)->awal_probation
+                        ?: optional($it->karyawan)->awal_kontrak
+                        ?: optional($it->karyawan)->awal_tetap
+                        ?: $it->tanggal_join
+                ),
                 'basic_salary' => $basic,
                 'nilai_thr' => $nilai,
                 'basic_fmt' => $this->rp($basic),
@@ -678,6 +684,25 @@ class ThrController extends Controller
         }
 
         return $pdf->download("Surat_Rekap_THR_{$slug}{$suffix}.pdf");
+    }
+
+    private function durasiSampaiHariIni($mulai): string
+    {
+        if (empty($mulai)) {
+            return '-';
+        }
+
+        $awal = Carbon::parse($mulai)->startOfDay();
+        $hariIni = Carbon::today();
+
+        if ($awal->greaterThan($hariIni)) {
+            return '-';
+        }
+
+        $d = (new \DateTimeImmutable($awal->toDateString()))
+            ->diff(new \DateTimeImmutable($hariIni->toDateString()));
+
+        return "{$d->y} tahun {$d->m} bulan {$d->d} hari";
     }
 
     private function resolveTandaTangan(): array

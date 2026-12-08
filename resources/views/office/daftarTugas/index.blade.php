@@ -273,6 +273,56 @@
             font-size: 12px;
             padding: 6px 0 12px;
         }
+
+        @media (max-width: 767.98px) {
+            #tab-tugas table thead { display: none; }
+            #tab-tugas table, #tab-tugas tbody { display: block; width: 100%; }
+            #tbody tr {
+                display: block;
+                border: 1px solid #dee2e6;
+                border-radius: 12px;
+                margin: 10px;
+                padding: 10px 12px;
+                background: #fff;
+            }
+            #tbody td {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                border: 0;
+                padding: 5px 0 !important;
+                text-align: right;
+                width: 100%;
+            }
+            #tbody td[data-label]::before {
+                content: attr(data-label);
+                font-weight: 600;
+                font-size: 12px;
+                color: #6c757d;
+                text-align: left;
+                flex: 0 0 38%;
+            }
+            #tbody td.td-drag { display: none; }
+            #tbody td.td-judul {
+                justify-content: flex-start;
+                text-align: left;
+                font-size: 15px;
+                padding-bottom: 8px !important;
+                border-bottom: 1px dashed #dee2e6;
+                margin-bottom: 4px;
+            }
+            #tbody td.td-aksi { justify-content: stretch; padding-top: 10px !important; }
+            #tbody td.td-aksi .btn-group { width: 100%; }
+            #tbody td.td-aksi .btn-group .btn { flex: 1; padding: 8px; }
+            #tbody td[colspan] { display: table-cell; text-align: center; }
+
+            #tab-perbaikan .table { min-width: 900px; }
+            .chart-container { height: 240px; }
+            .modal-body { padding: 14px; }
+            .modal-footer .btn { flex: 1; }
+            #previewModalBody .photo-comparison { grid-template-columns: 1fr !important; }
+        }
     </style>
     <div class="container-fluid py-4">
         @if (session('success'))
@@ -1385,16 +1435,16 @@
                                 `<button class="btn btn-sm btn-outline-primary btn-viewBukti" data-deadline="${dl}" data-bukti="${buktiDataStr}" data-judul="${kat.replace(/"/g,'&quot;')}"><i class="bx bx-show"></i> Lihat</button>`;
 
                             tb.append(`<tr class="${buktiStatus.rowClass} ${done?'bg-light':''}" data-id="${it.id}">
-                                <td class="text-center"><i class="bx bx-menu drag-handle"></i></td>
-                                <td class="ps-4"><div class="form-check"><input class="form-check-input checkStatus" type="checkbox" data-id="${it.id}" ${chk} ${!buktiStatus.canCheck ? 'disabled title="Upload foto Before dan After terlebih dahulu"' : ''}></div></td>
-                                <td class="task-text ${done} fw-medium">${kat}</td>
-                                <td class="task-text ${done}"><span class="badge bg-secondary">${tipe}</span></td>
-                                <td class="task-text ${done}"><span class="badge bg-info text-dark">${turunan}</span></td>
-                                <td class="task-text ${done} small fw-semibold">${karyawan}</td>
-                                <td class="task-text ${done} small">${dl}</td>
-                                <td class="text-center"><span class="bukti-badge ${buktiStatus.class}">${buktiStatus.text}</span>${infoWaktuHtml}</td>
-                                <td class="text-center"><div class="btn-group">${buktiBtn}<button class="btn btn-outline-danger btn-sm btn-hapus" data-id="${it.id}"><i class="bx bx-trash"></i></button></div></td>
-                                <td><input class="form-check-input bulkCheck me-2" type="checkbox" value="${it.id}"></td>
+                                <td class="td-drag text-center"><i class="bx bx-menu drag-handle"></i></td>
+                                <td class="ps-4 td-check" data-label="Selesai"><div class="form-check"><input class="form-check-input checkStatus" type="checkbox" data-id="${it.id}" ${chk} ${!buktiStatus.canCheck ? 'disabled title="Upload foto terlebih dahulu"' : ''}></div></td>
+                                <td class="task-text ${done} fw-medium td-judul">${kat}</td>
+                                <td class="task-text ${done}" data-label="Tipe"><span class="badge bg-secondary">${tipe}</span></td>
+                                <td class="task-text ${done}" data-label="Shift"><span class="badge bg-info text-dark">${turunan}</span></td>
+                                <td class="task-text ${done} small fw-semibold" data-label="Karyawan">${karyawan}</td>
+                                <td class="task-text ${done} small" data-label="Deadline">${dl}</td>
+                                <td class="text-center" data-label="Bukti"><span class="bukti-badge ${buktiStatus.class}">${buktiStatus.text}</span>${infoWaktuHtml}</td>
+                                <td class="text-center td-aksi"><div class="btn-group">${buktiBtn}<button class="btn btn-outline-danger btn-sm btn-hapus" data-id="${it.id}"><i class="bx bx-trash"></i></button></div></td>
+                                <td class="td-bulk" data-label="Pilih hapus"><input class="form-check-input bulkCheck me-2" type="checkbox" value="${it.id}"></td>
                             </tr>`);
                         });
                     }
@@ -1997,15 +2047,6 @@
                 $('#infoBeforeLama').toggleClass('d-none', !upExisting.before);
             }
 
-            $('#inputBuktiAfter').on('change', function() {
-                const file = this.files[0];
-                if (file) {
-                    upAfter = { blob: file, takenAt: Date.now() };
-                }
-                this.value = '';
-                renderUpload();
-            });
-
             $('#btnClearAfter').on('click', function() {
                 upAfter = null;
                 renderUpload();
@@ -2019,34 +2060,25 @@
                 getModal('modalUploadBukti').show();
             });
 
-            $('#formUploadBukti').off('submit').on('submit', async function(e) {
-                e.preventDefault();
+            let upSedangKirim = false;
 
-                if (!upAfter) {
-                    showNotification('Peringatan', 'Ambil Foto After terlebih dahulu', 'warning');
-                    return;
-                }
+            async function kirimBukti(foto, tugasId) {
+                if (upSedangKirim || !foto) return;
+                upSedangKirim = true;
 
-                const btn = $('#btnSubmitUpload');
-                const sp = $('#uploadSpinner');
-                const txt = $('#btnUploadText');
-
-                btn.prop('disabled', true);
-                sp.removeClass('d-none');
-                txt.text('Memproses Foto...');
+                hideModal('modalUploadBukti');
+                showNotification('Mengupload', 'Foto sedang dikompres dan diupload...', 'info');
 
                 try {
-                    const compressed = await compressImage(upAfter.blob, 1280, 0.85);
+                    const compressed = await compressImage(foto.blob, 1280, 0.85);
                     const fileAfter = new File([compressed], 'after_' + Date.now() + '.jpg', { type: 'image/jpeg' });
 
                     const fd = new FormData();
                     fd.append('_token', $('meta[name="csrf-token"]').attr('content'));
-                    fd.append('tugas_id', $('#uploadTugasId').val());
+                    fd.append('tugas_id', tugasId);
                     fd.append('bukti_after', fileAfter);
-                    fd.append('waktu_selesai', formatHM(upAfter.takenAt));
-                    fd.append('tanggal_selesai', formatYMD(upAfter.takenAt));
-
-                    txt.text('Mengupload ke Server...');
+                    fd.append('waktu_selesai', formatHM(foto.takenAt));
+                    fd.append('tanggal_selesai', formatYMD(foto.takenAt));
 
                     await $.ajax({
                         url: "{{ route('office.DaftarTugas.uploadBukti') }}",
@@ -2054,22 +2086,44 @@
                         data: fd,
                         processData: false,
                         contentType: false,
-                        headers: {
-                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
-                        }
+                        headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
                     });
 
-                    hideModal('modalUploadBukti');
                     loadData();
-                    showNotification('Berhasil!', 'Bukti berhasil diupload. Tugas otomatis ditandai Selesai.', 'success');
+                    showNotification('Berhasil!', 'Bukti terupload. Tugas otomatis ditandai Selesai.', 'success');
                 } catch (error) {
-                    const msg = error.responseJSON?.message || error.message || 'Gagal mengupdate bukti';
-                    showNotification('Gagal', msg, 'danger');
+                    const msg = error.responseJSON?.message || error.message || 'Gagal mengupload bukti';
+                    showNotification('Gagal', msg + '. Silakan coba lagi.', 'danger');
+                    setTimeout(function() {
+                        upAfter = foto;
+                        $('#uploadTugasId').val(tugasId);
+                        renderUpload();
+                        getModal('modalUploadBukti').show();
+                    }, 600);
                 } finally {
-                    btn.prop('disabled', false);
-                    sp.addClass('d-none');
-                    txt.text('Upload Bukti');
+                    upSedangKirim = false;
                 }
+            }
+
+            $('#inputBuktiAfter').off('change').on('change', function() {
+                const file = this.files[0];
+                this.value = '';
+                if (!file) return;
+
+                const foto = { blob: file, takenAt: Date.now() };
+                upAfter = foto;
+                kirimBukti(foto, $('#uploadTugasId').val());
+            });
+
+            $('#formUploadBukti').off('submit').on('submit', function(e) {
+                e.preventDefault();
+
+                if (!upAfter) {
+                    showNotification('Peringatan', 'Ambil Foto After terlebih dahulu', 'warning');
+                    return;
+                }
+
+                kirimBukti(upAfter, $('#uploadTugasId').val());
             });
 
             $('#modalUploadBukti').on('hidden.bs.modal', function() {

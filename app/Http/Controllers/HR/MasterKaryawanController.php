@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 
 class MasterKaryawanController extends Controller
 {
@@ -448,30 +449,44 @@ class MasterKaryawanController extends Controller
 
         $k = karyawan::findOrFail($request->id);
 
-        $bulan = (int) $request->bulan;
-        $tahun = (int) $request->tahun;
+        $bulan     = (int) $request->bulan;
+        $tahun     = (int) $request->tahun;
         $tunjangan = $request->tunjangan_jabatan ?? 0;
 
-        $sekarang = Carbon::now();
+        $now       = Carbon::now()->startOfMonth();
+        $bulanLalu = $now->copy()->subMonthNoOverflow();
+        $inputDate = Carbon::create($tahun, $bulan, 1)->startOfMonth();
 
-        if ($bulan === (int) $sekarang->month && $tahun === (int) $sekarang->year) {
-            $k->update([
-                'gaji'              => $request->gaji,
-                'tunjangan_jabatan' => $tunjangan,
-            ]);
-        }
+        $isBulanIni  = $inputDate->equalTo($now);
+        $isBulanLalu = $inputDate->equalTo($bulanLalu);
 
-        LogGaji::updateOrCreate(
-            [
-                'id_karyawan' => $k->id,
-                'bulan'       => $bulan,
-                'tahun'       => $tahun,
-            ],
-            [
-                'gaji'              => $request->gaji,
-                'tunjangan_jabatan' => $tunjangan,
-            ]
-        );
+        $sudahAdaLogBulanIni = LogGaji::where('id_karyawan', $k->id)
+            ->where('bulan', $now->month)
+            ->where('tahun', $now->year)
+            ->exists();
+
+        $updateKaryawan = $isBulanIni || ($isBulanLalu && !$sudahAdaLogBulanIni);
+
+        DB::transaction(function () use ($k, $request, $updateKaryawan, $tunjangan, $bulan, $tahun) {
+            if ($updateKaryawan) {
+                $k->update([
+                    'gaji'              => $request->gaji,
+                    'tunjangan_jabatan' => $tunjangan,
+                ]);
+            }
+
+            LogGaji::updateOrCreate(
+                [
+                    'id_karyawan' => $k->id,
+                    'bulan'       => $bulan,
+                    'tahun'       => $tahun,
+                ],
+                [
+                    'gaji'              => $request->gaji,
+                    'tunjangan_jabatan' => $tunjangan,
+                ]
+            );
+        });
 
         return $this->selesai($request, 'Gaji berhasil diperbarui.');
     }
@@ -668,8 +683,9 @@ class MasterKaryawanController extends Controller
     private function aturanKaryawan(): array
     {
         $aturan = [
-            'foto'  => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
-            'email' => 'nullable|email',
+            'foto'       => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
+            'email'      => 'nullable|email',
+            'keterangan' => 'nullable|string',
         ];
 
         foreach (self::DATE_FIELDS as $f) {
@@ -937,7 +953,16 @@ class MasterKaryawanController extends Controller
 
     private function masaKontrak($k): string
     {
-        return $this->durasi($k->awal_kontrak, $k->akhir_kontrak);
+        if (empty($k->awal_kontrak)) {
+            return '-';
+        }
+
+        $hariIni = Carbon::today();
+        $akhir = $k->akhir_kontrak ? Carbon::parse($k->akhir_kontrak)->startOfDay() : null;
+
+        $sampai = ($akhir && $hariIni->greaterThan($akhir)) ? $akhir : $hariIni;
+
+        return $this->durasi($k->awal_kontrak, $sampai);
     }
 
     private function durasi($mulai, $sampai = null): string
@@ -953,7 +978,8 @@ class MasterKaryawanController extends Controller
             return '-';
         }
 
-        $d = $awal->diff($akhir);
+        $d = (new \DateTimeImmutable($awal->toDateString()))
+            ->diff(new \DateTimeImmutable($akhir->toDateString()));
 
         return "{$d->y} tahun {$d->m} bulan {$d->d} hari";
     }
