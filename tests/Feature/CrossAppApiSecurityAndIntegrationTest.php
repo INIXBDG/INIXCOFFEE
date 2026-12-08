@@ -417,6 +417,111 @@ class CrossAppApiSecurityAndIntegrationTest extends TestCase
             ->assertJsonPath('status', 'error');
     }
 
+    public function test_feedback_store_souvenir_enforces_stock_boundary_duplicate_and_validation(): void
+    {
+        $basicHeaders = [
+            'Authorization' => 'Basic ' . base64_encode('latte_test_user:latte_test_pass'),
+        ];
+
+        $uniquePrefix = 'TumblerRace' . uniqid();
+        $lastItemName = "{$uniquePrefix} - Hitam";
+        $otherItemName = "{$uniquePrefix} - Putih";
+
+        $lastItem = souvenir::create([
+            'nama_souvenir'       => $lastItemName,
+            'harga'               => 100000,
+            'min_harga_pelatihan' => 5000000,
+            'max_harga_pelatihan' => 20000000,
+            'stok'                => 1,
+            'foto'                => 'test.png',
+        ]);
+
+        $otherItem = souvenir::create([
+            'nama_souvenir'       => $otherItemName,
+            'harga'               => 100000,
+            'min_harga_pelatihan' => 5000000,
+            'max_harga_pelatihan' => 20000000,
+            'stok'                => 3,
+            'foto'                => 'test.png',
+        ]);
+
+        $rkmId = '998877';
+
+        // 1. Souvenir kosong -> 422 souvenir_required
+        $this->withHeaders($basicHeaders)
+            ->postJson('/api/feedback/souvenir/store', [
+                'id_rkm'    => $rkmId,
+                'id_regist' => '998801',
+                'souvenir'  => '',
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('code', 'souvenir_required');
+
+        // 2. id_rkm / id_regist kosong -> 422 invalid_request
+        $this->withHeaders($basicHeaders)
+            ->postJson('/api/feedback/souvenir/store', [
+                'id_rkm'    => '',
+                'id_regist' => '998801',
+                'souvenir'  => $lastItemName,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('code', 'invalid_request');
+
+        // 3. Peserta A mengambil stok terakhir (1 -> 0) -> 200 success
+        $this->withHeaders($basicHeaders)
+            ->postJson('/api/feedback/souvenir/store', [
+                'id_rkm'    => $rkmId,
+                'id_regist' => '998801',
+                'souvenir'  => $lastItemName,
+            ])
+            ->assertOk()
+            ->assertJsonPath('status', 'success');
+
+        $this->assertSame(0, (int) $lastItem->fresh()->stok);
+        $this->assertSame(1, souvenirpeserta::where('id_rkm', $rkmId)->where('id_regist', '998801')->count());
+
+        // 4. Peserta B memilih souvenir yang sama saat stok sudah 0 -> 422 out_of_stock, stok tetap 0 (tidak minus)
+        $this->withHeaders($basicHeaders)
+            ->postJson('/api/feedback/souvenir/store', [
+                'id_rkm'    => $rkmId,
+                'id_regist' => '998802',
+                'souvenir'  => $lastItemName,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('code', 'out_of_stock');
+
+        $this->assertSame(0, (int) $lastItem->fresh()->stok);
+        $this->assertSame(0, souvenirpeserta::where('id_rkm', $rkmId)->where('id_regist', '998802')->count());
+
+        // 5. Peserta B beralih memilih souvenir lain yang masih ada stok -> 200 success
+        $this->withHeaders($basicHeaders)
+            ->postJson('/api/feedback/souvenir/store', [
+                'id_rkm'    => $rkmId,
+                'id_regist' => '998802',
+                'souvenir'  => $otherItemName,
+            ])
+            ->assertOk()
+            ->assertJsonPath('status', 'success');
+
+        $this->assertSame(2, (int) $otherItem->fresh()->stok);
+
+        // 6. Peserta A mencoba klaim kedua kalinya -> 422 duplicate, stok tidak berkurang
+        $this->withHeaders($basicHeaders)
+            ->postJson('/api/feedback/souvenir/store', [
+                'id_rkm'    => $rkmId,
+                'id_regist' => '998801',
+                'souvenir'  => $otherItemName,
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error')
+            ->assertJsonPath('code', 'duplicate');
+
+        $this->assertSame(2, (int) $otherItem->fresh()->stok);
+    }
+
     public function test_website_inix_api_client_sends_bearer_token_and_retries_only_connection_errors(): void
     {
         config([

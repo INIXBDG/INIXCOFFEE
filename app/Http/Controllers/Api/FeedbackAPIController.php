@@ -10,6 +10,7 @@ use App\Models\souvenir;
 use App\Models\souvenirpeserta;
 use App\Models\souvenirinhouse;
 use App\Support\CacheRegistry;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -197,49 +198,76 @@ class FeedbackAPIController extends Controller
 
     public function storeSouvenir(Request $request)
     {
-        $id_regist = $request->input('id_regist');
-        $id_rkm = $request->input('id_rkm');
-        $souveniran = $request->input('souvenir');
-        if (!$souveniran) {
+        $id_regist = trim((string) $request->input('id_regist', ''));
+        $id_rkm = trim((string) $request->input('id_rkm', ''));
+        $souveniran = trim((string) $request->input('souvenir', ''));
+
+        if ($souveniran === '') {
             return response()->json([
                 'status' => 'error',
+                'code' => 'souvenir_required',
                 'title' => 'Mohon Maaf!',
-                'text' => 'Anda belum mengisi souvenir, silahkan coba kembali!',
-            ], 200);
+                'text' => 'Anda belum memilih souvenir, silakan pilih souvenir terlebih dahulu!',
+            ], 422);
         }
 
-        $result = DB::transaction(function () use ($id_rkm, $id_regist, $souveniran) {
-            $alreadyExists = souvenirpeserta::where('id_rkm', (string) $id_rkm)
-                ->where('id_regist', (string) $id_regist)
-                ->lockForUpdate()
-                ->exists();
+        if ($id_regist === '' || $id_rkm === '') {
+            return response()->json([
+                'status' => 'error',
+                'code' => 'invalid_request',
+                'title' => 'Mohon Maaf!',
+                'text' => 'Data peserta atau kelas tidak valid, silakan muat ulang halaman.',
+            ], 422);
+        }
 
-            if ($alreadyExists) {
-                return 'duplicate';
+        try {
+            $result = DB::transaction(function () use ($id_rkm, $id_regist, $souveniran) {
+                // Fast-path cek klaim ganda tanpa lockForUpdate() untuk menghindari gap-lock deadlock
+                // antar peserta berbeda di RKM yang sama; race condition peserta sama dijaga UNIQUE (id_rkm, id_regist).
+                $alreadyExists = souvenirpeserta::where('id_rkm', $id_rkm)
+                    ->where('id_regist', $id_regist)
+                    ->exists();
+
+                if ($alreadyExists) {
+                    return 'duplicate';
+                }
+
+                $souvenir = souvenir::where('nama_souvenir', $souveniran)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$souvenir || (int) $souvenir->stok <= 0) {
+                    return 'unavailable';
+                }
+
+                $affected = souvenir::where('id', $souvenir->id)
+                    ->whereRaw('CAST(stok AS SIGNED) > 0')
+                    ->decrement('stok');
+
+                if ($affected === 0) {
+                    return 'unavailable';
+                }
+
+                souvenirpeserta::create([
+                    'id_souvenir' => $souvenir->id,
+                    'id_rkm' => $id_rkm,
+                    'id_regist' => $id_regist,
+                ]);
+
+                return 'ok';
+            }, 3);
+        } catch (QueryException $e) {
+            if ($this->isDuplicateEntryException($e)) {
+                $result = 'duplicate';
+            } else {
+                throw $e;
             }
-
-            $souvenir = souvenir::where('nama_souvenir', $souveniran)
-                ->lockForUpdate()
-                ->first();
-
-            if (!$souvenir || (int) $souvenir->stok <= 0) {
-                return 'unavailable';
-            }
-
-            $souvenir->decrement('stok');
-
-            souvenirpeserta::create([
-                'id_souvenir' => $souvenir->id,
-                'id_rkm' => $id_rkm,
-                'id_regist' => $id_regist,
-            ]);
-
-            return 'ok';
-        });
+        }
 
         if ($result === 'duplicate') {
             return response()->json([
                 'status' => 'error',
+                'code' => 'duplicate',
                 'title' => 'Mohon Maaf',
                 'text' => 'Anda sudah mengisi feedback/souvenir ini, silahkan ke halaman utama!',
             ], 422);
@@ -248,6 +276,7 @@ class FeedbackAPIController extends Controller
         if ($result === 'unavailable') {
             return response()->json([
                 'status' => 'error',
+                'code' => 'out_of_stock',
                 'title' => 'Mohon Maaf!',
                 'text' => 'Stok souvenir yang dipilih sedang habis, silakan pilih souvenir lain.',
             ], 422);
@@ -261,6 +290,14 @@ class FeedbackAPIController extends Controller
             'title' => 'Selamat!',
             'text' => 'Terimakasih sudah mengisi Feedback ini, Silahkan ke halaman utama!',
         ], 200);
+    }
+
+    private function isDuplicateEntryException(QueryException $e): bool
+    {
+        $sqlState = $e->errorInfo[0] ?? $e->getCode();
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+
+        return (string) $sqlState === '23000' && $driverCode === 1062;
     }
 
     public function cekSouvenir($id, $ids)
