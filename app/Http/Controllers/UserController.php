@@ -146,22 +146,29 @@ class UserController extends Controller
         // Ambil log aktivitas berdasarkan user yang SEDANG DILIHAT, bukan user yang login
         $targetUserId = $userId;
 
-        $dataAuth = activityLog::with('karyawan')
+        $dataAuth = activityLog::with('karyawan:id,nama_lengkap,jabatan')
             ->where('user_id', $targetUserId)
-            ->whereIn('status', ['Login', 'Logout'])
+            ->whereIn('status', ['login', 'logout', 'Login', 'Logout'])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->limit(500)
             ->get();
 
-        $dataVisit = activityLog::with('karyawan')
+        $dataVisit = activityLog::with('karyawan:id,nama_lengkap,jabatan')
             ->where('user_id', $targetUserId)
-            ->whereNotIn('status', ['Login', 'Logout', 'Absen Masuk', 'Absen keluar'])
+            ->whereNull('is_up')
+            ->whereNotIn('status', ['login', 'logout', 'Login', 'Logout', 'Absen Masuk', 'Absen Keluar'])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->limit(500)
             ->get();
 
-        $dataAbsen = activityLog::with('karyawan')
+        $dataAbsen = activityLog::with('karyawan:id,nama_lengkap,jabatan')
             ->where('user_id', $targetUserId)
             ->whereIn('status', ['Absen Masuk', 'Absen Keluar'])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->limit(500)
             ->get();
 
         return view('user.show', compact([

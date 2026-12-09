@@ -260,6 +260,7 @@ class pickupDriverController extends Controller
             $lastLog = activityLog::where('user_id', $driver->id)
                 ->whereIn('status', ['login', 'logout'])
                 ->orderBy('created_at', 'desc')
+                ->orderBy('id', 'desc')
                 ->first();
             $status = $lastLog && $lastLog->status === 'login' ? 'online' : 'offline';
             return [

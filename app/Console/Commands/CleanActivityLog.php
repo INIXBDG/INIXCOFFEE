@@ -2,9 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Models\activityLog;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Log; // Sesuaikan dengan namespace model Anda
 
 class CleanActivityLog extends Command
 {
@@ -13,45 +11,31 @@ class CleanActivityLog extends Command
      *
      * @var string
      */
-    protected $signature = 'log:clean-activity';
+    protected $signature = 'log:clean-activity
+                            {--month= : Proses periode bulan tertentu (format YYYY-MM)}
+                            {--dry-run : Simulasi tanpa menulis backup atau menghapus data}
+                            {--force : Paksa proses ulang periode yang sudah di-backup atau dalam masa retensi}
+                            {--driver= : Override driver backup (both|google_sheets|local_xlsx)}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Pembersihan Otomatis Activity Log (visit, login, logout, absen)';
+    protected $description = 'Alias aman menuju log:archive-activity (backup bulanan ke spreadsheet sebelum hapus data non-uptime)';
 
     /**
      * Execute the console command.
      */
-    public function handle()
+    public function handle(): int
     {
-        $this->info('Memulai pembersihan activity log...');
+        $this->warn('Command log:clean-activity kini mendelegasikan secara aman ke log:archive-activity (backup-before-delete + retensi bulanan).');
 
-        try {
-            // Gunakan nama model yang sesuai (a atau activityLog)
-            $deleted = activityLog::query()
-                ->whereIn('status', [
-                    'visit',
-                    'login',
-                    'logout',
-                    'Absen Masuk',
-                    'Absen Keluar',
-                ])
-                ->delete();
-
-            $message = "Berhasil menghapus {$deleted} activity log dari status visit/login/logout/absen.";
-
-            Log::info($message);
-            $this->info($message); // Menampilkan output di terminal
-
-            return Command::SUCCESS;
-        } catch (\Throwable $e) {
-            Log::error('Command log:clean-activity gagal: '.$e->getMessage());
-            $this->error('Gagal: '.$e->getMessage());
-
-            return Command::FAILURE;
-        }
+        return $this->call('log:archive-activity', array_filter([
+            '--month' => $this->option('month'),
+            '--dry-run' => (bool) $this->option('dry-run'),
+            '--force' => (bool) $this->option('force'),
+            '--driver' => $this->option('driver'),
+        ], static fn ($value) => $value !== null && $value !== false && $value !== ''));
     }
 }

@@ -41,6 +41,7 @@ class Kernel extends HttpKernel
             \App\Http\Middleware\EnsureAccountIsActive::class,
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\AlertCookieMiddleware::class,
+            \App\Http\Middleware\LogActivity::class,
         ],
 
         'api' => [
