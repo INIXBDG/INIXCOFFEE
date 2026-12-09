@@ -198,8 +198,10 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body d-flex flex-column align-items-center justify-content-center">
-                    <div id="camera"
-                        style="width: 320px; height: 320px; border: 2px solid #ddd; border-radius: 5px;"></div>
+                    <div class="attendance-camera-frame">
+                        <div id="camera"></div>
+                        <div id="attendanceTimestamp" class="attendance-camera-timestamp"></div>
+                    </div>
                     <br />
                     <div class="row">
                         <div class="btn-group w-100 flex-wrap" role="group" aria-label="Pilihan Absen">
@@ -227,6 +229,38 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-custom" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="attendanceLocationPermissionModal" tabindex="-1"
+        aria-labelledby="attendanceLocationPermissionTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="attendanceLocationPermissionTitle">Aktifkan Lokasi Absensi</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="attendanceLocationPermissionStatus">
+                        Izinkan akses lokasi agar koordinat GPS dapat dicatat saat Anda melakukan absensi.
+                    </p>
+                    <div class="alert alert-info mb-0">
+                        <strong>Cara mengaktifkan di iPhone:</strong>
+                        <ol class="mb-0 mt-2">
+                            <li>Tekan <strong>Aktifkan Lokasi</strong>, lalu pilih Izinkan jika diminta.</li>
+                            <li>Jika sebelumnya ditolak, buka Pengaturan iPhone &gt; Privasi &amp; Keamanan &gt; Layanan Lokasi, lalu izinkan untuk browser yang digunakan.</li>
+                            <li>Di Safari, periksa juga pengaturan situs melalui tombol <strong>aA</strong> di bilah alamat &gt; Pengaturan Situs Web &gt; Lokasi.</li>
+                        </ol>
+                    </div>
+                    <p id="attendanceLocationPermissionResult" class="small mt-3 mb-0" aria-live="polite"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Nanti</button>
+                    <button type="button" class="btn btn-custom" id="requestAttendanceLocationPermission">
+                        Aktifkan Lokasi
+                    </button>
                 </div>
             </div>
         </div>

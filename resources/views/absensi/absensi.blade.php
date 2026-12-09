@@ -322,6 +322,7 @@
                                         <th>Jam Pulang</th>
                                         <th>Keterangan Pulang</th>
                                         <th>Waktu Keterlambatan</th>
+                                        <th>Lokasi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -379,6 +380,14 @@
                                         <td>{{ $item->jam_keluar ?? '-' }}</td>
                                         <td>{{ $ket_pul }}</td>
                                         <td>{{ $waktuKeterlambatanTampil }}</td>
+                                        <td>
+                                            @if ($item->latitude !== null && $item->longitude !== null)
+                                                <a href="https://www.google.com/maps?q={{ $item->latitude }},{{ $item->longitude }}"
+                                                    target="_blank" rel="noopener noreferrer">Lihat Lokasi</a>
+                                            @else
+                                                -
+                                            @endif
+                                        </td>
                                     </tr>
                                     @endforeach
                                 </tbody>

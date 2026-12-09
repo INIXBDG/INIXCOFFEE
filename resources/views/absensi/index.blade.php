@@ -81,6 +81,7 @@
                         <th>Keterangan Pulang</th>
                         <th>Waktu Keterlambatan</th>
                         <th>Izin</th>
+                        <th>Lokasi</th>
                         <th>Foto</th>
                         <th>Aksi</th>
                     </tr>
@@ -89,7 +90,7 @@
                 </tbody>
                 <tfoot>
                     <tr>
-                        <th colspan="6">Total Keterlambatan:</th>
+                        <th colspan="7">Total Keterlambatan:</th>
                         <th colspan="3" id="totalKeterlambatan">-</th>
                     </tr>
                 </tfoot>
@@ -101,6 +102,53 @@
 
     </div>
 </div>
+
+<div class="modal fade" id="attendanceDetailModal" tabindex="-1" aria-labelledby="attendanceDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="attendanceDetailModalLabel">Detail Absensi</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3">
+                    <div class="col-lg-7 text-center">
+                        <img id="attendanceDetailImage" class="img-fluid rounded attendance-detail-image" alt="Foto absensi">
+                        <div id="attendanceDetailNoImage" class="alert alert-secondary d-none">Foto tidak tersedia.</div>
+                    </div>
+                    <div class="col-lg-5">
+                        <h6>Data Absensi</h6>
+                        <dl class="row">
+                            <dt class="col-sm-5">Tanggal</dt>
+                            <dd class="col-sm-7" id="attendanceDetailDate">-</dd>
+                            <dt class="col-sm-5">Jam masuk</dt>
+                            <dd class="col-sm-7" id="attendanceDetailCheckIn">-</dd>
+                            <dt class="col-sm-5">Jam keluar</dt>
+                            <dd class="col-sm-7" id="attendanceDetailCheckOut">-</dd>
+                            <dt class="col-sm-5">Keterangan</dt>
+                            <dd class="col-sm-7" id="attendanceDetailDescription">-</dd>
+                            <dt class="col-sm-5">Lokasi</dt>
+                            <dd class="col-sm-7">
+                                <span id="attendanceDetailLocation">-</span>
+                                <br>
+                                <a id="attendanceDetailMapLink" class="d-none" target="_blank" rel="noopener noreferrer">Lihat di Google Maps</a>
+                            </dd>
+                        </dl>
+                        <hr>
+                        <h6>Metadata Foto (EXIF)</h6>
+                        <dl class="row">
+                            <dt class="col-sm-5">Waktu foto</dt>
+                            <dd class="col-sm-7" id="attendanceDetailExifDate">-</dd>
+                            <dt class="col-sm-5">Lokasi GPS foto</dt>
+                            <dd class="col-sm-7" id="attendanceDetailExifLocation">-</dd>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <style>
         /* Kolom ke-7 adalah kolom "Izin" */
     #tableAbsen th:nth-child(7),
@@ -142,6 +190,11 @@
 
     .modal-backdrop.show {
     opacity: 0.75;
+    }
+
+    .attendance-detail-image {
+        max-height: 72vh;
+        object-fit: contain;
     }
 
     .loader-txt {
@@ -256,14 +309,26 @@
                     {"data": "keterangan_pulang"},
                     {"data": "waktu_keterlambatan"},
                     {
-    "data": "izin",
-    "render": function(data, type, row) {
-        if (data && data.jam_mulai && data.jam_selesai) {
-            return "Izin 3 Jam "+ data.jam_mulai + " - " + data.jam_selesai;
-        }
-        return "-";
-    }
-},
+                        "data": "izin",
+                        "render": function(data, type, row) {
+                            if (data && data.jam_mulai && data.jam_selesai) {
+                                return "Izin 3 Jam "+ data.jam_mulai + " - " + data.jam_selesai;
+                            }
+                            return "-";
+                        }
+                    },
+
+                    {
+                        "data": null,
+                        "render": function(data, type, row) {
+                            if (row.latitude == null || row.longitude == null) {
+                                return "-";
+                            }
+                            var mapUrl = "https://www.google.com/maps?q=" +
+                                encodeURIComponent(row.latitude + "," + row.longitude);
+                            return '<a href="' + mapUrl + '" target="_blank" rel="noopener noreferrer">Lihat Lokasi</a>';
+                        }
+                    },
 
                     {
                         "data": null,
@@ -277,17 +342,14 @@
                     {
                     "data": null,
                     "render": function(data, type, row) {
-                            if (userRole === 'Direktur' || userRole === 'Direktur Utama') {
-                                return "";
-                            } else {
-                                var actions = "";
+                                var actions = '';
                                     actions += '<div class="dropdown">';
                                     actions += '<button class="btn dropdown-toggle" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Actions</button>';
                                     actions += '<div class="dropdown-menu" aria-labelledby="dropdownMenuButton">';
                                     //if(userRole == 'Koordinator Office'){
                                         actions += '<a class="dropdown-item" href="{{ url('/absensi') }}/' + row.id + '/edit" data-toggle="tooltip" data-placement="top" title="Edit Peserta"><img src="{{ asset('icon/edit-warning.svg') }}" class=""> Edit</a>';
                                     //}
-                                    // actions += '<a class="dropdown-item" href="{{ url('/creditcard') }}/' + row.id + '" data-toggle="tooltip" data-placement="top" title="Detail User"><img src="{{ asset('icon/clipboard-primary.svg') }}" class=""> Detail</a>';
+                                    actions += '<button type="button" class="dropdown-item btn-attendance-detail" title="Detail Absensi"><img src="{{ asset('icon/clipboard-primary.svg') }}" class=""> Detail</button>';
                                     // actions += '<form onsubmit="return confirm(\'Apakah Anda Yakin ?\');" action="{{ url('/creditcard') }}/' + row.id + '" method="POST">';
                                     // actions += '@csrf';
                                     // actions += '@method('DELETE')';
@@ -296,7 +358,6 @@
                                     actions += '</div>';
                                     actions += '</div>';
                                 return actions;
-                            }
                         }
                     }
                 ],
@@ -304,6 +365,64 @@
                 "columnDefs" : [{"targets":[0], "type":"date"}],
             });
         };
+
+        $('#tableAbsen').on('click', '.btn-attendance-detail', function() {
+            var attendance = $('#tableAbsen').DataTable().row($(this).closest('tr')).data();
+            if (!attendance) {
+                return;
+            }
+
+            var imageBaseUrl = @json(Storage::url(''));
+            if (attendance.foto) {
+                $('#attendanceDetailImage')
+                    .attr('src', imageBaseUrl + attendance.foto)
+                    .removeClass('d-none');
+                $('#attendanceDetailNoImage').addClass('d-none');
+            } else {
+                $('#attendanceDetailImage').attr('src', '').addClass('d-none');
+                $('#attendanceDetailNoImage').removeClass('d-none');
+            }
+
+            $('#attendanceDetailDate').text(
+                attendance.tanggal ? moment(attendance.tanggal).locale('id').format('dddd, DD MMMM YYYY') : '-'
+            );
+            $('#attendanceDetailCheckIn').text(attendance.jam_masuk || '-');
+            $('#attendanceDetailCheckOut').text(attendance.jam_keluar || '-');
+            $('#attendanceDetailDescription').text(
+                [attendance.keterangan, attendance.keterangan_pulang].filter(Boolean).join(' / ') || '-'
+            );
+
+            var latitude = attendance.latitude;
+            var longitude = attendance.longitude;
+            var locationText = latitude != null && longitude != null
+                ? Number(latitude).toFixed(6) + ', ' + Number(longitude).toFixed(6)
+                : '-';
+            $('#attendanceDetailLocation').text(locationText);
+            if (latitude != null && longitude != null) {
+                $('#attendanceDetailMapLink')
+                    .attr('href', 'https://www.google.com/maps?q=' + encodeURIComponent(latitude + ',' + longitude))
+                    .removeClass('d-none');
+            } else {
+                $('#attendanceDetailMapLink').addClass('d-none').attr('href', '');
+            }
+
+            var metadata = attendance.photo_metadata || {};
+            var exifDate = metadata.captured_at
+                ? metadata.captured_at + (metadata.timezone ? ' ' + metadata.timezone : '')
+                : 'Metadata waktu tidak tersedia';
+            $('#attendanceDetailExifDate').text(exifDate);
+
+            if (metadata.latitude != null && metadata.longitude != null) {
+                $('#attendanceDetailExifLocation').text(
+                    Number(metadata.latitude).toFixed(6) + ', ' + Number(metadata.longitude).toFixed(6)
+                );
+            } else {
+                $('#attendanceDetailExifLocation').text('Metadata GPS tidak tersedia');
+            }
+
+            $('#attendanceDetailModal').modal('show');
+        });
+
         $('#tablekaryawan tbody').on('click', 'tr', function() {
             $('#tablekaryawan').DataTable().$('tr.selected').removeClass('selected');
             $(this).addClass('selected');

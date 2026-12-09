@@ -40,7 +40,7 @@
     ]
   },
   "resources/css/pages/menus.css": {
-    "file": "assets/menus-BIDkHFAi.css",
+    "file": "assets/menus-BDfRPQvM.css",
     "src": "resources/css/pages/menus.css",
     "isEntry": true,
     "names": [
@@ -56,7 +56,7 @@
     ]
   },
   "resources/js/app.js": {
-    "file": "assets/app-DYtz42vt.js",
+    "file": "assets/app-DVdAOIJ7.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -121,7 +121,7 @@
     "isEntry": true
   },
   "resources/js/pages/menus.js": {
-    "file": "assets/menus-BNh3DdXD.js",
+    "file": "assets/menus-4rdgyPch.js",
     "name": "menus",
     "src": "resources/js/pages/menus.js",
     "isEntry": true,

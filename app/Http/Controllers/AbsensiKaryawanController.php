@@ -3,24 +3,24 @@
 namespace App\Http\Controllers;
 
 use App\Models\absensi_noRecord;
-use App\Notifications\noRecordExchangeNotification;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use App\Models\AbsensiKaryawan;
 use App\Models\izinTigaJam;
-use Illuminate\Support\Facades\Notification as NotificationFacade;
 use App\Models\karyawan;
 use App\Models\pembatalanCuti;
 use App\Models\pengajuancuti;
-use App\Models\User;
 use App\Models\SuratPerjalanan;
+use App\Models\User;
+use App\Support\JpegExifMetadata;
 use App\Notifications\cancelLeaveExchangeNotification;
+use App\Notifications\noRecordExchangeNotification;
 use App\Notifications\schemeWorkExchangeNotification;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
-
+use Illuminate\Support\Facades\Notification as NotificationFacade;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 
 class AbsensiKaryawanController extends Controller
 {
@@ -28,11 +28,12 @@ class AbsensiKaryawanController extends Controller
     {
         $this->middleware('auth');
     }
+
     public function cekip()
     {
         // dd(request()->ip());
         $ip = request()->ip();
-        $ipaddr = explode(".", $ip);
+        $ipaddr = explode('.', $ip);
         // dd($ipaddr);
         if ($ipaddr[0] == '192' && $ipaddr[1] == '168') {
             return response()->json(['success' => 'Absen Normal']);
@@ -40,9 +41,11 @@ class AbsensiKaryawanController extends Controller
             return response()->json(['success' => 'Absen Luar']);
         }
     }
+
     public function create()
     {
         $user = User::with('karyawan')->where('status_akun', '1')->get();
+
         return view('absensi.create', compact('user'));
     }
 
@@ -54,11 +57,13 @@ class AbsensiKaryawanController extends Controller
             'keterangan' => 'required|string',
             'id_karyawan' => 'required|integer',
             'foto' => 'required|string',
+            'latitude' => 'nullable|required_with:longitude|numeric|between:-90,90',
+            'longitude' => 'nullable|required_with:latitude|numeric|between:-180,180',
             'client_time' => 'sometimes|date',
             'perintah_spj' => 'sometimes|boolean',
         ], [
             'keterangan.required' => 'Jenis absen harus dipilih',
-            'foto.required' => 'Foto absen wajib diambil'
+            'foto.required' => 'Foto absen wajib diambil',
         ]);
 
         if ($validator->fails()) {
@@ -70,6 +75,9 @@ class AbsensiKaryawanController extends Controller
 
         // Persiapan data
         $sekarang = Carbon::now('Asia/Jakarta');
+        $waktuFoto = $request->filled('client_time')
+            ? Carbon::parse($request->input('client_time'))->setTimezone('Asia/Jakarta')
+            : $sekarang;
         $jabatan = $request->input('jabatan') ?? auth()->user()->jabatan;
 
         // Validasi duplikasi absen
@@ -77,8 +85,19 @@ class AbsensiKaryawanController extends Controller
             return response()->json(['error' => 'Anda sudah melakukan absen masuk hari ini'], 400);
         }
 
+        $karyawan = karyawan::find($request->id_karyawan);
+        if (!$karyawan) {
+            return response()->json(['error' => 'Data karyawan tidak ditemukan'], 404);
+        }
+
         // Proses foto
-        $fotoPath = $this->processFoto($request->foto);
+        $fotoPath = $this->processFoto(
+            $request->foto,
+            $karyawan->nama_lengkap,
+            $waktuFoto,
+            $request->input('latitude'),
+            $request->input('longitude')
+        );
         if (!$fotoPath) {
             return response()->json(['error' => 'Gagal menyimpan foto absen'], 500);
         }
@@ -102,10 +121,10 @@ class AbsensiKaryawanController extends Controller
         $hari_ini = Carbon::today();
         $hari_ini_tea = $hari_ini->toDateString();
 
-        if($jabatan == 'Office Boy'){
+        if ($jabatan == 'Office Boy') {
             // Cari data absensi untuk KEMARIN ATAU HARI INI
             $data = AbsensiKaryawan::where('id_karyawan', $request->id_karyawan)
-                                   ->where(function($query) use ($kemarintea, $hari_ini_tea) {
+                                   ->where(function ($query) use ($kemarintea, $hari_ini_tea) {
                                        $query->where('tanggal', $kemarintea)
                                              ->orWhere('tanggal', $hari_ini_tea);
                                    })
@@ -113,7 +132,7 @@ class AbsensiKaryawanController extends Controller
                                    ->first();
 
             // Pastikan data ditemukan sebelum mengakses propertinya
-            if($data && $data->jam_keluar == null){
+            if ($data && $data->jam_keluar == null) {
                 $data->jam_keluar = $sekarang->toTimeString();
                 $data->save();
             }
@@ -125,6 +144,8 @@ class AbsensiKaryawanController extends Controller
             'tanggal' => $sekarang->toDateString(),
             'jam_masuk' => $sekarang->toTimeString(),
             'foto' => $fotoPath,
+            'latitude' => $request->input('latitude'),
+            'longitude' => $request->input('longitude'),
             'keterangan' => $validationResult['keterangan'],
             'waktu_keterlambatan' => $validationResult['keterlambatan'],
             // 'shift' => $request->shift
@@ -134,8 +155,8 @@ class AbsensiKaryawanController extends Controller
             'success' => 'Absen masuk berhasil',
             'data' => [
                 'jam_masuk' => $sekarang->format('H:i:s'),
-                'keterangan' => $validationResult['keterangan']
-            ]
+                'keterangan' => $validationResult['keterangan'],
+            ],
         ]);
     }
 
@@ -145,7 +166,7 @@ class AbsensiKaryawanController extends Controller
             Log::channel('absensi')->info('Time check masuk', [
                 'server' => now('Asia/Jakarta')->toDateTimeString(),
                 'client' => $request->client_time,
-                'diff_seconds' => now('Asia/Jakarta')->diffInSeconds($request->client_time)
+                'diff_seconds' => now('Asia/Jakarta')->diffInSeconds($request->client_time),
             ]);
         }
     }
@@ -157,7 +178,7 @@ class AbsensiKaryawanController extends Controller
             ->exists();
     }
 
-    private function processFoto($imageData)
+    private function processFoto($imageData, $namaKaryawan, Carbon $capturedAt, $latitude, $longitude)
     {
         try {
             if (strpos($imageData, 'data:image/jpeg;base64,') === false) {
@@ -166,13 +187,30 @@ class AbsensiKaryawanController extends Controller
 
             $image = str_replace('data:image/jpeg;base64,', '', $imageData);
             $image = str_replace(' ', '+', $image);
-            $imageName = 'absensi_' . time() . '.jpeg';
-            $filePath = 'absensi/' . $imageName;
+            $image = base64_decode($image, true);
+            if ($image === false) {
+                return false;
+            }
 
-            Storage::put('public/' . $filePath, base64_decode($image));
+            $image = JpegExifMetadata::embed(
+                $image,
+                $capturedAt,
+                $latitude === null ? null : (float) $latitude,
+                $longitude === null ? null : (float) $longitude
+            );
+            $namaKaryawan = trim(preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $namaKaryawan), '_-');
+            $namaKaryawan = $namaKaryawan ?: 'karyawan';
+            $imageName = $namaKaryawan.'-'.time().'.jpeg';
+            $filePath = 'absensi/'.$imageName;
+
+            if (!Storage::put('public/'.$filePath, $image)) {
+                throw new \RuntimeException('Tidak dapat menyimpan foto absensi.');
+            }
+
             return $filePath;
         } catch (\Exception $e) {
-            Log::error('Error proses foto: ' . $e->getMessage());
+            Log::error('Error proses foto: '.$e->getMessage());
+
             return false;
         }
     }
@@ -195,7 +233,7 @@ class AbsensiKaryawanController extends Controller
             return [
                 'valid' => true,
                 'keterangan' => 'Masuk (Inhouse Bandung)',
-                'keterlambatan' => '00:00:00'
+                'keterlambatan' => '00:00:00',
             ];
         }
 
@@ -213,7 +251,7 @@ class AbsensiKaryawanController extends Controller
                 return [
                     'valid' => true,
                     'keterangan' => 'Masuk (SPJ)',
-                    'keterlambatan' => '00:00:00'
+                    'keterlambatan' => '00:00:00',
                 ];
             }
         }
@@ -222,9 +260,9 @@ class AbsensiKaryawanController extends Controller
         if (!$waktu->between($config['jamAwal'], $config['jamAkhir'])) {
             return [
                 'valid' => false,
-                'message' => 'Waktu absen tidak sesuai shift. Jam kerja: ' .
-                    $config['jamAwal']->format('H:i') . ' - ' .
-                    $config['jamAkhir']->format('H:i')
+                'message' => 'Waktu absen tidak sesuai shift. Jam kerja: '.
+                    $config['jamAwal']->format('H:i').' - '.
+                    $config['jamAkhir']->format('H:i'),
             ];
         }
 
@@ -233,7 +271,7 @@ class AbsensiKaryawanController extends Controller
             return [
                 'valid' => true,
                 'keterangan' => 'Masuk',
-                'keterlambatan' => '00:00:00'
+                'keterlambatan' => '00:00:00',
             ];
         }
 
@@ -249,7 +287,7 @@ class AbsensiKaryawanController extends Controller
             if ($waktu->lessThan($batasAwalMasuk)) {
                 return [
                     'valid' => false,
-                    'message' => 'Anda belum bisa absen. Minimal pukul ' . $batasAwalMasuk->format('H:i')
+                    'message' => 'Anda belum bisa absen. Minimal pukul '.$batasAwalMasuk->format('H:i'),
                 ];
             } elseif ($waktu->greaterThan($batasAkhirMasuk)) {
                 $diffMinutes = $waktu->diffInMinutes($batasAkhirMasuk);
@@ -261,36 +299,33 @@ class AbsensiKaryawanController extends Controller
                 $keteranganOut = 'Masuk (Izin 3 Jam)';
                 $keterlambatan = '00:00:00';
             }
+        } elseif ($waktu->greaterThan($config['jamMulaiShift'])) {
+            $batasToleransi = $config['jamMulaiShift']->copy();
 
-            } elseif ($waktu->greaterThan($config['jamMulaiShift'])) {
-
-                    $batasToleransi = $config['jamMulaiShift']->copy();
-
-                    // Aplikasi toleransi hingga detik ke-59 khusus selain Office Boy
-                    if ($jabatan !== 'Office Boy') {
-                        $batasToleransi->endOfMinute(); // Menjadi 08:00:59
-                    }
-
-                    // Jika waktu melewati 08:00:59 (misal: 08:01:00)
-                    if ($waktu->greaterThan($batasToleransi)) {
-
-                        $diffSeconds = $waktu->diffInSeconds($config['jamMulaiShift']);
-
-                        $hours = intdiv($diffSeconds, 3600);
-                        $minutes = intdiv(($diffSeconds % 3600), 60);
-                        $seconds = $diffSeconds % 60;
-
-                        $keterlambatan = sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
-                        $keteranganOut = 'Telat';
-                    }
-                }
-
-                return [
-                    'valid' => true,
-                    'keterangan' => $keteranganOut,
-                    'keterlambatan' => $keterlambatan
-                ];
+            // Aplikasi toleransi hingga detik ke-59 khusus selain Office Boy
+            if ($jabatan !== 'Office Boy') {
+                $batasToleransi->endOfMinute(); // Menjadi 08:00:59
             }
+
+            // Jika waktu melewati 08:00:59 (misal: 08:01:00)
+            if ($waktu->greaterThan($batasToleransi)) {
+                $diffSeconds = $waktu->diffInSeconds($config['jamMulaiShift']);
+
+                $hours = intdiv($diffSeconds, 3600);
+                $minutes = intdiv($diffSeconds % 3600, 60);
+                $seconds = $diffSeconds % 60;
+
+                $keterlambatan = sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
+                $keteranganOut = 'Telat';
+            }
+        }
+
+        return [
+            'valid' => true,
+            'keterangan' => $keteranganOut,
+            'keterlambatan' => $keterlambatan,
+        ];
+    }
 
     private function getShiftConfig($dayOfWeek, $jabatan, $shift)
     {
@@ -300,7 +335,7 @@ class AbsensiKaryawanController extends Controller
         $config = [
             'jamAwal' => Carbon::createFromTimeString('00:00:00'),
             'jamAkhir' => Carbon::createFromTimeString('23:59:59'),
-            'jamMulaiShift' => Carbon::createFromTimeString('08:00:00')
+            'jamMulaiShift' => Carbon::createFromTimeString('08:00:00'),
         ];
 
         // Penyesuaian berdasarkan jabatan dan shift
@@ -370,12 +405,12 @@ class AbsensiKaryawanController extends Controller
         // Proses simpan gambar
         $image = str_replace('data:image/jpeg;base64,', '', $imageData);
         $image = str_replace(' ', '+', $image);
-        $imageName = time() . '.jpeg';
-        $filePath = 'absensi/' . $imageName;
+        $imageName = time().'.jpeg';
+        $filePath = 'absensi/'.$imageName;
 
         // Coba simpan gambar, tangani error jika gagal
         try {
-            Storage::put('public/' . $filePath, base64_decode($image));
+            Storage::put('public/'.$filePath, base64_decode($image));
         } catch (\Exception $e) {
             return response()->json(['error' => 'Gagal menyimpan foto.'], 500);
         }
@@ -422,7 +457,6 @@ class AbsensiKaryawanController extends Controller
             ->where('jenis_PK', 'No Record')
             // ->where('approval', 1)
             ->get();
-
 
         $schemeWork = absensi_noRecord::where('id_karyawan', $id_karyawan)
             ->where('jenis_PK', 'Scheme Work')
@@ -481,10 +515,8 @@ class AbsensiKaryawanController extends Controller
             return $item->total_keterlambatan !== '00:00:00' || $item->highest_keterlambatan !== '00:00:00';
         })->values(); // Reset keys on the filtered collection
 
-
         $topKaryawan = $leaderboard->take(3);
         $remainingLeaderboard = $leaderboard->slice(3)->values();
-
 
         $totalketerlambatans = AbsensiKaryawan::select('id_karyawan', DB::raw('SUM(TIME_TO_SEC(waktu_keterlambatan)) as total_keterlambatan'))
             ->whereMonth('tanggal', $month)
@@ -504,10 +536,10 @@ class AbsensiKaryawanController extends Controller
         // Tambahkan query izin tiga jam
         $izinTigaJam = izinTigaJam::where('id_karyawan', $id_karyawan)
             ->whereMonth('tanggal_pengajuan', $month)
-            ->whereYear('tanggal_pengajuan', $year) 
+            ->whereYear('tanggal_pengajuan', $year)
             ->orderBy('tanggal_pengajuan', 'desc')
             ->get();
-            
+
         // return $totalketerlambatan;
         return view('absensi.absensi', compact(
             'absen',
@@ -522,8 +554,8 @@ class AbsensiKaryawanController extends Controller
         ));
     }
 
-        /**
-     * Format waktu keterlambatan dalam jam & menit
+    /**
+     * Format waktu keterlambatan dalam jam & menit.
      */
     private function formatKeterlambatan($totalSeconds)
     {
@@ -537,11 +569,11 @@ class AbsensiKaryawanController extends Controller
         $formattedTime = '';
 
         if ($hours > 0) {
-            $formattedTime .= $hours . ' jam ';
+            $formattedTime .= $hours.' jam ';
         }
 
         if ($minutes > 0) {
-            $formattedTime .= $minutes . ' menit';
+            $formattedTime .= $minutes.' menit';
         }
 
         // Jika detiknya kecil tapi ada keterlambatan
@@ -552,7 +584,6 @@ class AbsensiKaryawanController extends Controller
         return trim($formattedTime);
     }
 
-
     public function storeKeluar(Request $request)
     {
         $this->validate($request, [
@@ -561,12 +592,12 @@ class AbsensiKaryawanController extends Controller
         ]);
 
         // Ambil waktu sekarang
-        $sekarang = \Carbon\Carbon::now();
+        $sekarang = Carbon::now();
         $jamKeluar = $sekarang->copy(); // Gunakan Carbon instance untuk jam keluar
         $jamKeluarTime = $jamKeluar->format('H:i:s');
         // return $jamKeluar;
         // Tentukan tanggal absensi: jika sebelum jam 08:00:00, gunakan tanggal kemarin
-        $tanggal = ($jamKeluar->lt(\Carbon\Carbon::createFromTimeString('10:00:00')))
+        $tanggal = ($jamKeluar->lt(Carbon::createFromTimeString('10:00:00')))
             ? $sekarang->copy()->subDay()->toDateString()
             : $sekarang->toDateString();
         // return $tanggal;
@@ -577,7 +608,7 @@ class AbsensiKaryawanController extends Controller
             ->first();
 
         if (!$absensi) {
-            return response()->json(['error' => 'Absen masuk tidak ditemukan untuk tanggal: ' . $tanggal], 404);
+            return response()->json(['error' => 'Absen masuk tidak ditemukan untuk tanggal: '.$tanggal], 404);
         }
 
         // Cek apakah sudah absen pulang
@@ -586,14 +617,13 @@ class AbsensiKaryawanController extends Controller
         }
 
         // Simpan absen pulang
-        $keterangan_pulang = 'Pulang (' . $request->keterangan_pulang . ')';
+        $keterangan_pulang = 'Pulang ('.$request->keterangan_pulang.')';
         $absensi->keterangan_pulang = $keterangan_pulang;
         $absensi->jam_keluar = $jamKeluarTime;
         $absensi->save();
 
         return response()->json(['success' => 'Terimakasih telah bekerja hari ini! Hati-hati di jalan.']);
     }
-
 
     private function getAbsensiMasuk($idKaryawan, $tanggal)
     {
@@ -602,7 +632,6 @@ class AbsensiKaryawanController extends Controller
             ->whereNull('jam_keluar')
             ->first();
     }
-
 
     public function jumlahAbsensi($karyawanId, $bulan, $tahun)
     {
@@ -660,30 +689,31 @@ class AbsensiKaryawanController extends Controller
             }
         }
 
-
         // Hitung total keterlambatan dalam detik jika ada data absensi
         $totalSeconds = $absensiKaryawan->sum(function ($item) {
             if (!empty($item->waktu_keterlambatan) && strpos($item->waktu_keterlambatan, ':') !== false) {
                 list($hours, $minutes, $seconds) = explode(':', $item->waktu_keterlambatan);
+
                 return $hours * 3600 + $minutes * 60 + $seconds;
             }
+
             return 0;
         });
 
         // Kondisi jika total keterlambatan lebih dari 0
         if ($totalSeconds > 0) {
             if ($totalSeconds > 900) {
-                $keterangan = "Terlambat > 15 menit";
+                $keterangan = 'Terlambat > 15 menit';
             } else {
-                $keterangan = "Terlambat " . floor($totalSeconds / 60) . " menit";
+                $keterangan = 'Terlambat '.floor($totalSeconds / 60).' menit';
             }
         } else {
-            $keterangan = "Tidak pernah terlambat";
+            $keterangan = 'Tidak pernah terlambat';
         }
 
         return response()->json([
             'success' => true,
-            'message' => 'Jumlah Absen ' . $bulan . '-' . $tahun,
+            'message' => 'Jumlah Absen '.$bulan.'-'.$tahun,
             'data' => [
                 'jumlah_absensi' => $jumlahAbsensi ?? 0, // Menangani kondisi null
                 'keterangan' => $keterangan,
@@ -716,11 +746,11 @@ class AbsensiKaryawanController extends Controller
     public function createNoRecord(Request $request)
     {
         $this->validate($request, [
-            'id_karyawan'   => 'required|integer',
-            'kendala'       => 'required|string|in:Human Error,System Error',
+            'id_karyawan' => 'required|integer',
+            'kendala' => 'required|string|in:Human Error,System Error',
             'tanggal_absen' => 'required|date',
-            'bukti_gambar'  => 'required|image',
-            'kronologi'     => 'required|string',
+            'bukti_gambar' => 'required|image',
+            'kronologi' => 'required|string',
         ]);
 
         $karyawan = karyawan::where('id', $request->id_karyawan)->first();
@@ -740,25 +770,25 @@ class AbsensiKaryawanController extends Controller
 
         $file = $request->file('bukti_gambar');
         $ext = $file->getClientOriginalExtension();
-        $filename = 'bukti_' . now()->format('Y_m_d_H_i_s') . '.' . $ext;
+        $filename = 'bukti_'.now()->format('Y_m_d_H_i_s').'.'.$ext;
         $destinationPath = public_path('pengajuan_klaim');
 
         $file->move($destinationPath, $filename);
 
-        $fotoPath = 'pengajuan_klaim/' . $filename;
+        $fotoPath = 'pengajuan_klaim/'.$filename;
 
         if (!$fotoPath) {
             return back()->withErrors(['bukti_gambar' => 'Tidak dapat melampirkan bukti'])->withInput();
         }
 
         absensi_noRecord::create([
-            'id_karyawan'   => $request->id_karyawan,
-            'jenis_PK'      => 'No Record',
-            'kendala'       => $request->kendala,
-            'id_absen'      => '0',
-            'bukti_gambar'  => $fotoPath,
-            'kronologi'     => $request->kronologi,
-            'approval'      => '0',
+            'id_karyawan' => $request->id_karyawan,
+            'jenis_PK' => 'No Record',
+            'kendala' => $request->kendala,
+            'id_absen' => '0',
+            'bukti_gambar' => $fotoPath,
+            'kronologi' => $request->kronologi,
+            'approval' => '0',
         ]);
 
         $karyawan = karyawan::find($request->id_karyawan);
@@ -779,20 +809,20 @@ class AbsensiKaryawanController extends Controller
         })->get();
 
         $approval = 0;
-        $statusMessage = "Menunggu Persetujuan HRD";
+        $statusMessage = 'Menunggu Persetujuan HRD';
 
         if ($approval === 0) {
-            $statusMessage = "Menunggu Persetujuan HRD";
+            $statusMessage = 'Menunggu Persetujuan HRD';
         }
 
         $notificationData = [
-            'tipe'            => 'no_record',
-            'nama_lengkap'    => $karyawan->nama_lengkap,
-            'kendala'         => $request->kendala,
-            'tanggal'         => $absen->tanggal,
-            'kronologi'       => $request->kronologi,
-            'status'          => $statusMessage,
-            'approval'        => 0,
+            'tipe' => 'no_record',
+            'nama_lengkap' => $karyawan->nama_lengkap,
+            'kendala' => $request->kendala,
+            'tanggal' => $absen->tanggal,
+            'kronologi' => $request->kronologi,
+            'status' => $statusMessage,
+            'approval' => 0,
             'alasan_approval' => null,
         ];
 
@@ -808,7 +838,7 @@ class AbsensiKaryawanController extends Controller
     public function deleteNoRecord(Request $request)
     {
         $this->validate($request, [
-            'id_noRecord'       => 'required|integer',
+            'id_noRecord' => 'required|integer',
         ]);
         $noRecord = absensi_noRecord::find($request->id_noRecord);
         $noRecord->delete();
@@ -819,9 +849,9 @@ class AbsensiKaryawanController extends Controller
     public function approveNoRecord(Request $request)
     {
         $this->validate($request, [
-            'approval'       => 'required|integer|in:1,2',
-            'id_absen'       => 'required|integer',
-            'id_karyawan'    => 'required|integer',
+            'approval' => 'required|integer|in:1,2',
+            'id_absen' => 'required|integer',
+            'id_karyawan' => 'required|integer',
         ]);
 
         $jenis_PK = absensi_noRecord::where('id_karyawan', $request->id_karyawan)
@@ -840,7 +870,7 @@ class AbsensiKaryawanController extends Controller
         $jenis_PK->save();
 
         $absen = AbsensiKaryawan::where('id', $jenis_PK->id_absen)->first();
-        $absen->waktu_keterlambatan = "00:00:00";
+        $absen->waktu_keterlambatan = '00:00:00';
         $absen->save();
 
         $karyawan = karyawan::find($request->id_karyawan);
@@ -860,17 +890,16 @@ class AbsensiKaryawanController extends Controller
             $query->whereIn('kode_karyawan', $kodePenerima);
         })->get();
 
-
-        $statusMessage = $request->approval == 1 ? "Telah Disetujui Oleh HRD" : "Ditolak Oleh HRD";
+        $statusMessage = $request->approval == 1 ? 'Telah Disetujui Oleh HRD' : 'Ditolak Oleh HRD';
 
         $notificationData = [
-            'tipe'            => 'no_record',
-            'nama_lengkap'    => $karyawan->nama_lengkap,
-            'kendala'         => $jenis_PK->kendala,
-            'tanggal'         => $absen->tanggal,
-            'kronologi'       => $jenis_PK->kronologi,
-            'status'          => $statusMessage,
-            'approval'        => $request->approval,
+            'tipe' => 'no_record',
+            'nama_lengkap' => $karyawan->nama_lengkap,
+            'kendala' => $jenis_PK->kendala,
+            'tanggal' => $absen->tanggal,
+            'kronologi' => $jenis_PK->kronologi,
+            'status' => $statusMessage,
+            'approval' => $request->approval,
             'alasan_approval' => $request->alasan_approval ?? null,
         ];
 
@@ -882,7 +911,6 @@ class AbsensiKaryawanController extends Controller
 
         return redirect('/absensi/karyawan?page=no_record')->with('success', 'Berhasil memproses data absensi.');
     }
-
 
     public function schemeWork()
     {
@@ -906,10 +934,10 @@ class AbsensiKaryawanController extends Controller
     public function createSchemeWork(Request $request)
     {
         $this->validate($request, [
-            'id_karyawan'   => 'required|integer',
+            'id_karyawan' => 'required|integer',
             'tanggal_absen' => 'required|integer',
-            'bukti_gambar'  => 'required|image',
-            'kronologi'     => 'required|string',
+            'bukti_gambar' => 'required|image',
+            'kronologi' => 'required|string',
         ]);
 
         if ($request->kendala === 'Human Error') {
@@ -926,24 +954,24 @@ class AbsensiKaryawanController extends Controller
 
         $file = $request->file('bukti_gambar');
         $ext = $file->getClientOriginalExtension();
-        $filename = 'bukti_' . now()->format('Y_m_d_H_i_s') . '.' . $ext;
+        $filename = 'bukti_'.now()->format('Y_m_d_H_i_s').'.'.$ext;
         $destinationPath = public_path('pengajuan_klaim');
 
         $file->move($destinationPath, $filename);
 
-        $fotoPath = 'pengajuan_klaim/' . $filename;
+        $fotoPath = 'pengajuan_klaim/'.$filename;
 
         if (!$fotoPath) {
             return back()->withErrors(['bukti_gambar' => 'Tidak dapat melampirkan bukti'])->withInput();
         }
 
         absensi_noRecord::create([
-            'id_karyawan'   => $request->id_karyawan,
-            'jenis_PK'      => 'Scheme Work',
-            'id_absen'      => $request->tanggal_absen,
-            'bukti_gambar'  => $fotoPath,
-            'kronologi'     => $request->kronologi,
-            'approval'      => '0',
+            'id_karyawan' => $request->id_karyawan,
+            'jenis_PK' => 'Scheme Work',
+            'id_absen' => $request->tanggal_absen,
+            'bukti_gambar' => $fotoPath,
+            'kronologi' => $request->kronologi,
+            'approval' => '0',
         ]);
         $absen = AbsensiKaryawan::where('id', $request->tanggal_absen)->first();
 
@@ -965,19 +993,19 @@ class AbsensiKaryawanController extends Controller
         })->get();
 
         $approval = 0;
-        $statusMessage = "Menunggu Persetujuan HRD";
+        $statusMessage = 'Menunggu Persetujuan HRD';
 
         if ($approval === 0) {
-            $statusMessage = "Menunggu Persetujuan HRD";
+            $statusMessage = 'Menunggu Persetujuan HRD';
         }
 
         $notificationData = [
-            'tipe'            => 'scheme_work',
-            'nama_lengkap'    => $karyawan->nama_lengkap,
-            'tanggal'         => $absen->tanggal,
-            'status'          => $statusMessage,
-            'kronologi'       => $request->kronologi,
-            'approval'        => 0,
+            'tipe' => 'scheme_work',
+            'nama_lengkap' => $karyawan->nama_lengkap,
+            'tanggal' => $absen->tanggal,
+            'status' => $statusMessage,
+            'kronologi' => $request->kronologi,
+            'approval' => 0,
             'alasan_approval' => null,
         ];
 
@@ -994,7 +1022,7 @@ class AbsensiKaryawanController extends Controller
     public function deleteSchemeWork(Request $request)
     {
         $this->validate($request, [
-            'id_scheme_work'       => 'required|integer',
+            'id_scheme_work' => 'required|integer',
         ]);
         $schemeWork = absensi_noRecord::find($request->id_scheme_work);
         $schemeWork->delete();
@@ -1005,9 +1033,9 @@ class AbsensiKaryawanController extends Controller
     public function approveSchemeWork(Request $request)
     {
         $this->validate($request, [
-            'approval'       => 'required|integer|in:1,2',
-            'id_absen'       => 'required|integer',
-            'id_karyawan'    => 'required|integer',
+            'approval' => 'required|integer|in:1,2',
+            'id_absen' => 'required|integer',
+            'id_karyawan' => 'required|integer',
         ]);
 
         $jenis_PK = absensi_noRecord::where('id_karyawan', $request->id_karyawan)
@@ -1026,7 +1054,7 @@ class AbsensiKaryawanController extends Controller
         $jenis_PK->save();
 
         $absen = AbsensiKaryawan::where('id', $jenis_PK->id_absen)->first();
-        $absen->waktu_keterlambatan = "00:00:00";
+        $absen->waktu_keterlambatan = '00:00:00';
         $absen->save();
 
         $karyawan = karyawan::find($request->id_karyawan);
@@ -1046,17 +1074,16 @@ class AbsensiKaryawanController extends Controller
             $query->whereIn('kode_karyawan', $kodePenerima);
         })->get();
 
-
-        $statusMessage = $request->approval == 1 ? "Telah Disetujui Oleh HRD" : "Ditolak Oleh HRD";
+        $statusMessage = $request->approval == 1 ? 'Telah Disetujui Oleh HRD' : 'Ditolak Oleh HRD';
 
         $notificationData = [
-            'tipe'            => 'scheme_work',
-            'nama_lengkap'    => $karyawan->nama_lengkap,
-            'kendala'         => $jenis_PK->kendala,
-            'tanggal'         => $absen->tanggal,
-            'kronologi'       => $jenis_PK->kronologi,
-            'status'          => $statusMessage,
-            'approval'        => $request->approval,
+            'tipe' => 'scheme_work',
+            'nama_lengkap' => $karyawan->nama_lengkap,
+            'kendala' => $jenis_PK->kendala,
+            'tanggal' => $absen->tanggal,
+            'kronologi' => $jenis_PK->kronologi,
+            'status' => $statusMessage,
+            'approval' => $request->approval,
             'alasan_approval' => $request->alasan_approval ?? null,
         ];
 
@@ -1073,10 +1100,10 @@ class AbsensiKaryawanController extends Controller
     public function createCancelLeave(Request $request)
     {
         $this->validate($request, [
-            'id_karyawan'   => 'required|integer',
+            'id_karyawan' => 'required|integer',
             'tanggal_cuti' => 'required|integer',
-            'bukti_gambar'  => 'required|image',
-            'kronologi'     => 'required|string',
+            'bukti_gambar' => 'required|image',
+            'kronologi' => 'required|string',
         ]);
 
         if ($request->kendala === 'Human Error') {
@@ -1093,12 +1120,12 @@ class AbsensiKaryawanController extends Controller
 
         $file = $request->file('bukti_gambar');
         $ext = $file->getClientOriginalExtension();
-        $filename = 'bukti_' . now()->format('Y_m_d_H_i_s') . '.' . $ext;
+        $filename = 'bukti_'.now()->format('Y_m_d_H_i_s').'.'.$ext;
         $destinationPath = public_path('pengajuan_klaim');
 
         $file->move($destinationPath, $filename);
 
-        $fotoPath = 'pengajuan_klaim/' . $filename;
+        $fotoPath = 'pengajuan_klaim/'.$filename;
 
         if (!$fotoPath) {
             return back()->withErrors(['bukti_gambar' => 'Tidak dapat melampirkan bukti'])->withInput();
@@ -1107,18 +1134,18 @@ class AbsensiKaryawanController extends Controller
         $data_cuti = pengajuancuti::where('id', $request->tanggal_cuti)->first();
 
         pembatalanCuti::create([
-            'id_karyawan'   => $request->id_karyawan,
-            'id_cuti'       => $request->tanggal_cuti,
-            'bukti_gambar'  => $fotoPath,
-            'kronologi'     => $request->kronologi,
-            'approval'      => '0',
-            'tipe'          => $data_cuti->tipe,
-            'tanggal_awal'  => $data_cuti->tanggal_awal,
+            'id_karyawan' => $request->id_karyawan,
+            'id_cuti' => $request->tanggal_cuti,
+            'bukti_gambar' => $fotoPath,
+            'kronologi' => $request->kronologi,
+            'approval' => '0',
+            'tipe' => $data_cuti->tipe,
+            'tanggal_awal' => $data_cuti->tanggal_awal,
             'tanggal_akhir' => $data_cuti->tanggal_akhir,
-            'durasi'        => $data_cuti->durasi,
-            'kontak'        => $data_cuti->kontak,
-            'alasan'        => $data_cuti->alasan,
-            'surat_sakit'   => $data_cuti->surat_sakit,
+            'durasi' => $data_cuti->durasi,
+            'kontak' => $data_cuti->kontak,
+            'alasan' => $data_cuti->alasan,
+            'surat_sakit' => $data_cuti->surat_sakit,
         ]);
 
         $karyawan = karyawan::find($request->id_karyawan);
@@ -1139,23 +1166,23 @@ class AbsensiKaryawanController extends Controller
         })->get();
 
         $approval = 0;
-        $statusMessage = "Menunggu Persetujuan HRD";
+        $statusMessage = 'Menunggu Persetujuan HRD';
 
         if ($approval === 0) {
-            $statusMessage = "Menunggu Persetujuan HRD";
+            $statusMessage = 'Menunggu Persetujuan HRD';
         }
 
         $notificationData = [
-            'tipe'            => 'cancel_leave',
-            'nama_lengkap'    => $karyawan->nama_lengkap,
-            'kronologi'       => $request->kronologi,
-            'jenis'           => $data_cuti->tipe,
-            'tanggal_awal'    => $data_cuti->tanggal_awal,
-            'tanggal_akhir'   => $data_cuti->tanggal_akhir,
-            'status'          => $statusMessage,
-            'durasi'          => $data_cuti->durasi,
-            'alasan'          => $data_cuti->alasan,
-            'approval'        => 0,
+            'tipe' => 'cancel_leave',
+            'nama_lengkap' => $karyawan->nama_lengkap,
+            'kronologi' => $request->kronologi,
+            'jenis' => $data_cuti->tipe,
+            'tanggal_awal' => $data_cuti->tanggal_awal,
+            'tanggal_akhir' => $data_cuti->tanggal_akhir,
+            'status' => $statusMessage,
+            'durasi' => $data_cuti->durasi,
+            'alasan' => $data_cuti->alasan,
+            'approval' => 0,
             'alasan_approval' => null,
         ];
 
@@ -1163,7 +1190,7 @@ class AbsensiKaryawanController extends Controller
 
         foreach ($users as $user) {
             $receiverId = $user->id;
-            NotificationFacade::send($user, new cancelLeaveExchangeNotification($notificationData, $path,$receiverId));
+            NotificationFacade::send($user, new cancelLeaveExchangeNotification($notificationData, $path, $receiverId));
         }
 
         return redirect('/absensi/karyawan?page=cancel_leave')->with('success', 'Berhasil mengajukan');
@@ -1172,9 +1199,9 @@ class AbsensiKaryawanController extends Controller
     public function approveCancelLeave(Request $request)
     {
         $this->validate($request, [
-            'approval'       => 'required|integer|in:1,2',
-            'id_CL'       => 'required|integer',
-            'id_karyawan'    => 'required|integer',
+            'approval' => 'required|integer|in:1,2',
+            'id_CL' => 'required|integer',
+            'id_karyawan' => 'required|integer',
         ]);
 
         $jenis_PK = pembatalanCuti::where('id_karyawan', $request->id_karyawan)
@@ -1218,19 +1245,19 @@ class AbsensiKaryawanController extends Controller
 
         $data_cuti = pengajuancuti::where('id', $request->id_CL)->first();
 
-        $statusMessage = $request->approval == 1 ? "Telah Disetujui Oleh HRD" : "Telah Ditolak Oleh HRD";
+        $statusMessage = $request->approval == 1 ? 'Telah Disetujui Oleh HRD' : 'Telah Ditolak Oleh HRD';
 
         $notificationData = [
-            'tipe'            => 'cancel_leave',
-            'nama_lengkap'    => $karyawan->nama_lengkap,
-            'kronologi'       => $request->kronologi,
-            'jenis'           => $data_cuti->tipe,
-            'tanggal_awal'    => $data_cuti->tanggal_awal,
-            'tanggal_akhir'   => $data_cuti->tanggal_akhir,
-            'status'          => $statusMessage,
-            'durasi'          => $data_cuti->durasi,
-            'alasan'          => $data_cuti->alasan,
-            'approval'        => 0,
+            'tipe' => 'cancel_leave',
+            'nama_lengkap' => $karyawan->nama_lengkap,
+            'kronologi' => $request->kronologi,
+            'jenis' => $data_cuti->tipe,
+            'tanggal_awal' => $data_cuti->tanggal_awal,
+            'tanggal_akhir' => $data_cuti->tanggal_akhir,
+            'status' => $statusMessage,
+            'durasi' => $data_cuti->durasi,
+            'alasan' => $data_cuti->alasan,
+            'approval' => 0,
             'alasan_approval' => null,
         ];
 
@@ -1238,7 +1265,7 @@ class AbsensiKaryawanController extends Controller
 
         foreach ($users as $user) {
             $receiverId = $user->id;
-            NotificationFacade::send($user, new cancelLeaveExchangeNotification($notificationData, $path,$receiverId));
+            NotificationFacade::send($user, new cancelLeaveExchangeNotification($notificationData, $path, $receiverId));
         }
 
         return redirect('/absensi/karyawan?page=cancel_leave')->with('success', 'Berhasil memproses data absensi.');
@@ -1247,13 +1274,14 @@ class AbsensiKaryawanController extends Controller
     public function deleteCancelLeave(Request $request)
     {
         $this->validate($request, [
-            'id_cancel_leave'       => 'required|integer',
+            'id_cancel_leave' => 'required|integer',
         ]);
         $cancelLeave = pembatalanCuti::find($request->id_cancel_leave);
         $cancelLeave->delete();
 
         return redirect('/absensi/karyawan?page=cancel_leave')->with('success', 'Data Berhasil Dihapus');
     }
+
     public function cancelLeave()
     {
         $user = auth()->user()->karyawan_id;
@@ -1273,5 +1301,4 @@ class AbsensiKaryawanController extends Controller
 
         return view('absensi.pembatalancuti', compact('karyawan', 'karyawanall', 'data_cuti'));
     }
-
 }

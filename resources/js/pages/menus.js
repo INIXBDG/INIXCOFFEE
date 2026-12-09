@@ -727,6 +727,153 @@ $(document).ready(function () {
     }
     setTimeout(loadUptimePercentage, 500);
 
+    let attendanceTimestampInterval;
+    function formatAttendanceTimestamp(date) {
+        const parts = new Intl.DateTimeFormat('id-ID', {
+            timeZone: 'Asia/Jakarta',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hourCycle: 'h23',
+        }).formatToParts(date).reduce(function (values, part) {
+            values[part.type] = part.value;
+            return values;
+        }, {});
+
+        return `${parts.hour}:${parts.minute}:${parts.second}`;
+    }
+
+    function formatAttendanceCoordinate(value, positiveHemisphere, negativeHemisphere) {
+        const absoluteValue = Math.abs(value);
+        const degrees = Math.floor(absoluteValue);
+        const minutesValue = (absoluteValue - degrees) * 60;
+        const minutes = Math.floor(minutesValue);
+        const seconds = ((minutesValue - minutes) * 60).toFixed(1);
+        const hemisphere = value < 0 ? negativeHemisphere : positiveHemisphere;
+
+        return `${degrees}°${String(minutes).padStart(2, '0')}'${seconds}"${hemisphere}`;
+    }
+
+    function formatAttendanceStamp(date, coordinates, locationPending) {
+        const dateLabel = new Intl.DateTimeFormat('id-ID', {
+            timeZone: 'Asia/Jakarta',
+            weekday: 'short',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+        }).format(date);
+        const locationLabel = coordinates
+            ? `GPS: ${formatAttendanceCoordinate(coordinates.latitude, 'N', 'S')}, ${formatAttendanceCoordinate(coordinates.longitude, 'E', 'W')}`
+            : locationPending
+                ? 'Lokasi dicatat saat foto'
+                : 'Lokasi GPS tidak tersedia';
+
+        return `${dateLabel} ${formatAttendanceTimestamp(date)} WIB\n${locationLabel}`;
+    }
+
+    function updateAttendanceTimestamp() {
+        $('#attendanceTimestamp').text(formatAttendanceStamp(new Date(), null, true));
+    }
+
+    function getAttendanceLocation() {
+        return new Promise(function (resolve, reject) {
+            if (!navigator.geolocation) {
+                reject(new Error('Browser tidak mendukung fitur lokasi.'));
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                function (position) {
+                    resolve({
+                        latitude: position.coords.latitude,
+                        longitude: position.coords.longitude,
+                    });
+                },
+                reject,
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+        });
+    }
+
+    function showAttendanceLocationPermissionModal() {
+        const $modal = $('#attendanceLocationPermissionModal');
+        const $otherOpenModal = $('.modal.show').not($modal);
+        if ($otherOpenModal.length) {
+            $otherOpenModal.last().one('hidden.bs.modal', showAttendanceLocationPermissionModal);
+            return;
+        }
+
+        $modal.modal('show');
+    }
+
+    function checkAttendanceLocationPermission() {
+        const $status = $('#attendanceLocationPermissionStatus');
+        const $result = $('#attendanceLocationPermissionResult');
+        const $button = $('#requestAttendanceLocationPermission');
+
+        if (!window.isSecureContext) {
+            $status.text('Lokasi hanya bisa digunakan melalui HTTPS atau localhost. Buka aplikasi melalui alamat yang aman.');
+            $button.prop('disabled', true);
+            showAttendanceLocationPermissionModal();
+            return;
+        }
+
+        const showPermissionHelp = function (permissionState) {
+            if (permissionState === 'granted') {
+                return;
+            }
+
+            if (permissionState === 'denied') {
+                $status.text('Akses lokasi untuk situs ini sedang diblokir. Aktifkan izin lokasi untuk browser dan situs ini melalui Pengaturan iPhone.');
+                $button.text('Coba Periksa Lagi');
+            } else {
+                $status.text('Izinkan akses lokasi agar koordinat GPS dapat dicatat saat Anda melakukan absensi.');
+            }
+
+            showAttendanceLocationPermissionModal();
+        };
+
+        $button.off('click').on('click', function () {
+            $button.prop('disabled', true);
+            $result.text('Meminta izin lokasi dari browser...');
+            getAttendanceLocation()
+                .then(function () {
+                    $result.text('Izin lokasi aktif. Lokasi akan diminta kembali saat Anda melakukan absensi.');
+                    window.setTimeout(function () {
+                        $('#attendanceLocationPermissionModal').modal('hide');
+                    }, 1000);
+                })
+                .catch(function (error) {
+                    if (error.code === 1) {
+                        $status.text('Browser masih menolak akses lokasi. Ubah izin lokasi untuk browser dan situs ini di Pengaturan iPhone, lalu coba lagi.');
+                        $result.text('Izin lokasi ditolak.');
+                    } else if (error.code === 3) {
+                        $result.text('Permintaan lokasi melewati batas waktu. Pastikan Layanan Lokasi aktif, lalu coba lagi.');
+                    } else {
+                        $result.text(error.message || 'Lokasi tidak dapat diperoleh. Periksa pengaturan perangkat, lalu coba lagi.');
+                    }
+                })
+                .finally(function () {
+                    $button.prop('disabled', false);
+                });
+        });
+
+        if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
+            showPermissionHelp('prompt');
+            return;
+        }
+
+        navigator.permissions
+            .query({ name: 'geolocation' })
+            .then(function (permission) {
+                showPermissionHelp(permission.state);
+            })
+            .catch(function (error) {
+                console.warn('Tidak dapat memeriksa izin lokasi browser:', error);
+                showPermissionHelp('prompt');
+            });
+    }
+
     $(document).on('click', '.btn-absen', function () {
         if (typeof Webcam === 'undefined') return;
         Webcam.set({
@@ -744,39 +891,96 @@ $(document).ready(function () {
         });
         Webcam.attach('#camera');
 
+        clearInterval(attendanceTimestampInterval);
+        updateAttendanceTimestamp();
+        attendanceTimestampInterval = window.setInterval(updateAttendanceTimestamp, 1000);
+
         $('#takeSnapshot')
             .off('click')
             .on('click', function () {
-                Webcam.snap(function (data_uri) {
-                    $('#result').html('<img src="' + data_uri + '"/>');
+                const button = this;
+                const captureAttendance = function (coordinates) {
                     const now = new Date();
-                    const jabatan = cfg.jabatan;
-                    $.ajax({
-                        url: cfg.urls?.absensiMasuk,
-                        type: 'POST',
-                        data: {
-                            _token: cfg.csrfToken || csrfToken,
-                            id_karyawan: cfg.idKaryawan,
-                            tanggal: now.toISOString().split('T')[0],
-                            jabatan: jabatan,
-                            jam_masuk: now.toTimeString().split(' ')[0],
-                            keterangan: $('input[name="keterangan"]:checked').val(),
-                            shift: hitungShift(jabatan, now, 'masuk'),
-                            foto: data_uri,
-                        },
-                        success: function () {
-                            $('#modalAbsen').modal('hide');
-                            window.location.href = cfg.urls?.absensiKaryawan || '/absensi/karyawan';
-                        },
-                        error: function (xhr) {
-                            alert(
-                                (xhr.responseJSON && xhr.responseJSON.error) ||
-                                    'Terjadi kesalahan. Silakan coba lagi.'
+                    Webcam.snap(function (_dataUri, canvas) {
+                        const context = canvas.getContext('2d');
+                        context.setTransform(1, 0, 0, 1, 0, 0);
+                        const stamp = formatAttendanceStamp(now, coordinates);
+                        const stampLines = stamp.split('\n');
+                        const fontSize = Math.max(10, Math.round(canvas.width * 0.035));
+                        const padding = Math.max(6, Math.round(fontSize * 0.6));
+                        const maxTextWidth = canvas.width - padding * 4;
+                        context.font = `bold ${fontSize}px Arial, sans-serif`;
+                        const textWidth = Math.min(
+                            Math.max.apply(null, stampLines.map(function (line) {
+                                return context.measureText(line).width;
+                            })),
+                            maxTextWidth
+                        );
+                        const lineHeight = Math.round(fontSize * 1.5);
+                        const boxWidth = textWidth + padding * 2;
+                        const boxHeight = stampLines.length * lineHeight + padding * 2;
+                        const boxX = padding;
+                        const boxY = canvas.height - padding - boxHeight;
+
+                        context.fillStyle = 'rgba(0, 0, 0, 0.65)';
+                        context.fillRect(boxX, boxY, boxWidth, boxHeight);
+                        context.fillStyle = '#fff';
+                        context.textAlign = 'left';
+                        context.textBaseline = 'top';
+                        stampLines.forEach(function (line, index) {
+                            context.fillText(
+                                line,
+                                boxX + padding,
+                                boxY + padding + index * lineHeight,
+                                maxTextWidth
                             );
-                            location.reload();
-                        },
+                        });
+                        const data_uri = canvas.toDataURL('image/jpeg', 0.5);
+                        $('#result').html('<img src="' + data_uri + '"/>');
+                        const jabatan = cfg.jabatan;
+                        $.ajax({
+                            url: cfg.urls?.absensiMasuk,
+                            type: 'POST',
+                            data: {
+                                _token: cfg.csrfToken || csrfToken,
+                                id_karyawan: cfg.idKaryawan,
+                                tanggal: now.toISOString().split('T')[0],
+                                jabatan: jabatan,
+                                jam_masuk: now.toTimeString().split(' ')[0],
+                                client_time: now.toISOString(),
+                                keterangan: $('input[name="keterangan"]:checked').val(),
+                                shift: hitungShift(jabatan, now, 'masuk'),
+                                foto: data_uri,
+                                latitude: coordinates ? coordinates.latitude : null,
+                                longitude: coordinates ? coordinates.longitude : null,
+                            },
+                            success: function () {
+                                $('#modalAbsen').modal('hide');
+                                window.location.href = cfg.urls?.absensiKaryawan || '/absensi/karyawan';
+                            },
+                            error: function (xhr) {
+                                alert(
+                                    (xhr.responseJSON && xhr.responseJSON.error) ||
+                                        'Terjadi kesalahan. Silakan coba lagi.'
+                                );
+                                window.location.reload();
+                            },
+                        });
                     });
-                });
+                };
+
+                button.disabled = true;
+                getAttendanceLocation()
+                    .then(captureAttendance)
+                    .catch(function (error) {
+                        const message = error.code === 1
+                            ? 'Izin lokasi ditolak.'
+                            : error.code === 3
+                                ? 'Waktu pengambilan lokasi habis.'
+                                : error.message || 'Lokasi tidak dapat diambil.';
+                        alert(message + ' Absensi tetap dilanjutkan tanpa menyimpan lokasi.');
+                        captureAttendance(null);
+                    });
             });
     });
 
@@ -824,6 +1028,7 @@ $(document).ready(function () {
         });
 
     $('#modalAbsen').on('hidden.bs.modal', function () {
+        clearInterval(attendanceTimestampInterval);
         if (typeof Webcam !== 'undefined') {
             Webcam.reset();
         }
@@ -833,6 +1038,7 @@ $(document).ready(function () {
 
     cekip();
     cekjabatan();
+    window.setTimeout(checkAttendanceLocationPermission, 1500);
 });
 
 Object.assign(window, {
