@@ -19,6 +19,8 @@ use App\Http\Controllers\HR\LspLpkController;
 use App\Http\Controllers\HR\MaintenanceController;
 use App\Http\Controllers\HR\MasterKaryawanController;
 use App\Http\Controllers\HR\payrollController;
+use App\Http\Controllers\HR\PerhitunganBPJSController;
+use App\Http\Controllers\HR\PphController;
 use App\Http\Controllers\HR\presenceController;
 use App\Http\Controllers\HR\RekapInventarisController;
 use App\Http\Controllers\HR\RekapPenjualanController;
@@ -222,6 +224,7 @@ Route::prefix('HR-dashboard')->name('HR.')->group(function () {
         Route::get('/export/excel/{periodId}', [ThrController::class, 'exportExcel'])->name('export.excel');
         Route::post('/toggle-include', [ThrController::class, 'toggleInclude'])->name('toggle-include');
         Route::get('export/pdf', [ThrController::class, 'exportPdf'])->name('export.pdf');
+        Route::post('/refresh-item/{id}', [ThrController::class, 'refreshItem']);
     });
 
     Route::prefix('payroll')->name('payroll.')->group(function () {
@@ -443,24 +446,24 @@ Route::prefix('HR-dashboard')->name('HR.')->group(function () {
         Route::get('/detail-data', [RekapSJPController::class, 'getDetailData'])->name('detail_data');
     });
 
-    Route::prefix('perhitungan-tunjangan')->name('perhitungan-tunjangan.')->group(function () {
-        Route::get('/', [payrollController::class, 'indexPerhitungan'])->name('index');
-        Route::get('/karyawan-data', [payrollController::class, 'getKaryawanDataPerhitungan'])->name('karyawan-data');
-        Route::get('/get-data', [payrollController::class, 'getPayrollDataPerhitungan'])->name('get-data');
-        Route::get('/stats', [payrollController::class, 'getStatsPerhitungan'])->name('stats');
-        Route::post('/', [payrollController::class, 'storePerhitungan'])->name('store');
-        Route::get('/logs-all', [payrollController::class, 'getAllLogsPerhitungan'])->name('logs.all');
-        Route::post('/isi-otomatis', [payrollController::class, 'isiOtomatisBpjs'])->name('isi-otomatis');
-        Route::post('/karyawan/{karyawanId}/status-bpjs', [payrollController::class, 'setBpjsStatus'])->name('status-bpjs');
-        Route::get('/sampah-bpjs', [payrollController::class, 'getBpjsTrash'])->name('trash-bpjs');
-        Route::post('/sampah-bpjs/{karyawanId}/restore', [payrollController::class, 'restoreBpjs'])->name('restore-bpjs');
-        Route::delete('/delete-all', [payrollController::class, 'deleteAll'])->name('deleteAll');
-        Route::get('/export/excel', [payrollController::class, 'exportExcelPerhitungan'])->name('export.excel');
-        Route::get('/export/pdf', [payrollController::class, 'exportPdfPerhitungan'])->name('export.pdf');
-        Route::get('/{id}', [payrollController::class, 'showPerhitungan'])->name('show');
-        Route::put('/{id}', [payrollController::class, 'updatePerhitungan'])->name('update');
-        Route::delete('/{id}', [payrollController::class, 'destroyPerhitungan'])->name('destroy');
-        Route::post('/{id}/approve', [payrollController::class, 'approvePerhitungan'])->name('approve');
+    Route::prefix('perhitungan-bpjs')->name('perhitungan-bpjs.')->group(function () {
+        Route::get('/', [PerhitunganBPJSController::class, 'indexPerhitungan'])->name('index');
+        Route::get('/karyawan-data', [PerhitunganBPJSController::class, 'getKaryawanDataPerhitungan'])->name('karyawan-data');
+        Route::get('/get-data', [PerhitunganBPJSController::class, 'getPayrollDataPerhitungan'])->name('get-data');
+        Route::get('/stats', [PerhitunganBPJSController::class, 'getStatsPerhitungan'])->name('stats');
+        Route::post('/', [PerhitunganBPJSController::class, 'storePerhitungan'])->name('store');
+        Route::get('/logs-all', [PerhitunganBPJSController::class, 'getAllLogsPerhitungan'])->name('logs.all');
+        Route::post('/isi-otomatis', [PerhitunganBPJSController::class, 'isiOtomatisBpjs'])->name('isi-otomatis');
+        Route::post('/karyawan/{karyawanId}/status-bpjs', [PerhitunganBPJSController::class, 'setBpjsStatus'])->name('status-bpjs');
+        Route::get('/sampah-bpjs', [PerhitunganBPJSController::class, 'getBpjsTrash'])->name('trash-bpjs');
+        Route::post('/sampah-bpjs/{karyawanId}/restore', [PerhitunganBPJSController::class, 'restoreBpjs'])->name('restore-bpjs');
+        Route::delete('/delete-all', [PerhitunganBPJSController::class, 'deleteAll'])->name('deleteAll');
+        Route::get('/export/excel', [PerhitunganBPJSController::class, 'exportExcelPerhitungan'])->name('export.excel');
+        Route::get('/export/pdf', [PerhitunganBPJSController::class, 'exportPdfPerhitungan'])->name('export.pdf');
+        Route::get('/{id}', [PerhitunganBPJSController::class, 'showPerhitungan'])->name('show');
+        Route::put('/{id}', [PerhitunganBPJSController::class, 'updatePerhitungan'])->name('update');
+        Route::delete('/{id}', [PerhitunganBPJSController::class, 'destroyPerhitungan'])->name('destroy');
+        Route::post('/{id}/approve', [PerhitunganBPJSController::class, 'approvePerhitungan'])->name('approve');
     });
 
     Route::prefix('rekap-inventaris')->name('rekap_inventaris.')->group(function () {
@@ -477,25 +480,25 @@ Route::prefix('HR-dashboard')->name('HR.')->group(function () {
     });
 
     Route::prefix('perhitungan-pph')->name('perhitungan-pph.')->group(function () {
-        Route::get('/', [payrollController::class, 'indexPph'])->name('index');
-        Route::get('/data', [payrollController::class, 'getPphData'])->name('data');
-        Route::post('/store', [payrollController::class, 'storePph'])->name('store');
-        Route::post('/isi-otomatis', [payrollController::class, 'isiOtomatisPph'])->name('isi-otomatis');
-        Route::post('/lapor-kortex', [payrollController::class, 'laporKortexPph'])->name('lapor-kortex');
-        Route::post('/batal-kortex', [payrollController::class, 'batalKortexPph'])->name('batal-kortex');
-        Route::post('/upload-bukti-bayar', [payrollController::class, 'uploadBuktiBayarPph'])->name('upload-bukti-bayar');
-        Route::post('/upload-kode-billing', [payrollController::class, 'uploadKodeBillingPph'])->name('upload-kode-billing');
-        Route::get('/file/{jenis}', [payrollController::class, 'downloadBerkasPph'])->name('file');
-        Route::delete('/delete-all', [payrollController::class, 'deleteAllPph'])->name('delete-all');
-        Route::get('/analisis', [payrollController::class, 'getPphAnalysis'])->name('analisis');
-        Route::get('/preview', [payrollController::class, 'previewPph'])->name('preview');
-        Route::get('/desember', [payrollController::class, 'getPphDesember'])->name('desember');
-        Route::get('/desember/export-excel', [payrollController::class, 'exportPphDesemberExcel'])->name('desember.excel');
-        Route::get('/desember/export-pdf', [payrollController::class, 'exportPphDesemberPdf'])->name('desember.pdf');
-        Route::get('/export-data-excel', [payrollController::class, 'exportPphDataExcel'])->name('export-data.excel');
-        Route::get('/export-data-pdf', [payrollController::class, 'exportPphDataPdf'])->name('export-data.pdf');
-        Route::get('/export-analisis-excel', [payrollController::class, 'exportPphAnalisisExcel'])->name('export-analisis.excel');
-        Route::get('/export-analisis-pdf', [payrollController::class, 'exportPphAnalisisPdf'])->name('export-analisis.pdf');
+        Route::get('/', [PphController::class, 'indexPph'])->name('index');
+        Route::get('/data', [PphController::class, 'getPphData'])->name('data');
+        Route::post('/store', [PphController::class, 'storePph'])->name('store');
+        Route::post('/isi-otomatis', [PphController::class, 'isiOtomatisPph'])->name('isi-otomatis');
+        Route::post('/lapor-kortex', [PphController::class, 'laporKortexPph'])->name('lapor-kortex');
+        Route::post('/batal-kortex', [PphController::class, 'batalKortexPph'])->name('batal-kortex');
+        Route::post('/upload-bukti-bayar', [PphController::class, 'uploadBuktiBayarPph'])->name('upload-bukti-bayar');
+        Route::post('/upload-kode-billing', [PphController::class, 'uploadKodeBillingPph'])->name('upload-kode-billing');
+        Route::get('/file/{jenis}', [PphController::class, 'downloadBerkasPph'])->name('file');
+        Route::delete('/delete-all', [PphController::class, 'deleteAllPph'])->name('delete-all');
+        Route::get('/analisis', [PphController::class, 'getPphAnalysis'])->name('analisis');
+        Route::get('/preview', [PphController::class, 'previewPph'])->name('preview');
+        Route::get('/desember', [PphController::class, 'getPphDesember'])->name('desember');
+        Route::get('/desember/export-excel', [PphController::class, 'exportPphDesemberExcel'])->name('desember.excel');
+        Route::get('/desember/export-pdf', [PphController::class, 'exportPphDesemberPdf'])->name('desember.pdf');
+        Route::get('/export-data-excel', [PphController::class, 'exportPphDataExcel'])->name('export-data.excel');
+        Route::get('/export-data-pdf', [PphController::class, 'exportPphDataPdf'])->name('export-data.pdf');
+        Route::get('/export-analisis-excel', [PphController::class, 'exportPphAnalisisExcel'])->name('export-analisis.excel');
+        Route::get('/export-analisis-pdf', [PphController::class, 'exportPphAnalisisPdf'])->name('export-analisis.pdf');
     });
 
     Route::prefix('rekapan-penjualan')->name('rekap-penjualan.')->group(function () {

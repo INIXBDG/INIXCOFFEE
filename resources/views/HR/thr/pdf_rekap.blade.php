@@ -24,14 +24,14 @@
 
     <div class="tujuan">
         Yth. Pimpinan Perusahaan<br>
-        {{ $profil['nama'] }}<br>
+        PT INIXINDO AMIETE MANDIRI BANDUNG<br>
         di Tempat
     </div>
 
     <p class="para">Dengan hormat,</p>
     <p class="para">
         Sehubungan dengan akan tibanya hari raya yang jatuh pada tanggal <strong>{{ $tglJatuhTempo }}</strong>,
-        bersama ini kami sampaikan daftar karyawan penerima Tunjangan Hari Raya (THR) {{ $period->nama_periode }}.
+        bersama ini disampaikan daftar karyawan penerima Tunjangan Hari Raya (THR) {{ $period->nama_periode }}.
         Perhitungan THR menggunakan masa kerja sampai dengan tanggal tersebut: masa kerja 12 bulan atau lebih
         mendapat <strong>1x Basic Salary</strong>, sedangkan masa kerja kurang dari 12 bulan dihitung prorata
         dengan rumus <strong>(Basic Salary &divide; 12) &times; masa kerja (bulan)</strong>.

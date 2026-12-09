@@ -20,6 +20,7 @@ use App\Services\KPI\Jabatan\SalesKPIService;
 use App\Services\KPI\Jabatan\SPVSalesKPIService;
 use App\Services\KPI\Jabatan\ADMSalesKPIService;
 use App\Services\KPI\Jabatan\AdminHoldingKPIService;
+use App\Services\KPI\Jabatan\ProjectKPIService;
 use Illuminate\Support\Facades\Log;
 use App\Support\KPI\AchievementCalculator;
 
@@ -118,8 +119,8 @@ trait KPIResolverTrait
             'meningkatkan revenue perusahaan' => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($item, $personId),
             'evaluasi kinerja sales' => app(SPVSalesKPIService::class)->calculateEvaluasiKinerjaSales($item, $personId),
             'customer acquisition cost' => app(SPVSalesKPIService::class)->calculateCustomerAcquisitionCost($item, $personId),
-            'pendapatan penjualan project' => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($item, $personId),
-            'leads project' => app(SPVSalesKPIService::class)->calculateLeadsProject($item, $personId),
+            'pendapatan penjualan project' => app(ProjectKPIService::class)->calculatePendapatanPenjualanProject($item, $personId),
+            'leads project' => app(ProjectKPIService::class)->calculateLeadsProject($item, $personId),
             'laporan mom' => app(ADMSalesKPIService::class)->calculateLaporanMOM($item, $personId),
             'akurasi kelengkapan data penjualan' => app(ADMSalesKPIService::class)->calculateAkurasiKelengkapanDataPenjualan($item, $personId),
             'konsistensi webinar admin sales' => app(ADMSalesKPIService::class)->calculateKonsistensiWebinarAdminSales($item, $personId),
@@ -207,8 +208,8 @@ trait KPIResolverTrait
             'meningkatkan revenue perusahaan' => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaanDetail($itemDetail, $personId),
             'evaluasi kinerja sales' => app(SPVSalesKPIService::class)->calculateEvaluasiKinerjaSalesDetail($itemDetail, $personId),
             'customer acquisition cost' => app(SPVSalesKPIService::class)->calculateCustomerAcquisitionCostDetail($itemDetail, $personId),
-            'pendapatan penjualan project' => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProjectDetail($itemDetail, $personId),
-            'leads project' => app(SPVSalesKPIService::class)->calculateLeadsProjectDetail($itemDetail, $personId),
+            'pendapatan penjualan project' => app(ProjectKPIService::class)->calculatePendapatanPenjualanProjectDetail($itemDetail, $personId),
+            'leads project' => app(ProjectKPIService::class)->calculateLeadsProjectDetail($itemDetail, $personId),
             'laporan mom' => app(ADMSalesKPIService::class)->calculateLaporanMOMDetail($itemDetail, $personId),
             'akurasi kelengkapan data penjualan' => app(ADMSalesKPIService::class)->calculateAkurasiKelengkapanDataPenjualanDetail($itemDetail, $personId),
             'konsistensi webinar admin sales' => app(ADMSalesKPIService::class)->calculateKonsistensiWebinarAdminSalesDetail($itemDetail, $personId),

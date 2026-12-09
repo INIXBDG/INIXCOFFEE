@@ -385,16 +385,30 @@ $(document).ready(function() {
 
     loadContentForm();
 
-    let searchTimer;
-    $('#searchTarget').on('input', function() {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => {
-            const searchVal = $(this).val().trim();
-            currentPage = 1;
-            loadContentForm(1, searchVal);
-        }, 300);
-    });
+    let searchTimer = null;
+    const MIN_SEARCH_CHARS = 3;
 
+    function runSearch() {
+        clearTimeout(searchTimer);
+        const val = $('#searchTarget').val().trim();
+        if (val.length > 0 && val.length < MIN_SEARCH_CHARS) return;
+        currentPage = 1;
+        loadContentForm(1, val, true);
+    }
+
+    $('#searchTarget')
+    .on('input', function() {
+        clearTimeout(searchTimer);
+        const val = $(this).val().trim();
+        if (val.length > 0 && val.length < MIN_SEARCH_CHARS) return;
+        searchTimer = setTimeout(runSearch, 500);
+    })
+    .on('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            runSearch();
+        }
+    });
     initInputFormatting();
     $('#modalFormManual').on('show.bs.modal', function() { resetFormManual(); });
     $('#modalFormManual').on('hidden.bs.modal', function() { resetFormManual(); });
@@ -1049,16 +1063,22 @@ $(document).ready(function() {
     }
 });
 
-function loadContentForm(page = 1, search = '') {
-    $('#kpi-skeleton-view').removeClass('d-none');
-    $('#kpi-real-view').addClass('d-none');
+let searchXhr = null;
 
-    $('#dt-space-reserver').css('min-height', 'auto');
+function loadContentForm(page = 1, search = '', keepView = false) {
+    if (searchXhr) searchXhr.abort();
 
-    $('#content_target').empty();
-    $('#paginationContainer').empty();
+    if (keepView) {
+        $('#content_target').css('opacity', 0.5);
+    } else {
+        $('#kpi-skeleton-view').removeClass('d-none');
+        $('#kpi-real-view').addClass('d-none');
+        $('#dt-space-reserver').css('min-height', 'auto');
+        $('#content_target').empty();
+        $('#paginationContainer').empty();
+    }
 
-    $.ajax({
+    searchXhr = $.ajax({
         url: window.KPI_CONFIG.getDataTarget,
         type: 'GET',
         data: { page: page, per_page: itemsPerPage, search: search },
@@ -1066,11 +1086,14 @@ function loadContentForm(page = 1, search = '') {
         success: function(response) {
             $('#kpi-skeleton-view').addClass('d-none');
             $('#kpi-real-view').removeClass('d-none');
+            $('#content_target').css('opacity', 1);
 
             if (!response.detail || response.detail.length === 0) {
                 $('#content_target').html('<tr><td colspan="10" class="text-center py-4 text-muted">Tidak ada data target</td></tr>');
                 allTargetData = [];
                 currentFilteredData = [];
+                totalPages = 1;
+                totalRecords = 0;
                 renderPagination();
                 return;
             }
@@ -1084,14 +1107,15 @@ function loadContentForm(page = 1, search = '') {
             renderTable();
             renderPagination();
         },
-        error: function(xhr) {
+        error: function(xhr, status) {
+            if (status === 'abort') return;
             $('#kpi-skeleton-view').addClass('d-none');
             $('#kpi-real-view').removeClass('d-none');
+            $('#content_target').css('opacity', 1);
             $('#content_target').html('<tr><td colspan="10" class="text-center py-4 text-danger">Gagal memuat data</td></tr>');
         }
     });
 }
-
 function processRawData(details) {
     const groupedByPembuat = {};
     details.forEach(item => {

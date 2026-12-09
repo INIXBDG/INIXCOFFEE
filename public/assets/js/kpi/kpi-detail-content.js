@@ -2513,7 +2513,7 @@
             viewMetode(c, {
                 sumber: 'Data lead project (calon project) beserta status dan estimasi nilainya.',
                 periode: 'Lead dengan tahun periode ' + tahun + '.',
-                masuk: 'Lead berstatus won: ' + NUM(jml) + ' dari ' + NUM(d.total_tahun) + ' lead tahun ' + tahun + '.' + (d.untuk_person ? ' Hanya lead milik ' + d.nama_orang + '.' : ''),
+                masuk: 'Lead berstatus won: ' + NUM(jml) + ' dari ' + NUM(d.total_tahun) + ' lead tahun ' + tahun + '. Seluruh lead won dihitung tanpa membedakan sales.',
                 keluar: 'Lead dengan status selain won, dan lead tanpa status. Rinciannya ada di tab Status Calon Project.',
                 kelompok: 'Per status, per sales, dan per bulan dibuat.',
                 rumus: 'Nilai = jumlah estimasi nilai seluruh lead berstatus won.',
@@ -2529,14 +2529,13 @@
             }
         ];
 
-        const orang = d.untuk_person ? ' Hanya lead milik ' + d.nama_orang + ' (' + (d.kode_karyawan || '-') + ').' : '';
         const header = headerAnalisis(
             c,
-            'Penjualan Project ' + tahun + (d.untuk_person ? ' · ' + d.nama_orang : ''),
+            'Penjualan Project ' + tahun,
             esc(RPF(total)),
             (target > 0 ? PCF((total / target) * 100) + ' dari target ' + RPF(target) : 'Target belum diisi') + ' · ' + NUM(jml) + ' lead won',
             skorOf(total, target),
-            'Nilai = jumlah estimasi nilai lead berstatus won, tahun periode ' + tahun + '.' + orang,
+            'Nilai = jumlah estimasi nilai lead berstatus won, tahun periode ' + tahun + '. Seluruh lead won dihitung, tidak dibedakan per sales.',
             statusAudit(kontrol.salah, cek.masalah)
         );
         return susunAnalisis(header, views);

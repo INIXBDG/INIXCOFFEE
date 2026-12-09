@@ -182,7 +182,7 @@ class AnalysisFinanceController extends Controller
                 'nama'      => self::BULAN[$m],
                 'pengajuan' => $p,
                 'bukti'     => $b,
-                'persen'    => $p > 0 ? round($b / $p * 100, 1) : null,
+                'persen' => $p > 0 ? $this->pct($b / $p * 100) : null,
                 'shadow_p'  => $shadowP,
                 'shadow_b'  => $shadowB,
                 'in_p'      => $inP,
@@ -209,8 +209,8 @@ class AnalysisFinanceController extends Controller
         }
 
         $ontime = $tot - $tel;
-        $r1     = $tot > 0 ? $ontime / $tot * 100 : 0;
-        $r2     = $p > 0 ? $b / $p * 100 : 0;
+        $r1 = $tot > 0 ? $this->pct($ontime / $tot * 100) : 0;
+        $r2 = $p > 0 ? $this->pct($b / $p * 100) : 0;
 
         $endQ  = (int) ceil($em / 3);
         $ideas = $ctx['initiatives']->filter(fn($i) => $i->analysis_target <= $endQ);
@@ -229,7 +229,7 @@ class AnalysisFinanceController extends Controller
                 'no' => 2, 'perspektif' => 'Internal Process', 'class' => 'internal',
                 'analysis' => 'Ketepatan Pencairan Dana Operasional',
                 'deskripsi' => 'Memastikan operasional tim berjalan sesuai SLA',
-                'formula' => '(Jumlah pencairan tepat waktu ÷ total permintaan) × 100%',
+                'formula' => '(Jumlah pencairan tepat waktu ÷ total permintaan) × 100',
                 'target' => (float) $s->target_pencairan, 'target_label' => $this->trim($s->target_pencairan) . '%',
                 'bobot' => (float) $s->bobot_pencairan, 'realisasi' => $r2, 'unit' => '%',
             ],
@@ -253,21 +253,26 @@ class AnalysisFinanceController extends Controller
 
         $total = 0;
         foreach ($defs as &$d) {
-            $o = $pk ? $ctx['overrides']->first(fn($x) => $x->periode === $pk && (int) $x->no === (int) $d['no']) : null;
-
             $d['auto_realisasi'] = $d['realisasi'];
-            $d['auto_ach']       = $d['target'] > 0 ? $d['realisasi'] / $d['target'] * 100 : 0;
-            $d['in_realisasi']   = $o?->realisasi;
-            $d['in_ach']         = $o?->pencapaian;
+            $d['auto_ach'] = $d['target'] > 0
+                ? $this->pct($d['realisasi'] / $d['target'] * 100)
+                : 0;
+
+            $d['in_realisasi'] = $o?->realisasi;
+            $d['in_ach'] = $o?->pencapaian;
 
             if ($o?->realisasi !== null) {
-                $d['realisasi'] = (float) $o->realisasi;
+                $d['realisasi'] = $d['unit'] === '%' ? $this->pct($o->realisasi) : (float) $o->realisasi;
             }
-            $d['ach']  = $o?->pencapaian !== null
-                ? (float) $o->pencapaian
-                : ($d['target'] > 0 ? $d['realisasi'] / $d['target'] * 100 : 0);
+
+            $d['ach'] = $this->pct($o?->pencapaian !== null
+                ? $o->pencapaian
+                : ($d['target'] > 0 ? $d['realisasi'] / $d['target'] * 100 : 0));
+
             $d['skor'] = round($d['ach'] * $d['bobot'] / 100, 2);
+
             [$d['status'], $d['status_class']] = $this->statusLabel($d['ach']);
+
             $total += $d['skor'];
         }
         unset($d);
@@ -278,13 +283,13 @@ class AnalysisFinanceController extends Controller
             'indicators'  => $defs,
             'total'       => round($total, 2),
             'bobot_total' => $bobotTotal,
-            'persen'      => $bobotTotal > 0 ? round($total / $bobotTotal * 100, 1) : 0,
-            'fin'         => ['total' => $tot, 'telat' => $tel, 'ontime' => $ontime, 'persen' => round($r1, 1)],
+            'persen'      => $bobotTotal > 0 ? $this->pct($total / $bobotTotal * 100) : 0,
+            'fin'         => ['total' => $tot, 'telat' => $tel, 'ontime' => $ontime, 'persen' => $r1],
             'ide'         => [
                 'target' => (int) $s->target_ide,
                 'total'  => $ideas->count(),
                 'impl'   => $impl,
-                'ach'    => $s->target_ide > 0 ? round($impl / $s->target_ide * 100, 1) : 0,
+                'ach'    => $s->target_ide > 0 ? $this->pct($impl / $s->target_ide * 100) : 0,
             ],
         ];
     }
@@ -297,6 +302,11 @@ class AnalysisFinanceController extends Controller
             $ach >= 90  => ['Mendekati', 'warning'],
             default     => ['Belum Tercapai', 'danger'],
         };
+    }
+
+    private function pct($v): int
+    {
+        return (int) min(100, max(0, round((float) $v)));
     }
 
     private function trim($v): string
@@ -322,16 +332,16 @@ class AnalysisFinanceController extends Controller
 
             if ($status === 'Proyeksi') {
                 $bobot    = (float) ($ctx['setting']->bobot_tagihan + $ctx['setting']->bobot_pencairan + $ctx['setting']->bobot_ide);
-                $autoPct  = 100.0;
+                $autoPct  = 100;
                 $autoSkor = $bobot;
             } else {
                 $k        = $this->buildKpi($ctx, ($q - 1) * 3 + 1, $q * 3, 'q' . $q);
-                $autoPct  = (float) $k['persen'];
+                $autoPct  = $this->pct($k['persen']);
                 $autoSkor = (float) $k['total'];
             }
 
             $mn  = $manual->get($q);
-            $pct = $mn?->nilai_persen !== null ? (float) $mn->nilai_persen : $autoPct;
+            $pct = $mn?->nilai_persen !== null ? $this->pct($mn->nilai_persen) : $autoPct;
 
             $out[] = [
                 'quarter'     => $q,
@@ -348,7 +358,7 @@ class AnalysisFinanceController extends Controller
                 'catatan'     => $mn?->catatan,
                 'keterangan'  => $mn?->keterangan,
                 'projection'  => ($mn?->status ?: $status) === 'Proyeksi',
-                'delta'       => $prev !== null ? round($pct - $prev, 1) : null,
+                'delta' => $prev !== null ? (int) ($pct - $prev) : null,
             ];
 
             $prev = $pct;
@@ -500,7 +510,7 @@ class AnalysisFinanceController extends Controller
             'periode'           => ['required', 'regex:/^(q[1-4]|m([1-9]|1[0-2])|y)$/'],
             'rows'              => 'required|array',
             'rows.*.realisasi'  => 'nullable|numeric|min:0',
-            'rows.*.pencapaian' => 'nullable|numeric|min:0',
+            'rows.*.pencapaian'   => 'nullable|numeric|min:0|max:100',
         ]);
 
         DB::transaction(function () use ($request) {
@@ -524,6 +534,8 @@ class AnalysisFinanceController extends Controller
     private function upsertOverride(int $tahun, string $pk, int $no, $real, $ach): void
     {
         $key = ['tahun' => $tahun, 'periode' => $pk, 'no' => $no];
+
+        $ach = $ach === null ? null : (float) $this->pct($ach);
 
         if ($real === null && $ach === null) {
             AnalysisFinanceOverride::where($key)->delete();
@@ -676,7 +688,7 @@ class AnalysisFinanceController extends Controller
         $request->validate([
             'tahun'               => 'required|integer',
             'rows'                => 'required|array',
-            'rows.*.nilai_persen' => 'nullable|numeric',
+            'rows.*.nilai_persen' => 'nullable|numeric|min:0|max:100',
             'rows.*.skor_kinerja' => 'nullable|numeric',
             'rows.*.status'       => 'nullable|in:Selesai,Berjalan,Proyeksi',
             'rows.*.catatan'      => 'nullable|string',
@@ -720,7 +732,7 @@ class AnalysisFinanceController extends Controller
     {
         $key  = ['tahun' => $tahun, 'quarter' => $q];
         $vals = [
-            'nilai_persen' => $this->blank($r['nilai_persen'] ?? null) ? null : (float) $r['nilai_persen'],
+            'nilai_persen' => $this->blank($r['nilai_persen'] ?? null) ? null : (float) $this->pct($r['nilai_persen']),
             'skor_kinerja' => $this->blank($r['skor_kinerja'] ?? null) ? null : (float) $r['skor_kinerja'],
             'status'       => $this->blank($r['status'] ?? null) ? null : $r['status'],
             'catatan'      => $this->blank($r['catatan'] ?? null) ? null : $r['catatan'],

@@ -223,8 +223,8 @@
             </a>
         </li>
 
-        <li class="menu-item {{ request()->routeIs('HR.perhitungan-tunjangan.*') ? 'active' : '' }}">
-            <a href="{{ route('HR.perhitungan-tunjangan.index') }}" class="menu-link">
+        <li class="menu-item {{ request()->routeIs('HR.perhitungan-bpjs.*') ? 'active' : '' }}">
+            <a href="{{ route('HR.perhitungan-bpjs.index') }}" class="menu-link">
                 <span class="menu-link-icon">
                     <i class="iconify menu-icon" data-icon="mdi:calculator" data-width="20" data-height="20"></i>
                 </span>
