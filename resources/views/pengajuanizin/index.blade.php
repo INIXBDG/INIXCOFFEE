@@ -216,17 +216,17 @@
                 },
                 //fix
                 {
+                    "data": "tanggal_pengajuan_terformat",
+                        "render": function(data, type, row) {
+                        return moment(data).locale('id').format('DD MMMM YYYY');
+                    }   
+                },
+                {
                     "data": null,
                     "render": function(data, type, row) {
                         let tgl = data.tanggal ? data.tanggal : data.created_at;
                         return moment(tgl).format('DD MMMM YYYY');
                     }
-                },
-                {
-                    "data": "tanggal_pengajuan_terformat",
-                        "render": function(data, type, row) {
-                        return moment(data).locale('id').format('DD MMMM YYYY');
-                    }   
                 },
                 {
                     "data": "approval",
