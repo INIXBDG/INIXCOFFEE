@@ -99,9 +99,9 @@
     </div>
     <div class="row justify-content-center">
         <div class="col-md-12 d-flex my-2 justify-content-end">
-            @can('Create RKM')
+            @canany(['Create RKM', 'Create RKM Webinar'])
                 <a class="btn click-primary mx-1" href="{{ route('rkm.create') }}">Tambah RKM</a>
-            @endcan
+            @endcanany
         </div>
         <div class="col-md-12">
             <div class="card" style="width: 100%">
@@ -329,6 +329,8 @@
             success: function(response) {
                 var html = '';
                 var count = 1;
+                const canWebinar = @json(auth()->user()->canAny(['View RKM Webinar', 'Edit RKM Webinar', 'Delete RKM Webinar']));
+                const webinarOnly = @json(auth()->user()->can('View RKM Webinar') && !auth()->user()->can('View RKM'));
                 var jabatan = @json(trim((string) auth()->user()->jabatan));
                 var userKode = "{{ auth()->user()->karyawan->kode_karyawan ?? '' }}";
                 response.data.forEach(function(monthData) {
@@ -368,7 +370,7 @@
                             html += '<th scope="col">Makanan</th>';
                         }
                         if (
-                            jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales' ||
+                            canWebinar || jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales' ||
                             jabatan == 'Adm Sales' || jabatan == 'Education Manager' || jabatan == 'Instruktur' ||
                             jabatan == 'Direktur' || jabatan == 'Office Manager' || jabatan == 'Customer Care' ||
                             jabatan == 'Tim Digital' || jabatan == 'Admin Holding' || jabatan == 'Technical Support' ||
@@ -387,6 +389,7 @@
                             html += '</tr>';
                         } else {
                             weekData.data.forEach(function(rkm, index) {
+                                const isWebinar = String(rkm.event || "").trim().toLowerCase() === "webinar";
                                 // Cek apakah user adalah sales pemilik RKM ini
                                 var isOwnerSales = false;
                                 if (userKode && userKode.trim() !== '') {
@@ -473,7 +476,7 @@
                                         ? 'Authorize'
                                         : 'Regular';
                                     // Untuk sales biasa pemilik kelas, tampilkan (Belum Exam) hanya jika kelas miliknya dan belum diajukan
-                                    if (jabatan === 'Sales' && isOwnerSales && !rkm.has_exam) {
+                                    if (!webinarOnly && !isWebinar && jabatan === 'Sales' && isOwnerSales && !rkm.has_exam) {
                                         kelasLabel += '<div class="text-nowrap" style="font-size: 11px; color: #fff; opacity: 0.85; margin-top: 2px;">(Belum Exam)</div>';
                                     }
                                     html += '<td>' + kelasLabel + '</td>';
@@ -498,7 +501,7 @@
                                     html += '</td>';
                                 }
                                 if (
-                                    jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales' ||
+                                    canWebinar || jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales' ||
                                     jabatan == 'Adm Sales' || jabatan == 'Education Manager' || jabatan == 'Instruktur' ||
                                     jabatan == 'Office Manager' || jabatan == 'Customer Care' || jabatan == 'Tim Digital' ||
                                     jabatan == 'Admin Holding' || jabatan == 'Technical Support' ||
@@ -520,83 +523,85 @@
                                     html += '<a class="dropdown-item" href="/rkm/' + rkm.materi_key + 'ixb' + tanggal + 'ie' + hunta + 'ie' + lanbu + 'ixb' + kelas + '" data-toggle="tooltip" data-placement="top" title="Detail RKM">';
                                     html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Detail RKM</a>';
 
-                                    // Menu Ajukan Exam jika belum diajukan (hanya Adm Sales atau Sales pemilik RKM)
-                                    if (!rkm.has_exam && canSeeAndSubmitExam) {
-                                        html += '<a class="dropdown-item" href="/pengajuanExam/' + firstId + '">';
-                                        html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Ajukan Exam</a>';
-                                    }
+                                    if (!webinarOnly && !isWebinar) {
+                                        // Menu Ajukan Exam jika belum diajukan (hanya Adm Sales atau Sales pemilik RKM)
+                                        if (!rkm.has_exam && canSeeAndSubmitExam) {
+                                            html += '<a class="dropdown-item" href="/pengajuanExam/' + firstId + '">';
+                                            html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Ajukan Exam</a>';
+                                        }
 
-                                    // 2. Menu Ajukan Rekomendasi
-                                    var instrukturRKM = (rkm.instruktur_all || "").toUpperCase();
-                                    var myKode = userKode.toUpperCase();
-                                    var showButton = (jabatan === 'Instruktur' || jabatan === 'Education Manager');
-                                    const idList = rkm.id_all ? String(rkm.id_all).split(',').map(i => i.trim()) : [];
-                                    const perusahaanList = rkm.perusahaan.map(p => p.nama_perusahaan);
+                                        // 2. Menu Ajukan Rekomendasi
+                                        var instrukturRKM = (rkm.instruktur_all || "").toUpperCase();
+                                        var myKode = userKode.toUpperCase();
+                                        var showButton = (jabatan === 'Instruktur' || jabatan === 'Education Manager');
+                                        const idList = rkm.id_all ? String(rkm.id_all).split(',').map(i => i.trim()) : [];
+                                        const perusahaanList = rkm.perusahaan.map(p => p.nama_perusahaan);
 
-                                    let existingRecs = rkm.rekomendasi_group || [];
-                                    let rawRecs = rkm.rekomendasilanjutan;
+                                        let existingRecs = rkm.rekomendasi_group || [];
+                                        let rawRecs = rkm.rekomendasilanjutan;
 
-                                    if (Array.isArray(rawRecs)) {
-                                        existingRecs = rawRecs;
-                                    } else if (rawRecs) {
-                                        existingRecs = [rawRecs];
-                                    }
+                                        if (Array.isArray(rawRecs)) {
+                                            existingRecs = rawRecs;
+                                        } else if (rawRecs) {
+                                            existingRecs = [rawRecs];
+                                        }
 
-                                    const jsonIds = JSON.stringify(idList).replace(/"/g, '&quot;');
-                                    const jsonPT = JSON.stringify(perusahaanList).replace(/"/g, '&quot;');
-                                    const jsonRecs = JSON.stringify(existingRecs).replace(/"/g, '&quot;');
+                                        const jsonIds = JSON.stringify(idList).replace(/"/g, '&quot;');
+                                        const jsonPT = JSON.stringify(perusahaanList).replace(/"/g, '&quot;');
+                                        const jsonRecs = JSON.stringify(existingRecs).replace(/"/g, '&quot;');
 
-                                    if (showButton) {
-                                        html += '<a class="dropdown-item js-ajukan-rekomendasi" href="#" ' +
-                                            'data-materi="' + rkm.materi.nama_materi + '" ' +
-                                            'data-tanggal="' + moment(rkm.tanggal_awal).format('DD MMMM YYYY') + '" ' +
-                                            'data-ids=\'' + jsonIds + '\' ' +
-                                            'data-perusahaan=\'' + jsonPT + '\' ' +
-                                            'data-recs=\'' + jsonRecs + '\' ' +
-                                            'data-bs-toggle="modal" data-bs-target="#modalRekomendasiLanjutan">' +
-                                            '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Ajukan Rekomendasi</a>';
-                                    }
+                                        if (showButton) {
+                                            html += '<a class="dropdown-item js-ajukan-rekomendasi" href="#" ' +
+                                                'data-materi="' + rkm.materi.nama_materi + '" ' +
+                                                'data-tanggal="' + moment(rkm.tanggal_awal).format('DD MMMM YYYY') + '" ' +
+                                                'data-ids=\'' + jsonIds + '\' ' +
+                                                'data-perusahaan=\'' + jsonPT + '\' ' +
+                                                'data-recs=\'' + jsonRecs + '\' ' +
+                                                'data-bs-toggle="modal" data-bs-target="#modalRekomendasiLanjutan">' +
+                                                '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Ajukan Rekomendasi</a>';
+                                        }
 
-                                    // 3. Menu Checklist Keperluan (Akses Terbatas) - Dipindahkan ke atas
-                                    if (jabatan === 'HRD' || jabatan === 'GM' || jabatan === 'Customer Care' || jabatan === 'Admin Holding') {
-                                        html += '<div class="dropdown-divider"></div>';
-                                        html += '<a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#modalChecklist" data-id="' + rkm.id_all + '">';
-                                        html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Checklist Keperluan</a>';
+                                        // 3. Menu Checklist Keperluan (Akses Terbatas) - Dipindahkan ke atas
+                                        if (jabatan === 'HRD' || jabatan === 'GM' || jabatan === 'Customer Care' || jabatan === 'Admin Holding') {
+                                            html += '<div class="dropdown-divider"></div>';
+                                            html += '<a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#modalChecklist" data-id="' + rkm.id_all + '">';
+                                            html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Checklist Keperluan</a>';
 
-                                        const rawSouv = rkm.souvenir;
-                                        const souvenirOn = !(
-                                            rawSouv === false || rawSouv === 0 ||
-                                            rawSouv === '0' || rawSouv === 'false'
-                                        );
+                                            const rawSouv = rkm.souvenir;
+                                            const souvenirOn = !(
+                                                rawSouv === false || rawSouv === 0 ||
+                                                rawSouv === '0' || rawSouv === 'false'
+                                            );
                                         
-                                        html += '<div class="dropdown-divider"></div>';
-                                        html += '<div class="dropdown-item js-souvenir-wrap">' +
-                                                    '<div class="form-check form-switch mb-0">' +
-                                                        '<input class="form-check-input js-toggle-souvenir" type="checkbox" role="switch" ' +
-                                                            'id="souvenir-' + firstId + '" ' +
-                                                            'data-ids=\'' + jsonIds + '\' ' +
-                                                            (souvenirOn ? 'checked' : '') + '>' +
-                                                        '<label class="form-check-label" for="souvenir-' + firstId + '">Souvenir</label>' +
-                                                    '</div>' +
-                                                '</div>';
-                                    }
+                                            html += '<div class="dropdown-divider"></div>';
+                                            html += '<div class="dropdown-item js-souvenir-wrap">' +
+                                                        '<div class="form-check form-switch mb-0">' +
+                                                            '<input class="form-check-input js-toggle-souvenir" type="checkbox" role="switch" ' +
+                                                                'id="souvenir-' + firstId + '" ' +
+                                                                'data-ids=\'' + jsonIds + '\' ' +
+                                                                (souvenirOn ? 'checked' : '') + '>' +
+                                                            '<label class="form-check-label" for="souvenir-' + firstId + '">Souvenir</label>' +
+                                                        '</div>' +
+                                                    '</div>';
+                                        }
 
-                                    // 4. Submenu Makanan - Dipindahkan ke bawah
-                                    if (jabatan == 'Customer Care') {
-                                        html += '<div class="dropdown-divider"></div>';
-                                        html += '<div class="dropdown-item dropdown-submenu left">';
-                                        html += '<a class="dropdown-toggle" style="color: inherit; text-decoration: none;" href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Makanan</a>';
-                                        html += '<div class="dropdown-menu">';
+                                        // 4. Submenu Makanan - Dipindahkan ke bawah
+                                        if (jabatan == 'Customer Care') {
+                                            html += '<div class="dropdown-divider"></div>';
+                                            html += '<div class="dropdown-item dropdown-submenu left">';
+                                            html += '<a class="dropdown-toggle" style="color: inherit; text-decoration: none;" href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Makanan</a>';
+                                            html += '<div class="dropdown-menu">';
 
-                                        const makananList = rkm.makanan ? String(rkm.makanan).split(', ') : [];
-                                        const makananValue = makananList.length > 0 ? makananList[0] : 'Tidak Ada';
+                                            const makananList = rkm.makanan ? String(rkm.makanan).split(', ') : [];
+                                            const makananValue = makananList.length > 0 ? makananList[0] : 'Tidak Ada';
 
-                                        html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify(rkm.id || []) + '\' data-val="0">Tidak Ada</a>';
-                                        html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify([rkm.id] || []) + '\' data-val="1">' + (makananValue === '1' || makananValue === 'Nasi Box' ? '✔ ' : '') + 'Nasi Box</a>';
-                                        html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify([rkm.id] || []) + '\' data-val="2">' + (makananValue === '2' || makananValue === 'Prasmanan' ? '✔ ' : '') + 'Prasmanan</a>';
+                                            html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify(rkm.id || []) + '\' data-val="0">Tidak Ada</a>';
+                                            html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify([rkm.id] || []) + '\' data-val="1">' + (makananValue === '1' || makananValue === 'Nasi Box' ? '✔ ' : '') + 'Nasi Box</a>';
+                                            html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify([rkm.id] || []) + '\' data-val="2">' + (makananValue === '2' || makananValue === 'Prasmanan' ? '✔ ' : '') + 'Prasmanan</a>';
 
-                                        html += '</div>';
-                                        html += '</div>';
+                                            html += '</div>';
+                                            html += '</div>';
+                                        }
                                     }
 
                                     html += '</div>';
