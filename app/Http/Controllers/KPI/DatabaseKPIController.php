@@ -4,6 +4,7 @@ namespace App\Http\Controllers\KPI;
 
 use App\Http\Controllers\Controller;
 use App\Models\activityLog;
+use App\Models\ActivityLogMonthlyEngagement;
 use App\Models\formPenilaian;
 use App\Models\karyawan;
 use App\Models\kategoriKPI;
@@ -46,31 +47,38 @@ class DatabaseKPIController extends Controller
     {
         $id_karyawan = Auth::user()->id;
 
-        // OPTIMASI: Menambahkan select() untuk mengurangi beban memori
+        // OPTIMASI: Memilih kolom yang dipakai view dan membatasi jumlah baris agar memori tetap terkendali
         $dataAuth = \Illuminate\Support\Facades\Cache::remember("activity_log_auth_{$id_karyawan}", 3600, function() use ($id_karyawan) {
-            return activityLog::select('id', 'user_id', 'status', 'created_at')
-                ->with('karyawan:id,nama_lengkap')
+            return activityLog::select('id', 'user_id', 'status', 'url', 'created_at')
+                ->with('karyawan:id,nama_lengkap,jabatan')
                 ->where('user_id', $id_karyawan)
-                ->whereIn('status', ['Login', 'Logout'])
+                ->whereIn('status', ['login', 'logout', 'Login', 'Logout'])
                 ->orderBy('created_at', 'desc')
+                ->orderBy('id', 'desc')
+                ->limit(500)
                 ->get();
         });
 
         $dataVisit = \Illuminate\Support\Facades\Cache::remember("activity_log_visit_{$id_karyawan}", 3600, function() use ($id_karyawan) {
-            return activityLog::select('id', 'user_id', 'status', 'created_at')
-                ->with('karyawan:id,nama_lengkap')
+            return activityLog::select('id', 'user_id', 'status', 'url', 'browser', 'ip', 'platform', 'user_agent', 'method', 'detail', 'created_at')
+                ->with('karyawan:id,nama_lengkap,jabatan')
                 ->where('user_id', $id_karyawan)
-                ->whereNotIn('status', ['Login', 'Logout', 'Absen Masuk', 'Absen Keluar'])
+                ->whereNull('is_up')
+                ->whereNotIn('status', ['login', 'logout', 'Login', 'Logout', 'Absen Masuk', 'Absen Keluar'])
                 ->orderBy('created_at', 'desc')
+                ->orderBy('id', 'desc')
+                ->limit(500)
                 ->get();
         });
 
         $dataAbsen = \Illuminate\Support\Facades\Cache::remember("activity_log_absen_{$id_karyawan}", 3600, function() use ($id_karyawan) {
-            return activityLog::select('id', 'user_id', 'status', 'created_at')
-                ->with('karyawan:id,nama_lengkap')
+            return activityLog::select('id', 'user_id', 'status', 'url', 'browser', 'ip', 'platform', 'created_at')
+                ->with('karyawan:id,nama_lengkap,jabatan')
                 ->where('user_id', $id_karyawan)
                 ->whereIn('status', ['Absen Masuk', 'Absen Keluar'])
                 ->orderBy('created_at', 'desc')
+                ->orderBy('id', 'desc')
+                ->limit(500)
                 ->get();
         });
 
@@ -2821,11 +2829,21 @@ class DatabaseKPIController extends Controller
                         $completionArray[] = $total > 0 ? round(($selesai / $total) * 100, 2) : 0;
                     }
 
-                    $engagementPerBulan = activityLog::whereYear('created_at', $year)
+                    $liveActivePairs = activityLog::whereYear('created_at', $year)
                         ->whereIn('user_id', $idKaryawanDivisi)
-                        ->selectRaw('MONTH(created_at) as bulan, COUNT(DISTINCT user_id) as aktif')
+                        ->selectRaw('MONTH(created_at) as bulan, user_id')
+                        ->distinct()
+                        ->get();
+
+                    $archivedActivePairs = ActivityLogMonthlyEngagement::where('year', $year)
+                        ->whereIn('user_id', $idKaryawanDivisi)
+                        ->select('month as bulan', 'user_id')
+                        ->get();
+
+                    $engagementPerBulan = $liveActivePairs
+                        ->concat($archivedActivePairs)
                         ->groupBy('bulan')
-                        ->pluck('aktif', 'bulan');
+                        ->map(fn ($items) => $items->pluck('user_id')->map(fn ($id) => (string) $id)->unique()->count());
 
                     $engagementArray = [];
                     for ($m = 1; $m <= 12; $m++) {
