@@ -289,8 +289,9 @@
                 {
                     "data": null,
                     "render": function(data, type, row) {
-                        let approval = row.approval;
+                        let approval = parseInt(row.approval);
                         let userRole = '{{ auth()->user()->jabatan }}';
+                        let currentKaryawanId = @json(auth()->user()->karyawan_id);
                         let requesterDivisi = row.karyawan?.divisi ?? '';
                         let requesterRole = row.karyawan?.jabatan ?? '';
                         let actions = "";
@@ -355,8 +356,8 @@
                             actions += `<img src="${iconBase}/clipboard-primary.svg" class=""> Ditolak</button>`;
                         }
 
-                        // Tombol Hapus untuk HRD
-                        if (userRole === 'HRD' && [0, 2, 4].includes(approval)) {
+                        // Tombol Hapus untuk HRD atau pemohon
+                        if ((userRole === 'HRD' || Number(row.id_karyawan) === Number(currentKaryawanId)) && [0, 1].includes(approval)) {
                             actions += `<form onsubmit="return confirm('Apakah Anda Yakin ?');" action="/pengajuanizin/${row.id}" method="POST">`;
                             actions += `<input type="hidden" name="_token" value="{{ csrf_token() }}">`;
                             actions += `<input type="hidden" name="_method" value="DELETE">`;
