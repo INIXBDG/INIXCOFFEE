@@ -121,7 +121,7 @@ class RKMController extends Controller
     }
     public function create(): View
     {
-        $sales = karyawan::whereIn('jabatan', ['Sales', 'SPV Sales', 'Adm Sales', 'Tim Digital'])
+        $sales = karyawan::whereIn('jabatan', ['Sales', 'SPV Sales', 'Adm Sales', 'Tim Digital', 'Project Administrator & Business Support'])
             ->where('status_aktif', '1')
             ->get();
 
