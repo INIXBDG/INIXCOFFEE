@@ -194,12 +194,15 @@ class TargetKPIController extends Controller
 
         $kombinasiIT = ['programmer', 'tim digital', 'technical support'];
         $kombinasiSales = ['sales', 'spv sales', 'adm sales'];
+        $kombinasiProject = ['spv sales', 'project administrator & business support'];
 
         $availableRoutes = [];
         if (count(array_intersect($jabatanList, $kombinasiIT)) === 3) {
             $availableRoutes = ['kepuasan client itsm', 'inovation adaption rate'];
         } elseif (count(array_intersect($jabatanList, $kombinasiSales)) === 3) {
             $availableRoutes = ['peningkatan kemampuan kompetensi sales'];
+        } elseif (count(array_intersect($jabatanList, $kombinasiProject)) === 2) {
+            $availableRoutes = ['pendapatan penjualan project', 'leads project'];
         } else {
             foreach ($jabatanList as $jabatan) {
                 if (isset($routeMapping[$jabatan])) $availableRoutes = array_merge($availableRoutes, $routeMapping[$jabatan]);
@@ -663,8 +666,11 @@ class TargetKPIController extends Controller
         if (filled($searchKeyword)) {
             $query->where(function ($q) use ($searchKeyword) {
                 $q->where('judul', 'like', "%{$searchKeyword}%")
-                  ->orWhere('deskripsi', 'like', "%{$searchKeyword}%")
-                  ->orWhereHas('karyawan', fn($sq) => $sq->where('nama_lengkap', 'like', "%{$searchKeyword}%"));
+                ->orWhere('deskripsi', 'like', "%{$searchKeyword}%")
+                ->orWhereHas('karyawan', fn($sq) => $sq->where('nama_lengkap', 'like', "%{$searchKeyword}%"))
+                ->orWhereHas('detailTargetKPI', fn($sq) => $sq
+                    ->where('divisi', 'like', "%{$searchKeyword}%")
+                    ->orWhere('jabatan', 'like', "%{$searchKeyword}%"));
             });
         }
 

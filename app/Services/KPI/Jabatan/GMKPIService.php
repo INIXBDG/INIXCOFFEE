@@ -1549,7 +1549,7 @@ class GMKPIService
             'pemasukan kotor' => fn ($t) => $this->calculatePemasukanKotor($t, null),
             'target penjualan project tahunan' => fn ($t) => $this->calculateTargetPenjualanProjectTahunan($t, null),
             'meningkatkan revenue perusahaan' => fn ($t) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, null),
-            'pendapatan penjualan project' => fn ($t) => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($t, null),
+            'pendapatan penjualan project' => fn ($t) => app(ProjectKPIService::class)->calculatePendapatanPenjualanProject($t, null),
         ];
 
         $allTargets = targetKPI::with(['detailTargetKPI.dataTarget', 'detailTargetKPI.detailPersonKPI'])
@@ -1618,7 +1618,7 @@ class GMKPIService
             'pemasukan kotor' => fn ($t) => $this->calculatePemasukanKotor($t, null),
             'target penjualan project tahunan' => fn ($t) => $this->calculateTargetPenjualanProjectTahunan($t, null),
             'meningkatkan revenue perusahaan' => fn ($t) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, null),
-            'pendapatan penjualan project' => fn ($t) => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($t, null),
+            'pendapatan penjualan project' => fn ($t) => app(ProjectKPIService::class)->calculatePendapatanPenjualanProject($t, null),
         ];
 
         $allTargets = targetKPI::with(['detailTargetKPI.dataTarget', 'detailTargetKPI.detailPersonKPI'])

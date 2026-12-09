@@ -159,8 +159,16 @@
     </div>
 
     <div class="card shadow-sm mt-4">
-        <div class="card-header bg-white py-3">
+        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h5 class="mb-0">Rekap Kelas Instruktur</h5>
+            <div class="d-flex gap-2">
+                <a href="#" id="btn_export_kelas_pdf" class="btn btn-sm btn-danger">
+                    <i class="fas fa-file-pdf me-1"></i> Export PDF
+                </a>
+                <a href="#" id="btn_export_kelas_excel" class="btn btn-sm btn-success">
+                    <i class="fas fa-file-excel me-1"></i> Export Excel
+                </a>
+            </div>
         </div>
         <div class="card-body">
             <div class="table-responsive">
@@ -777,6 +785,17 @@
         $('#btn_export_excel').on('click', function (event) {
             event.preventDefault();
             window.location.href = exportExcelUrl + '?' + new URLSearchParams(activeFilters).toString();
+        });
+
+        $('#btn_export_kelas_pdf').on('click', function (event) {
+            event.preventDefault();
+            const params = new URLSearchParams({ ...activeFilters, report: 'kelas' });
+            window.location.href = exportPdfUrl + '?' + params.toString();
+        });
+        $('#btn_export_kelas_excel').on('click', function (event) {
+            event.preventDefault();
+            const params = new URLSearchParams({ ...activeFilters, report: 'kelas' });
+            window.location.href = exportExcelUrl + '?' + params.toString();
         });
 
         updatePeriodOptions();

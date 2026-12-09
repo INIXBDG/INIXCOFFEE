@@ -470,6 +470,7 @@
     @php
         $f1 = fn($v) => number_format((float) $v, 1, '.', ',');
         $f2 = fn($v) => number_format((float) $v, 2, '.', ',');
+        $p0 = fn($v) => (int) min(100, max(0, round((float) $v)));
         $canEdit = true;
         $ind = $analysis['indicators'];
         $perspColor = fn($c) => 'var(--analysis-' . ($c === 'financial' ? 'fin' : ($c === 'internal' ? 'int' : 'learn')) . ')';
