@@ -56,13 +56,23 @@
                         <div class="row mb-3">
                             <label for="perusahaan_key" class="col-md-4 col-form-label text-md-start">{{ __('Perusahaan / Instansi') }}</label>
                             <div class="col-md-6">
-                                @if (auth()->user()->jabatan == 'SPV Sales' || auth()->user()->jabatan == 'Adm Sales' || auth()->user()->jabatan == 'Tim Digital')
+                                <div id="company-normal" style="{{ ($webinarOnly || old('event') === 'Webinar') ? 'display:none' : '' }}">
+                                    @if (auth()->user()->jabatan == 'SPV Sales' || auth()->user()->jabatan == 'Adm Sales' || auth()->user()->jabatan == 'Tim Digital')
                                 <select style="height: 30px" class="form-select @error('perusahaan_key') is-invalid @enderror" name="perusahaan_key" id="perusahaan_key">
                                 </select>
                                 @else
                                 <select style="height: 30px" class="form-select @error('perusahaan_key') is-invalid @enderror" name="perusahaan_key" id="perusahaan_key_x">
                                 </select>
                                 @endif
+                                </div>
+                                <div id="company-webinar" style="{{ ($webinarOnly || old('event') === 'Webinar') ? '' : 'display:none' }}">
+                                    <select id="webinar_company" name="perusahaan_key" class="form-select" {{ ($webinarOnly || old('event') === 'Webinar') ? 'required' : 'disabled' }}>
+                                        <option value="">Pilih Perusahaan</option>
+                                        @foreach($perusahaanWebinar as $item)
+                                            <option value="{{ $item->id }}" {{ old('perusahaan_key') == $item->id ? 'selected' : '' }}>{{ $item->nama_perusahaan }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                                 @error('perusahaan_key')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -180,12 +190,16 @@
                             <label for="event" class="col-md-4 col-form-label text-md-start">{{ __('Event') }}</label>
                             <div class="col-md-6">
                                 <select class="form-select @error('event') is-invalid @enderror" name="event" value="{{ old('event', ) }}" required autocomplete="event">
-                                    <option selected>Pilih Event</option>
-                                    <option value="Kelas">Kelas</option>
-                                    <option value="Workshop">Workshop</option>
-                                    <option value="Webinar">Webinar</option>
-                                    <option value="Narasumber">Narasumber</option>
-                                    <option value="Pinjam Instruktur">Pinjam Instruktur</option>
+                                    @if($webinarOnly)
+                                        <option value="Webinar" {{ old('event') == 'Webinar' ? 'selected' : '' }}>Webinar</option>
+                                    @else
+                                        <option value="">Pilih Event</option>
+                                    <option value="Kelas" {{ old('event') == 'Kelas' ? 'selected' : '' }}>Kelas</option>
+                                    <option value="Workshop" {{ old('event') == 'Workshop' ? 'selected' : '' }}>Workshop</option>
+                                    <option value="Webinar" {{ old('event') == 'Webinar' ? 'selected' : '' }}>Webinar</option>
+                                    <option value="Narasumber" {{ old('event') == 'Narasumber' ? 'selected' : '' }}>Narasumber</option>
+                                    <option value="Pinjam Instruktur" {{ old('event') == 'Pinjam Instruktur' ? 'selected' : '' }}>Pinjam Instruktur</option>
+                                @endif
                                 </select>
                                 @error('event')
                                     <span class="invalid-feedback" role="alert">
@@ -257,7 +271,7 @@
         }
         function toggleRegistForm() {
             var status = $('select[name="status"]').val();
-            if (status === '0') {
+            if ($('select[name="event"]').val() !== 'Webinar' && status === '0') {
                 $('#registform').show();
             } else {
                 $('#registform').hide();
@@ -297,6 +311,18 @@
         }
 
         $(document).ready(function() {
+        function toggleWebinarCompany() {
+            const webinar = $('select[name="event"]').val() === 'Webinar';
+            $('#company-normal').toggle(!webinar);
+            $('#company-webinar').toggle(webinar);
+            $('#webinar_company').prop('disabled', !webinar).prop('required', webinar);
+            $('#company-normal select').prop('disabled', webinar);
+            $('#registform input[type=file]').prop('disabled', webinar);
+            toggleRegistForm();
+        }
+        $('select[name="event"]').on('change', toggleWebinarCompany);
+        toggleWebinarCompany();
+
                 $('select[name="status"]').change(function() {
                     toggleRegistForm();
                 });

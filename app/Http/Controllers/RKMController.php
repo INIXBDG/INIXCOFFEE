@@ -37,22 +37,32 @@ use Carbon\Carbon;
 
 class RKMController extends Controller
 {
+    private const WEBINAR_COMPANIES = [479, 689];
+
+    private function authorizeRkm(string $action, $event, $company): void
+    {
+        $user = auth()->user();
+        abort_unless($user->can("$action RKM") || (
+            $user->can("$action RKM Webinar") && $event === 'Webinar'
+            && in_array((string) $company, array_map('strval', self::WEBINAR_COMPANIES), true)
+        ), 403);
+    }
+
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View RKM', ['only' => ['index']]);
-        $this->middleware('permission:Create RKM', ['only' => ['create', 'store']]);
-        $this->middleware('permission:Edit RKM', ['only' => ['update', 'edit', 'editRKM']]);
+        $this->middleware('permission:View RKM|View RKM Webinar', ['only' => ['index', 'show', 'getRKM']]);
+        $this->middleware('permission:Create RKM|Create RKM Webinar', ['only' => ['create', 'store']]);
+        $this->middleware('permission:Edit RKM|Edit RKM Webinar', ['only' => ['update', 'edit']]);
+        $this->middleware('permission:Edit RKM', ['only' => ['editRKM']]);
         $this->middleware('permission:RegistrasiForm RKM', ['only' => ['createRegistForm', 'uploadRegistForm']]);
-        $this->middleware('permission:Delete RKM', ['only' => ['destroy']]);
+        $this->middleware('permission:Delete RKM|Delete RKM Webinar', ['only' => ['destroy']]);
     }
     public function index()
     {
         $dataMateri = Materi::get();
         return view('rkm.index', compact('dataMateri'));
     }
-
-
 
     public function excelDownload(Request $request)
     {
@@ -130,10 +140,12 @@ class RKMController extends Controller
             ->get();
 
         $materi = Materi::where('status', 'Aktif')->get();
+        $webinarOnly = !auth()->user()->can('Create RKM');
         $perusahaan = Perusahaan::get();
+        $perusahaanWebinar = DB::table('perusahaans')->whereIn('id', self::WEBINAR_COMPANIES)->whereNull('deleted_at')->orderBy('id')->get();
         $date = Carbon::now();
         $year = $date->year;
-        return view('rkm.tambahrkm', compact('sales', 'materi', 'perusahaan', 'instruktur', 'year'));
+        return view('rkm.tambahrkm', compact('sales', 'materi', 'perusahaan', 'instruktur', 'year', 'webinarOnly', 'perusahaanWebinar'));
     }
 
     /**
@@ -144,6 +156,10 @@ class RKMController extends Controller
      */
     public function store(Request $request)
     {
+        $this->authorizeRkm('Create', $request->event, $request->perusahaan_key);
+        if ($request->event === 'Webinar') {
+            $request->validate(['perusahaan_key' => 'required|exists:perusahaans,id|in:' . implode(',', self::WEBINAR_COMPANIES)]);
+        }
         $hargaJualBersih = preg_replace('/[^\d]/', '', $request->harga_jual);
         $request->harga_jual = $hargaJualBersih;
         $request->merge([
@@ -184,7 +200,7 @@ class RKMController extends Controller
             'nama_materi' => $materi->nama_materi,
             'nama_perusahaan' => $perusahaan->nama_perusahaan,
         ];
-        $file = $request->file('registrasi_form');
+        $file = $request->event === 'Webinar' ? null : $request->file('registrasi_form');
         $path = null;
         if ($file) {
             $extension = $file->getClientOriginalExtension();
@@ -355,6 +371,9 @@ class RKMController extends Controller
             ->where('materi_key', $materi_key)
             ->where('metode_kelas', $kelas)
             ->whereBetween('tanggal_awal', [$tanggal_awal, $tanggal_akhir])
+            ->when(!auth()->user()->can('View RKM'), function ($query) {
+                $query->where('event', 'Webinar')->whereIn('perusahaan_key', self::WEBINAR_COMPANIES);
+            })
             ->whereDoesntHave('peluang', function ($query) {
                 $query->where('tentatif', 1);
             })
@@ -413,6 +432,7 @@ class RKMController extends Controller
     public function edit(string $id)
     {
         $post = RKM::with(['sales', 'materi', 'instruktur', 'perusahaan'])->findOrFail($id);
+        $this->authorizeRkm('Edit', $post->event, $post->perusahaan_key);
         $sales = karyawan::whereIn('jabatan', ['Sales', 'SPV Sales', 'Adm Sales', 'Tim Digital'])
             ->where('status_aktif', '1')
             ->get();
@@ -422,7 +442,8 @@ class RKMController extends Controller
             ->get();
         $materi = Materi::get();
         $perusahaan = Perusahaan::get();
-        return view('rkm.edit', compact('post', 'sales', 'materi', 'perusahaan', 'instruktur'));
+        $perusahaanWebinar = DB::table('perusahaans')->whereIn('id', self::WEBINAR_COMPANIES)->whereNull('deleted_at')->orderBy('id')->get();
+        return view('rkm.edit', compact('post', 'sales', 'materi', 'perusahaan', 'instruktur', 'perusahaanWebinar'));
     }
     /**
      * edit
@@ -590,7 +611,15 @@ class RKMController extends Controller
         ]);
 
         $post = RKM::findOrFail($id);
-        if ($request->status == '0') {
+        $this->authorizeRkm('Edit', $post->event, $post->perusahaan_key);
+        $isWebinar = $request->event === 'Webinar';
+        if ($isWebinar) {
+            $request->validate(['perusahaan_key' => 'required|exists:perusahaans,id|in:' . implode(',', self::WEBINAR_COMPANIES)]);
+        } else {
+            $request->merge(['perusahaan_key' => $post->perusahaan_key]);
+        }
+        $this->authorizeRkm('Edit', $request->event, $request->perusahaan_key);
+        if (!$isWebinar && $request->status == '0') {
             if ($request->hasFile('registrasi_form')) {
                 $file = $request->file('registrasi_form');
 
@@ -617,7 +646,7 @@ class RKMController extends Controller
             }
             // Jika tidak ada file dan belum pernah upload sebelumnya
 
-        } else if (!$post->registrasi_form && $request->status == '0') {
+        } else if (!$isWebinar && !$post->registrasi_form && $request->status == '0') {
             return back()->with('error', 'Harap isi terlebih dahulu registrasi form sebelum kelas dimerahkan.');
         }
 
@@ -691,6 +720,7 @@ class RKMController extends Controller
         $post->update([
             'sales_key' => $request->sales_key,
             'materi_key' => $request->materi_key,
+            'perusahaan_key' => $request->perusahaan_key,
             'harga_jual' => $request->harga_jual,
             'pax' => $request->pax,
             'isi_pax' => $request->pax,
@@ -829,6 +859,7 @@ class RKMController extends Controller
     {
         // dd($id);
         $post = RKM::findOrFail($id);
+        $this->authorizeRkm('Delete', $post->event, $post->perusahaan_key);
         $registrasi = Registrasi::where('id_rkm', $id);
         $feedback = Nilaifeedback::where('id_rkm', $id);
         $exam = eksam::where('id_rkm', $id);
@@ -1269,6 +1300,10 @@ class RKMController extends Controller
         // kalau mau khusus exam_only, tinggal tambahin
         if (request()->has('exam_only') && request()->exam_only == 1) {
             $query->where('tipe', 'exam_only');
+        }
+
+        if (!auth()->user()->can('View RKM')) {
+            $query->where('event', 'Webinar')->whereIn('perusahaan_key', self::WEBINAR_COMPANIES);
         }
 
         $rawData = $query->get();

@@ -15,12 +15,9 @@
                             <label for="sales_key" class="col-md-4 col-form-label text-md-start">{{ __('Nama Sales') }}</label>
                             <div class="col-md-6">
                                 <select id="sales_key" disabled class="form-select @error('sales_key') is-invalid @enderror" name="sales_key" required autocomplete="sales_key">
-                                    <option>Pilih Sales</option>
-                                    @foreach ($sales as $salesis)
-                                        <option value="{{ $salesis->kode_karyawan }}" @if ($post->sales->kode_karyawan == $salesis->kode_karyawan) selected @endif>
-                                            {{ $salesis->kode_karyawan }} - {{ $salesis->nama_lengkap }}
-                                        </option>
-                                    @endforeach
+                                    <option value="{{ $post->sales_key }}" selected>
+                                        {{ $post->sales_key }} - {{ optional($post->sales)->nama_lengkap ?? 'Nama sales tidak ditemukan' }}
+                                    </option>
                                 </select>
                                 <input type="hidden" name="sales_key"  value="{{$post->sales_key}}"/>
                                 @error('sales_key')
@@ -52,13 +49,23 @@
                         <div class="row mb-3">
                             <label for="perusahaan_key" class="col-md-4 col-form-label text-md-start">{{ __('Nama Perusahaan') }}</label>
                             <div class="col-md-6">
-                                <select class="form-select select2 @error('perusahaan_key') is-invalid @enderror" name="perusahaan_key" required autocomplete="perusahaan_key" id="perusahaan_key">
+                                <div id="company-normal" style="{{ (old('event', $post->event) === 'Webinar') ? 'display:none' : '' }}">
+                                <select class="form-select select2 @error('perusahaan_key') is-invalid @enderror" name="perusahaan_key" required disabled autocomplete="perusahaan_key" id="perusahaan_key">
                                     <option selected>Pilih Perusahaan</option>
                                     @foreach ($perusahaan as $perusahaans)
                                         <option value="{{ $perusahaans->id }}" {{ $post->perusahaan_key == $perusahaans->id ? 'selected' : '' }}>{{ $perusahaans->nama_perusahaan }}</option>
                                     @endforeach
                                 </select>
                                 <input type="hidden" name="perusahaan_key"  value="{{$post->perusahaan_key}}"/>
+                                </div>
+                                <div id="company-webinar" style="{{ (old('event', $post->event) === 'Webinar') ? '' : 'display:none' }}">
+                                    <select id="webinar_company" name="perusahaan_key" class="form-select" {{ (old('event', $post->event) === 'Webinar') ? 'required' : 'disabled' }}>
+                                        <option value="">Pilih Perusahaan</option>
+                                        @foreach($perusahaanWebinar as $item)
+                                            <option value="{{ $item->id }}" {{ old('perusahaan_key', $post->perusahaan_key) == $item->id ? 'selected' : '' }}>{{ $item->nama_perusahaan }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
                                 @error('perusahaan_key')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -104,7 +111,7 @@
                         <div class="row mb-3">
                             <label for="tanggal_awal" class="col-md-4 col-form-label text-md-start">{{ __('Tanggal Awal') }}</label>
                             <div class="col-md-6">
-                                <input id="tanggal_awal" type="date" placeholder="tanggal_awal" class="form-control @error('tanggal_awal') is-invalid @enderror" name="tanggal_awal" value="{{ old('tanggal_awal', $post->tanggal_awal) }}" autocomplete="tanggal_awal" autofocus>
+                                <input id="tanggal_awal" type="date" placeholder="tanggal_awal" class="form-control @error('tanggal_awal') is-invalid @enderror" name="tanggal_awal" value="{{ old('tanggal_awal', $post->tanggal_awal ? \Carbon\Carbon::parse($post->tanggal_awal)->format('Y-m-d') : '') }}" autocomplete="tanggal_awal" autofocus>
                                 @error('tanggal_awal')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -116,7 +123,7 @@
                         <div class="row mb-3">
                             <label for="tanggal_akhir" class="col-md-4 col-form-label text-md-start">{{ __('Tanggal Akhir') }}</label>
                             <div class="col-md-6">
-                                <input id="tanggal_akhir" type="date" placeholder="tanggal_akhir" class="form-control @error('tanggal_akhir') is-invalid @enderror" name="tanggal_akhir" value="{{ old('tanggal_akhir', $post->tanggal_akhir) }}" autocomplete="tanggal_akhir" autofocus>
+                                <input id="tanggal_akhir" type="date" placeholder="tanggal_akhir" class="form-control @error('tanggal_akhir') is-invalid @enderror" name="tanggal_akhir" value="{{ old('tanggal_akhir', $post->tanggal_akhir ? \Carbon\Carbon::parse($post->tanggal_akhir)->format('Y-m-d') : '') }}" autocomplete="tanggal_akhir" autofocus>
                                 @error('tanggal_akhir')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -183,10 +190,13 @@
                             <label for="event" class="col-md-4 col-form-label text-md-start">{{ __('Event') }}</label>
                             <div class="col-md-6">
                                 <select class="form-select @error('event') is-invalid @enderror" name="event" value="{{ old('event', ) }}" required autocomplete="event">
-                                    <option value="Kelas" @if ($post->metode_kelas == "Kelas") selected @endif>Kelas</option>
-                                    <option value="Workshop" @if ($post->metode_kelas == "Workshop") selected @endif>Workshop</option>
-                                    <option value="Webinar" @if ($post->metode_kelas == "Webinar") selected @endif>Webinar</option>
-                                    <option value="Narasumber" @if ($post->metode_kelas == "Narasumber") selected @endif>Narasumber</option>
+                                    @can('Edit RKM')
+                                        @foreach(['Kelas', 'Workshop', 'Webinar', 'Narasumber', 'Pinjam Instruktur'] as $event)
+                                            <option value="{{ $event }}" {{ old('event', $post->event) == $event ? 'selected' : '' }}>{{ $event }}</option>
+                                        @endforeach
+                                    @else
+                                        <option value="Webinar">Webinar</option>
+                                    @endcan
                                 </select>
                                 @error('event')
                                     <span class="invalid-feedback" role="alert">
@@ -270,6 +280,18 @@
         return prefix == undefined ? rupiah : (rupiah ? 'Rp' + rupiah : '');
     }
     $(document).ready(function() {
+        function toggleWebinarCompany() {
+            const webinar = $('select[name="event"]').val() === 'Webinar';
+            $('#company-normal').toggle(!webinar);
+            $('#company-webinar').toggle(webinar);
+            $('#webinar_company').prop('disabled', !webinar).prop('required', webinar);
+            $('#company-normal input[type=hidden]').prop('disabled', webinar);
+            $('#registform input[type=file]').prop('disabled', webinar);
+            toggleRegistForm();
+        }
+        $('select[name="event"]').on('change', toggleWebinarCompany);
+        toggleWebinarCompany();
+
         $('#harga_jual').on('keyup', function(){
                     $(this).val(formatRupiah($(this).val(), 'Rp'));
         });
@@ -308,7 +330,7 @@
         });
         function toggleRegistForm() {
             var status = $('select[name="status"]').val();
-            if (status === '0') {
+            if ($('select[name="event"]').val() !== 'Webinar' && status === '0') {
                 $('#registform').show();
             } else {
                 $('#registform').hide();
