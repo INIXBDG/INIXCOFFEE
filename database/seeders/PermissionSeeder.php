@@ -156,6 +156,8 @@ class PermissionSeeder extends Seeder
         'View RKM Webinar',
         'Edit RKM Webinar',
         'Delete RKM Webinar',
+        'Transfer CRM Perpindahan Perusahaan',
+        'Transfer CRM Perpindahan RKM',
     ];
 
     public function run(): void

@@ -41,12 +41,13 @@ class RKM extends Model
         'hide',
         'hide_materi',
         'hide_perusahaan',
-        'souvenir'
+        'souvenir',
+        'history_sales',
     ];
     protected $casts = [
         'tanggal_awal' => 'date',
         'tanggal_akhir' => 'date',
-        'souvenir' => 'boolean'
+        'souvenir' => 'boolean',
     ];
 
     public function perhitunganNetSales()

@@ -1560,7 +1560,7 @@
 
     <script>
         const CSRF = document.querySelector('meta[name="csrf-token"]').content;
-        const BASE = '{{ url('HR-dashboard/perhitungan-tunjangan') }}';
+        const BASE = '{{ url('HR-dashboard/perhitungan-bpjs') }}';
         const UMK = 2100000;
         const DEFAULT_TUNJANGAN = 1100000;
         const TK_IDS = ['b3JHTper', 'b3JKMper', 'b3JKKper', 'b3JPper', 'b3JHTkar', 'b3JPkar'];
@@ -1782,12 +1782,12 @@
 
         function exportExcel() {
             window.location.href =
-                `{{ route('HR.perhitungan-tunjangan.export.excel') }}?${new URLSearchParams(filterParams()).toString()}`;
+                `{{ route('HR.perhitungan-bpjs.export.excel') }}?${new URLSearchParams(filterParams()).toString()}`;
         }
 
         function exportPdf() {
             window.location.href =
-                `{{ route('HR.perhitungan-tunjangan.export.pdf') }}?${new URLSearchParams(filterParams()).toString()}`;
+                `{{ route('HR.perhitungan-bpjs.export.pdf') }}?${new URLSearchParams(filterParams()).toString()}`;
         }
 
         function applyFilter() {

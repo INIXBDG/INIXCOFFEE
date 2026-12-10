@@ -13,6 +13,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStyles;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class FeedbackInstukturController extends Controller
 {
@@ -34,6 +39,10 @@ class FeedbackInstukturController extends Controller
     {
         $report = $this->getExportReport($request);
 
+        if ($request->input('report') === 'kelas') {
+            return $this->exportKelasPdf($report);
+        }
+
         return Pdf::loadView('HR.feedback_instruktur.export_pdf', [
             'report' => $report,
             'months' => $this->getReportMonths($report),
@@ -51,7 +60,13 @@ class FeedbackInstukturController extends Controller
     public function exportExcel(Request $request)
     {
         $report = $this->getExportReport($request);
+
+        if ($request->input('report') === 'kelas') {
+            return $this->exportKelasExcel($report);
+        }
+
         $months = $this->getReportMonths($report);
+
         $rows = collect($report['per_instruktur'])
             ->filter(fn ($item) => ! empty($item['kode_karyawan']) &&
                 trim($item['kode_karyawan']) !== '-' &&
@@ -109,6 +124,7 @@ class FeedbackInstukturController extends Controller
             'year' => ['required', 'integer', 'min:2023', 'max:'.date('Y')],
             'type' => ['required', 'in:year,month,quarter'],
             'period' => $periodRules,
+            'report' => ['nullable', 'in:feedback,kelas'],
         ]);
 
         $response = $this->getDataFeedbackInstruktur(
@@ -150,6 +166,154 @@ class FeedbackInstukturController extends Controller
         }
 
         return range(1, 12);
+    }
+
+    private function getKelasExportRows(array $report, array $months): array
+    {
+        $rows = collect($report['per_kelas'])
+            ->map(fn ($item) => [
+                $item['kode_karyawan'],
+                $item['nama'],
+                ...array_map(
+                    fn ($month) => $item['kelas_per_bulan'][$month] ?? '-',
+                    $months
+                ),
+                $item['total_kelas'],
+                (float) $item['persentase'],
+            ])
+            ->all();
+
+        $rows[] = [
+            '',
+            'Grand Total',
+            ...array_map(
+                fn ($month) => $report['total_kelas_per_bulan'][$month] ?? 0,
+                $months
+            ),
+            $report['total_kelas'] ?? 0,
+            100,
+        ];
+
+        return $rows;
+    }
+
+    private function getKelasMonthLabels(array $report, array $months): array
+    {
+        return array_map(
+            fn ($month) => Carbon::createFromDate($report['tahun'], $month, 1)
+                ->translatedFormat('F'),
+            $months
+        );
+    }
+
+    private function exportKelasExcel(array $report)
+    {
+        $months = $this->getReportMonths($report);
+        $rows = $this->getKelasExportRows($report, $months);
+        $headings = [
+            'Kode Karyawan',
+            'Nama Instruktur',
+            ...$this->getKelasMonthLabels($report, $months),
+            'Grand Total',
+            'Persentase (%)',
+        ];
+
+        $export = new class($rows, $headings) implements FromArray, WithHeadings, ShouldAutoSize, WithStyles {
+            public function __construct(private array $rows, private array $headings)
+            {
+            }
+
+            public function array(): array
+            {
+                return $this->rows;
+            }
+
+            public function headings(): array
+            {
+                return $this->headings;
+            }
+
+            public function styles(Worksheet $sheet): array
+            {
+                return [
+                    1 => ['font' => ['bold' => true]],
+                    count($this->rows) + 1 => ['font' => ['bold' => true]],
+                ];
+            }
+        };
+
+        return Excel::download(
+            $export,
+            'rekap-kelas-instruktur-'.$report['tahun'].'.xlsx'
+        );
+    }
+
+    private function exportKelasPdf(array $report)
+    {
+        $months = $this->getReportMonths($report);
+        $monthLabels = $this->getKelasMonthLabels($report, $months);
+        $periodLabel = $this->getPeriodLabel(
+            $report['tahun'],
+            $report['jenis_periode'],
+            $report['periode'] !== null ? (int) $report['periode'] : null
+        );
+        $printedAt = Carbon::now()->translatedFormat('l, d F Y H:i');
+
+        $html = '<html><head><meta charset="utf-8"><style>
+            body { font-family: DejaVu Sans, sans-serif; font-size: 10px; }
+            h2 { margin: 0 0 4px 0; }
+            .meta { color: #555; margin-bottom: 10px; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td { border: 1px solid #444; padding: 4px 6px; }
+            th { background: #e9ecef; text-align: center; }
+            .center { text-align: center; }
+            .total td { font-weight: bold; background: #f1f3f5; }
+        </style></head><body>';
+
+        $html .= '<h2>Rekap Kelas Instruktur</h2>';
+        $html .= '<div class="meta">Periode: '.e($periodLabel).' | Dicetak: '.e($printedAt).'</div>';
+        $html .= '<table><thead><tr><th>Kode Karyawan</th><th>Nama Instruktur</th>';
+
+        foreach ($monthLabels as $label) {
+            $html .= '<th>'.e($label).'</th>';
+        }
+
+        $html .= '<th>Grand Total</th><th>Persentase</th></tr></thead><tbody>';
+
+        if (empty($report['per_kelas'])) {
+            $html .= '<tr><td class="center" colspan="'.(count($months) + 4).'">'
+                .'Tidak ada data kelas instruktur pada periode ini.</td></tr>';
+        }
+
+        foreach ($report['per_kelas'] as $item) {
+            $html .= '<tr><td>'.e($item['kode_karyawan']).'</td><td>'.e($item['nama']).'</td>';
+
+            foreach ($months as $month) {
+                $html .= '<td class="center">'.e($item['kelas_per_bulan'][$month] ?? '-').'</td>';
+            }
+
+            $html .= '<td class="center"><b>'.e($item['total_kelas']).'</b></td>'
+                .'<td class="center">'.number_format((float) $item['persentase'], 2, ',', '.').'%</td></tr>';
+        }
+
+        $html .= '</tbody>';
+
+        if (! empty($report['per_kelas'])) {
+            $html .= '<tfoot><tr class="total"><td colspan="2">Grand Total</td>';
+
+            foreach ($months as $month) {
+                $html .= '<td class="center">'.e($report['total_kelas_per_bulan'][$month] ?? 0).'</td>';
+            }
+
+            $html .= '<td class="center">'.e($report['total_kelas'] ?? 0).'</td>'
+                .'<td class="center">100%</td></tr></tfoot>';
+        }
+
+        $html .= '</table></body></html>';
+
+        return Pdf::loadHTML($html)
+            ->setPaper('a4', 'landscape')
+            ->download('rekap-kelas-instruktur-'.$report['tahun'].'.pdf');
     }
 
     private function getInstructorFeedbackSources(): array
