@@ -201,8 +201,8 @@ class PerpindahanDBController extends Controller
         ]);
 
         $rkm = RKM::findOrFail($request->rkm_id);
-        $peluang = Peluang::where('id_rkm', $rkm->id)->first();
-        $aktivitas = Aktivitas::where('id_peluang', $peluang->id)->get();
+        $peluang = Peluang::where('id_rkm', $rkm->id)->with('aktivitas')->first();
+        $exam = eksam::where('id_rkm', $rkm->id)->with('approvalexam')->first();
 
         $salesLama = $rkm->sales_key;
         $salesBaru = $request->sales_baru;
@@ -238,8 +238,12 @@ class PerpindahanDBController extends Controller
                 $peluang->update(['id_sales' => $salesBaru]);
             }
 
-            foreach ($aktivitas as $act) {
+            foreach ($peluang->aktivitas as $act) {
                 $act->update(['id_sales' => $salesBaru]);
+            }
+
+            if ($exam) {
+                $exam->approvalexam()->update(['sales' => $salesBaru]);
             }
 
             DB::commit();
@@ -249,7 +253,7 @@ class PerpindahanDBController extends Controller
             return back()->with('error', $e->getMessage());
         }
     }
-
+    
     public function exportHistory($id)
     {
         $perusahaan = Perusahaan::findOrFail($id);
