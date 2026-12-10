@@ -189,9 +189,11 @@ Route::prefix('crm')->group(function () {
     // Perpindahan Database
     Route::prefix('perpindahandb')->name('perpindahan-db.')->group(function () {
         Route::get('/', [PerpindahanDBController::class, 'index'])->name('index');
-        Route::get('/data', [PerpindahanDBController::class, 'getData'])->name('data');
+        Route::get('/data', [PerpindahanDBController::class, 'getDataPerusahaan'])->name('data');
+        Route::get('/data/rkm', [PerpindahanDBController::class, 'getDataRKM'])->name('data.rkm');
         Route::get('/sales', [PerpindahanDBController::class, 'getSalesList'])->name('sales');
-        Route::post('/transfer', [PerpindahanDBController::class, 'transfer'])->name('transfer');
+        Route::post('/transfer', [PerpindahanDBController::class, 'transferPerusahaan'])->name('transfer');
+        Route::post('/transfer/rkm', [PerpindahanDBController::class, 'transferRKM'])->name('transfer.rkm');
         Route::get('/history/{id}', [PerpindahanDBController::class, 'exportHistory'])->name('history');
     });
 
