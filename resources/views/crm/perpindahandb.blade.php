@@ -1,5 +1,10 @@
 @extends('layouts_crm.app')
 
+@php
+    $canTransferPerusahaan = auth()->user()->can('Transfer CRM Perpindahan Perusahaan');
+    $canTransferRkm = auth()->user()->can('Transfer CRM Perpindahan RKM');
+@endphp
+
 @section('crm_contents')
     <div class="content-wrapper">
         <div class="container-xxl flex-grow-1 container-p-y">
@@ -15,6 +20,7 @@
             </div>
         </div>
 
+        @if($canTransferPerusahaan || $canTransferRkm)
         <div class="modal fade" id="transferModal" tabindex="-1">
             <div class="modal-dialog">
                 <form id="formTransfer" action="{{ route('perpindahan-db.transfer') }}" method="POST">
@@ -59,6 +65,8 @@
                 </form>
             </div>
         </div>
+
+        @endif
 
         <div class="modal fade" id="historyModal" tabindex="-1">
             <div class="modal-dialog modal-lg">
@@ -109,7 +117,7 @@
                                     <th>Sales</th>
                                     <th>Status</th>
                                     <th>History</th>
-                                    <th>Aksi</th>
+                                    @if($canTransferPerusahaan)<th>Aksi</th>@endif
                                 </tr>
                             </thead>
                             <tbody></tbody>
@@ -144,7 +152,7 @@
                             <table id="rkmTable" class="table table-striped w-100">
                                 <thead class="table-primary"><tr>
                                     <th>No</th><th>Perusahaan</th><th>Materi</th><th>Metode</th>
-                                    <th>Tanggal Awal</th><th>Tanggal Akhir</th><th>Pax</th><th>Sales</th><th>Status</th><th>History</th><th>Aksi</th>
+                                    <th>Tanggal Awal</th><th>Tanggal Akhir</th><th>Pax</th><th>Sales</th><th>Status</th><th>History</th>@if($canTransferRkm)<th>Aksi</th>@endif
                                 </tr></thead>
                                 <tbody></tbody>
                             </table>
@@ -173,6 +181,8 @@
 @section('scripts')
 <script>
     $(function () {
+        const canTransferPerusahaan = @json($canTransferPerusahaan);
+        const canTransferRkm = @json($canTransferRkm);
         const urls = {
             perusahaan: @json(route('perpindahan-db.data')),
             rkm: @json(route('perpindahan-db.data.rkm')),
@@ -195,7 +205,7 @@
             {data:'sales_key', render:badge('primary')}, {data:'status', render:badge('success')},
             {data:'history_sales', orderable:false, searchable:false, render: function(d) {
                 try { const h = Array.isArray(d) ? d : JSON.parse(d || '[]'); return Array.isArray(h) && h.length ? `<button type="button" class="btn btn-sm btn-outline-primary js-history">${h.length}x</button>` : '-'; } catch(e) { return '-'; }
-            }}, action
+            }}, ...(canTransferPerusahaan ? [action] : [])
             ]));
             return perusahaan;
         }
@@ -243,7 +253,7 @@
                 }}, {data:'history_sales', defaultContent:'-', orderable:false, searchable:false, render: function(d, type) {
                     const history = parseHistory(d);
                     return type === 'display' ? (history.length ? `<button type="button" class="btn btn-sm btn-outline-primary js-history">${history.length}x</button>` : '-') : history.length;
-                }}, action
+                }}, ...(canTransferRkm ? [action] : [])
             ]), serverSide: true, deferRender: true, ordering: false,
                 search: {search: $('#searchInput').val()},
                 ajax: {url: urls.rkm, type: 'GET', data: function(d) {
@@ -275,6 +285,7 @@
             initPerusahaan();
         }
 
+        @if($canTransferPerusahaan || $canTransferRkm)
         const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('transferModal'));
         const select = $('#selectSalesBaru');
         let salesReady = false;
@@ -288,6 +299,7 @@
         }).fail(() => { select.empty().append(new Option('Gagal memuat sales', '')); });
 
         function openTransfer(row, isRkm) {
+            if (!row || !(isRkm ? canTransferRkm : canTransferPerusahaan)) return;
             const form = $('#formTransfer');
             form[0].reset();
             form.attr('action', isRkm ? urls.transferRkm : urls.transferPerusahaan);
@@ -306,6 +318,7 @@
         $('#perusahaanTable').on('click', '.js-transfer', function () { openTransfer(perusahaan.row($(this).closest('tr')).data(), false); });
         $('#rkmTable').on('click', '.js-transfer', function () { openTransfer(rkm.row($(this).closest('tr')).data(), true); });
         $('#formTransfer').on('submit', function () { submit.prop('disabled', true); });
+        @endif
 
         function parseHistory(value) {
             try {

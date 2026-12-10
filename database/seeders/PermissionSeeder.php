@@ -152,6 +152,8 @@ class PermissionSeeder extends Seeder
         'Update RekapRKM Office',
         'View ITSM Only',
         'View Struktur Organisasi',
+        'Transfer CRM Perpindahan Perusahaan',
+        'Transfer CRM Perpindahan RKM',
     ];
 
     public function run(): void

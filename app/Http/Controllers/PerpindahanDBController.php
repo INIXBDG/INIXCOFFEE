@@ -18,6 +18,8 @@ class PerpindahanDBController extends Controller
     {
         $this->middleware('auth');
         $this->middleware('permission:View CRM Perpindahan DB', ['only' => ['index', 'getDataPerusahaan', 'getDataRKM']]);
+        $this->middleware('permission:Transfer CRM Perpindahan Perusahaan', ['only' => ['transferPerusahaan']]);
+        $this->middleware('permission:Transfer CRM Perpindahan RKM', ['only' => ['transferRKM']]);
     }
 
     public function index()
