@@ -62,10 +62,10 @@
                         <div class="dropdown-divider"></div>
                     </li>
                     <li>
-                        <a class="dropdown-item" href="javascript:void(0);" id="logoutButton">
+                        <button type="submit" form="logout-form" class="dropdown-item" id="logoutButton">
                             <i class="bx bx-power-off me-2"></i>
                             <span class="align-middle">Log Out</span>
-                        </a>
+                        </button>
                     </li>
                 </ul>
             </li>
@@ -73,6 +73,6 @@
         </ul>
     </div>
 </nav>
-<form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+<form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none" data-no-loading="true">
     @csrf
 </form>

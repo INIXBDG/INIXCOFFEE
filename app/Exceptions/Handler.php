@@ -3,9 +3,13 @@
 namespace App\Exceptions;
 
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
-use Throwable;
-use Sentry\Laravel\Facade as Sentry;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Sentry\Laravel\Facade as Sentry;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
+use Throwable;
 
 class Handler extends ExceptionHandler
 {
@@ -52,6 +56,26 @@ class Handler extends ExceptionHandler
             if (app()->bound('sentry')) {
                 \Sentry\captureException($e);
             }
+        });
+
+        $this->renderable(function (MethodNotAllowedHttpException $e, Request $request) {
+            if ($request->isMethod('GET') && $request->is('logout') && !$request->expectsJson()) {
+                return redirect()->route('login');
+            }
+
+            return null;
+        });
+
+        $this->renderable(function (HttpExceptionInterface $e, Request $request) {
+            if ($e->getStatusCode() === 419 && $request->is('logout') && !Auth::check()) {
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => 'Sesi Anda sudah berakhir.'], 204);
+                }
+
+                return redirect()->route('login');
+            }
+
+            return null;
         });
     }
 }

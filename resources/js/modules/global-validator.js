@@ -76,6 +76,7 @@ document.addEventListener('submit', function(e) {
         formElement.hasAttribute('data-no-loading') ||
         window.location.pathname.toLowerCase().includes('/login') ||
         formAction.endsWith('/login') ||
+        formAction.endsWith('/logout') ||
         Boolean(formElement.querySelector('input[name="username"]') && formElement.querySelector('input[name="password"]'));
 
     if (isLoginForm) return;

@@ -244,10 +244,6 @@
                 }
             });
 
-            $('#logoutButton').on('click', function(e) {
-                e.preventDefault();
-                $('#logout-form').submit();
-            });
             $.ajax({
                 url: "{{ route('GetDataProfile.kpi') }}",
                 type: 'GET',

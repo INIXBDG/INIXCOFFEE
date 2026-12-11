@@ -124,10 +124,10 @@
             <div class="col-md-1 col-sm-1 col-xs-1 d-flex justify-content-end" id="navbarpalingkanan">
                 <ul class="navbar-nav">
                     <li class="nav-item mx-1">
-                        <a class="nav-link" href="#" id="logout-link" data-bs-toggle="tooltip" data-bs-placement="top" title="Logout">
+                        <button type="submit" form="logout-form" class="nav-link border-0 bg-transparent" id="logout-link" data-bs-toggle="tooltip" data-bs-placement="top" title="Logout" aria-label="Logout">
                             <img src="{{ asset('icon/power.svg') }}" class="img-responsive" width="30px">
-                        </a>
-                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+                        </button>
+                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none" data-no-loading="true">
                             @csrf
                         </form>
                     </li>
@@ -142,8 +142,6 @@
     <main class="py-2" id="bgsvg">
         @yield('content')
     </main>
-
-    </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.1/moment.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.1/locale/id.min.js"></script>
