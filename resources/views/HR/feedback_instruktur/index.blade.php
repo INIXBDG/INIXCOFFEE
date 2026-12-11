@@ -1,4 +1,3 @@
-
 @extends('layout_HR.app')
 
 @section('content_HR')
@@ -9,7 +8,6 @@
         <p class="text-muted">Monitoring nilai feedback instruktur berdasarkan periode RKM.</p>
     </div>
 
-    {{-- Filter --}}
     <div class="card shadow-sm mb-4">
         <div class="card-body">
             <div class="row g-3 align-items-end">
@@ -48,18 +46,6 @@
             </div>
         </div>
     </div>
-
-    {{-- Statistik rata-rata --}}
-    {{-- <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="card shadow-sm h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Rata-rata Instruktur</div>
-                    <div class="fs-2 fw-bold" id="avg_instruktur">-</div>
-                </div>
-            </div>
-        </div>
-    </div> --}}
 
     <div class="row g-3 mb-4">
         <div class="col-xl-6">
@@ -112,14 +98,13 @@
         </div>
     </div>
 
-    {{-- Total feedback --}}
     <div class="alert alert-light border mb-4">
         Total data feedback:
         <strong id="total_feedback">0</strong>
+        <span class="ms-3">Total kelas: <strong id="total_kelas">0</strong></span>
         <span class="ms-3 text-muted" id="label_hasil_periode"></span>
     </div>
 
-    {{-- Tabel per instruktur --}}
     <div class="card shadow-sm">
         <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <h5 class="mb-0">Rata-rata Feedback Per Instruktur</h5>
@@ -159,37 +144,120 @@
     </div>
 
     <div class="card shadow-sm mt-4">
-        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="card-header bg-white py-3">
             <h5 class="mb-0">Rekap Kelas Instruktur</h5>
-            <div class="d-flex gap-2">
-                <a href="#" id="btn_export_kelas_pdf" class="btn btn-sm btn-danger">
-                    <i class="fas fa-file-pdf me-1"></i> Export PDF
-                </a>
-                <a href="#" id="btn_export_kelas_excel" class="btn btn-sm btn-success">
-                    <i class="fas fa-file-excel me-1"></i> Export Excel
-                </a>
-            </div>
+            <ul class="nav nav-tabs card-header-tabs mt-3" id="tabRekapKelas" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="tab_kelas_utama" data-bs-toggle="tab"
+                        data-bs-target="#pane_kelas_utama" type="button" role="tab"
+                        aria-controls="pane_kelas_utama" aria-selected="true">
+                        Instruktur
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="tab_kelas_peran" data-bs-toggle="tab"
+                        data-bs-target="#pane_kelas_peran" type="button" role="tab"
+                        aria-controls="pane_kelas_peran" aria-selected="false">
+                        Per Instruktur
+                    </button>
+                </li>
+            </ul>
         </div>
+
         <div class="card-body">
-            <div class="table-responsive">
-                <table class="table table-hover table-bordered align-middle mb-0">
-                    <thead class="table-light">
-                        <tr id="header_kelas">
-                            <th>Kode Karyawan</th>
-                            <th>Nama Instruktur</th>
-                            <th class="text-center">Grand Total</th>
-                            <th class="text-center">Persentase</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tbody_kelas">
-                        <tr>
-                            <td colspan="4" class="text-center text-muted py-4">
-                                Pilih periode untuk menampilkan data.
-                            </td>
-                        </tr>
-                    </tbody>
-                    <tfoot id="footer_kelas"></tfoot>
-                </table>
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="pane_kelas_utama" role="tabpanel"
+                    aria-labelledby="tab_kelas_utama">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <small class="text-muted">
+                            Satu kelas dihitung satu kali, atas nama instruktur utama. Sumber data adalah peluang yang sudah berstatus merah (closed win) pada periode ini.
+                        </small>
+                        <div class="d-flex gap-2">
+                            <a href="#" id="btn_export_kelas_pdf" class="btn btn-sm btn-danger">
+                                <i class="fas fa-file-pdf me-1"></i> Export PDF
+                            </a>
+                            <a href="#" id="btn_export_kelas_excel" class="btn btn-sm btn-success">
+                                <i class="fas fa-file-excel me-1"></i> Export Excel
+                            </a>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr id="header_kelas">
+                                    <th>Kode Karyawan</th>
+                                    <th>Nama Instruktur</th>
+                                    <th class="text-center">Grand Total</th>
+                                    <th class="text-center">Persentase</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody_kelas">
+                                <tr>
+                                    <td colspan="4" class="text-center text-muted py-4">
+                                        Pilih periode untuk menampilkan data.
+                                    </td>
+                                </tr>
+                            </tbody>
+                            <tfoot id="footer_kelas"></tfoot>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="pane_kelas_peran" role="tabpanel"
+                    aria-labelledby="tab_kelas_peran">
+                    <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-3">
+                        <div class="d-flex align-items-end flex-wrap gap-3">
+                            <div style="min-width: 280px">
+                                <label for="filter_peran_instruktur" class="form-label mb-1">Instruktur</label>
+                                <select id="filter_peran_instruktur" class="form-select" disabled>
+                                    <option value="">Memuat...</option>
+                                </select>
+                            </div>
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" role="switch" id="switch_asisten">
+                                <label class="form-check-label" for="switch_asisten">
+                                    Hitung kelas sebagai asisten
+                                </label>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <a href="#" id="btn_export_peran_pdf" class="btn btn-sm btn-danger">
+                                <i class="fas fa-file-pdf me-1"></i> Export PDF
+                            </a>
+                            <a href="#" id="btn_export_peran_excel" class="btn btn-sm btn-success">
+                                <i class="fas fa-file-excel me-1"></i> Export Excel
+                            </a>
+                        </div>
+                    </div>
+
+                    <small class="text-muted d-block mb-3">
+                        Setiap kelas dihitung untuk instruktur yang mengajar, baik sebagai instruktur utama maupun instruktur 2. Kolom asisten selalu ditampilkan, tetapi hanya masuk Total Kelas jika switch dinyalakan. Persentase adalah porsi instruktur terhadap seluruh penugasan mengajar pada periode ini.
+                    </small>
+
+                    <div class="row g-3 mb-3" id="summary_peran"></div>
+
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered align-middle mb-0">
+                            <thead class="table-light">
+                                <tr id="header_peran">
+                                    <th>Bulan</th>
+                                    <th class="text-center">Instruktur</th>
+                                    <th class="text-center">Instruktur 2</th>
+                                    <th class="text-center">Asisten</th>
+                                    <th class="text-center">Total Kelas</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbody_peran">
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-4">
+                                        Pilih periode untuk menampilkan data.
+                                    </td>
+                                </tr>
+                            </tbody>
+                            <tfoot id="footer_peran"></tfoot>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -218,9 +286,7 @@
                                 <th class="text-center">Rata-rata Feedback</th>
                             </tr>
                         </thead>
-                        <tbody id="tbodyDetailRkm">
-                            <!-- Data dimuat dari AJAX -->
-                        </tbody>
+                        <tbody id="tbodyDetailRkm"></tbody>
                     </table>
                 </div>
             </div>
@@ -245,6 +311,8 @@
         let kelasChart = null;
         let persentaseChart = null;
         let jumlahFeedbackChart = null;
+        let lastResponse = null;
+        let lastMonths = [];
 
         const namaBulan = [
             'Januari', 'Februari', 'Maret', 'April',
@@ -407,13 +475,14 @@
             }
 
             const rows = data.map(function (item) {
+                const tanpaInstruktur = item.kode_karyawan === '-';
                 const monthlyValues = months.map(function (month) {
                     const count = item.kelas_per_bulan?.[month];
                     return `<td class="text-center">${count ?? '-'}</td>`;
                 }).join('');
 
                 return `
-                    <tr>
+                    <tr class="${tanpaInstruktur ? 'table-warning' : ''}">
                         <td>${escapeHtml(item.kode_karyawan)}</td>
                         <td>${escapeHtml(item.nama)}</td>
                         ${monthlyValues}
@@ -435,6 +504,147 @@
                     ${monthlyTotals}
                     <td class="text-center">${response.total_kelas ?? 0}</td>
                     <td class="text-center">100%</td>
+                </tr>
+            `);
+        }
+
+        function buildPeranRows(response, months, includeAsisten) {
+            const items = (response.per_kelas_peran || [])
+                .map(function (item) {
+                    const perBulan = {};
+
+                    months.forEach(function (month) {
+                        const utama = Number(item.utama_per_bulan?.[month] ?? 0);
+                        const asistenSaja = includeAsisten
+                            ? Number(item.asisten_per_bulan?.[month] ?? 0)
+                            : 0;
+
+                        perBulan[month] = {
+                            i1: Number(item.i1_per_bulan?.[month] ?? 0),
+                            i2: Number(item.i2_per_bulan?.[month] ?? 0),
+                            as: Number(item.as_per_bulan?.[month] ?? 0),
+                            total: utama + asistenSaja
+                        };
+                    });
+
+                    const totalUtama = Number(item.total_utama ?? 0);
+                    const totalAsistenSaja = includeAsisten ? Number(item.total_asisten ?? 0) : 0;
+
+                    return {
+                        kode_karyawan: item.kode_karyawan,
+                        nama: item.nama,
+                        total_i1: Number(item.total_i1 ?? 0),
+                        total_i2: Number(item.total_i2 ?? 0),
+                        total_as: Number(item.total_as ?? 0),
+                        total_asisten_saja: totalAsistenSaja,
+                        total: totalUtama + totalAsistenSaja,
+                        per_bulan: perBulan
+                    };
+                })
+                .filter(item => item.total > 0);
+
+            const grand = items.reduce((sum, item) => sum + item.total, 0);
+
+            return { items: items, grand: grand };
+        }
+
+        function renderPeranTable(response, months) {
+            const includeAsisten = $('#switch_asisten').is(':checked');
+            const result = buildPeranRows(response, months, includeAsisten);
+            const $select = $('#filter_peran_instruktur');
+            const previous = $select.val();
+
+            $('#header_peran').html(`
+                <th>Bulan</th>
+                <th class="text-center">Instruktur</th>
+                <th class="text-center">Instruktur 2</th>
+                <th class="text-center">
+                    Asisten
+                    ${includeAsisten ? '' : '<div class="small text-muted fw-normal">(tidak dihitung)</div>'}
+                </th>
+                <th class="text-center">Total Kelas</th>
+            `);
+
+            $select.empty();
+            $('#footer_peran').empty();
+            $('#summary_peran').empty();
+
+            if (result.items.length === 0) {
+                $select.append($('<option>', { value: '', text: 'Tidak ada instruktur' }));
+                $select.prop('disabled', true);
+                $('#tbody_peran').html(`
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-4">
+                            Tidak ada data kelas instruktur pada periode ini.
+                        </td>
+                    </tr>
+                `);
+                return;
+            }
+
+            result.items.forEach(function (item) {
+                $select.append($('<option>', {
+                    value: item.kode_karyawan,
+                    text: item.nama + ' (' + item.kode_karyawan + ')'
+                }));
+            });
+
+            const stillExists = result.items.some(item => item.kode_karyawan === previous);
+            $select.val(stillExists ? previous : result.items[0].kode_karyawan);
+            $select.prop('disabled', false);
+
+            const selected = result.items.find(item => item.kode_karyawan === $select.val());
+            const persentase = result.grand > 0 ? (selected.total / result.grand) * 100 : 0;
+            const rincian = 'Instruktur ' + selected.total_i1
+                + ' + Instruktur 2 ' + selected.total_i2
+                + (includeAsisten ? ' + Asisten ' + selected.total_asisten_saja : '');
+
+            $('#summary_peran').html(`
+                <div class="col-md-4">
+                    <div class="border rounded p-3 h-100">
+                        <div class="text-muted small">Instruktur</div>
+                        <div class="fw-bold fs-5">${escapeHtml(selected.nama)}</div>
+                        <div class="text-muted small">Kode: ${escapeHtml(selected.kode_karyawan)}</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="border rounded p-3 h-100">
+                        <div class="text-muted small">Total Kelas</div>
+                        <div class="fw-bold fs-5">${selected.total}</div>
+                        <div class="text-muted small">${escapeHtml(rincian)}</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="border rounded p-3 h-100">
+                        <div class="text-muted small">Persentase</div>
+                        <div class="fw-bold fs-5">${formatPersentase(persentase)}</div>
+                        <div class="text-muted small">dari ${result.grand} penugasan mengajar</div>
+                    </div>
+                </div>
+            `);
+
+            const rows = months.map(function (month) {
+                const row = selected.per_bulan[month];
+
+                return `
+                    <tr>
+                        <td>${escapeHtml(namaBulan[month - 1])}</td>
+                        <td class="text-center">${row.i1 > 0 ? row.i1 : '-'}</td>
+                        <td class="text-center">${row.i2 > 0 ? row.i2 : '-'}</td>
+                        <td class="text-center ${includeAsisten ? '' : 'text-muted'}">${row.as > 0 ? row.as : '-'}</td>
+                        <td class="text-center fw-bold">${row.total > 0 ? row.total : '-'}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            $('#tbody_peran').html(rows);
+            $('#footer_peran').html(`
+                <tr class="table-light fw-bold">
+                    <td>Grand Total</td>
+                    <td class="text-center">${selected.total_i1}</td>
+                    <td class="text-center">${selected.total_i2}</td>
+                    <td class="text-center ${includeAsisten ? '' : 'text-muted'}">${selected.total_as}</td>
+                    <td class="text-center">${selected.total}</td>
                 </tr>
             `);
         }
@@ -628,6 +838,16 @@
                 </tr>
             `);
             $('#footer_kelas').empty();
+            $('#tbody_peran').html(`
+                <tr>
+                    <td colspan="5" class="text-center py-4">
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                        Memuat data...
+                    </td>
+                </tr>
+            `);
+            $('#footer_peran').empty();
+            $('#summary_peran').empty();
 
             $.ajax({
                 url: url,
@@ -639,10 +859,14 @@
                     throw new Error(response.message || 'Gagal mengambil data.');
                 }
 
+                lastResponse = response;
+                lastMonths = months;
+
                 const avg = response.average_feedback || {};
 
                 $('#avg_instruktur').text(formatNilai(avg.instruktur));
                 $('#total_feedback').text(response.total_feedback ?? 0);
+                $('#total_kelas').text(response.total_kelas ?? 0);
 
                 let label = year;
 
@@ -658,6 +882,7 @@
 
                 const data = response.per_instruktur || [];
                 renderClassTable(response, months);
+                renderPeranTable(response, months);
                 updateCharts(response, months);
 
                 if (data.length === 0) {
@@ -747,6 +972,8 @@
                 const message = xhr.responseJSON?.message
                     || 'Gagal memuat data feedback instruktur.';
 
+                lastResponse = null;
+
                 $('#tbody_instruktur').html(`
                     <tr>
                         <td colspan="${columnCount}" class="text-center text-danger py-4">
@@ -763,6 +990,19 @@
                     </tr>
                 `);
                 $('#footer_kelas').empty();
+                $('#tbody_peran').html(`
+                    <tr>
+                        <td colspan="5" class="text-center text-danger py-4">
+                            ${escapeHtml(message)}
+                        </td>
+                    </tr>
+                `);
+                $('#footer_peran').empty();
+                $('#summary_peran').empty();
+                $('#filter_peran_instruktur')
+                    .empty()
+                    .append($('<option>', { value: '', text: 'Tidak ada instruktur' }))
+                    .prop('disabled', true);
                 updateCharts({
                     per_instruktur: [],
                     per_kelas: []
@@ -770,6 +1010,7 @@
 
                 $('#avg_instruktur').text('-');
                 $('#total_feedback').text('0');
+                $('#total_kelas').text('0');
             })
             .always(function () {
                 $('#btn_filter').prop('disabled', false);
@@ -798,10 +1039,39 @@
             window.location.href = exportExcelUrl + '?' + params.toString();
         });
 
+        $('#switch_asisten').on('change', function () {
+            if (lastResponse) {
+                renderPeranTable(lastResponse, lastMonths);
+            }
+        });
+
+        $('#filter_peran_instruktur').on('change', function () {
+            if (lastResponse) {
+                renderPeranTable(lastResponse, lastMonths);
+            }
+        });
+
+        function peranParams() {
+            return new URLSearchParams({
+                ...activeFilters,
+                report: 'kelas_instruktur',
+                include_asisten: $('#switch_asisten').is(':checked') ? 1 : 0,
+                kode_karyawan: $('#filter_peran_instruktur').val() || ''
+            });
+        }
+
+        $('#btn_export_peran_pdf').on('click', function (event) {
+            event.preventDefault();
+            window.location.href = exportPdfUrl + '?' + peranParams().toString();
+        });
+        $('#btn_export_peran_excel').on('click', function (event) {
+            event.preventDefault();
+            window.location.href = exportExcelUrl + '?' + peranParams().toString();
+        });
+
         updatePeriodOptions();
         loadData();
 
-         // Listener untuk tombol Detail RKM
         $(document).on('click', '.btn-detail-rkm', function () {
             const kodeKaryawan = $(this).data('kode');
             const namaInstruktur = $(this).data('nama');
@@ -812,7 +1082,6 @@
             const type = $('#filter_type').val();
             const period = $('#filter_period').val();
 
-            // Set Judul Modal beserta Badge Peran
             $('#detailNamaInstruktur').text(namaInstruktur);
             $('#detailPeranInstruktur').text(labelPeran);
 
@@ -826,7 +1095,6 @@
             
             $('#modalDetailRkm').modal('show');
 
-            // Endpoint URL menyertakan kode karyawan & peran
             let detailUrl = baseUrl + '/detail/' 
                 + encodeURIComponent(kodeKaryawan) + '/' 
                 + encodeURIComponent(peran) + '/' 

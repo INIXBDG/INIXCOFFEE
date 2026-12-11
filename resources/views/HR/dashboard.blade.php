@@ -752,7 +752,139 @@
                 font-size: .95rem;
             }
         }
+
+        body {
+            background: #f8fafc;
+        }
+
+        .panel {
+            box-shadow: none;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+        }
+
+        .panel.clickable:hover {
+            transform: none;
+            box-shadow: none;
+            border-color: #a5b4fc;
+        }
+
+        .panel-title {
+            font-weight: 600;
+            color: #111827;
+        }
+
+        .panel-title i,
+        .stat-label i {
+            color: #9ca3af !important;
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            letter-spacing: -.02em;
+        }
+
+        .minis {
+            border-top-color: #f1f5f9;
+        }
+
+        .mini-v {
+            color: #111827 !important;
+        }
+
+        .chips {
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        }
+
+        .chip,
+        .note {
+            border: 0;
+            border-left: 0 !important;
+            background: #f8fafc;
+        }
+
+        .divider {
+            border-top-color: #f1f5f9;
+        }
+
+        /* Export PDF/Excel tetap ada di modal Detail */
+        #dashboardContent .btn-exp {
+            display: none;
+        }
+
+        #dashboardContent .btn-detail {
+            background: transparent;
+            padding-left: 0;
+            padding-right: 0;
+            font-weight: 600;
+        }
+
+        #dashboardContent .btn-detail:hover {
+            color: #3730a3;
+            text-decoration: underline;
+        }
+
+        #dashboardContent .btn-detail i {
+            display: none;
+        }
+
+        .mx {
+            border-collapse: separate;
+            border-spacing: 0;
+            font-size: .72rem;
+            width: max-content;
+            min-width: 100%
+        }
+
+        .mx th,
+        .mx td {
+            border-right: 1px solid #eef0f3;
+            border-bottom: 1px solid #eef0f3;
+            padding: .3rem .35rem;
+            text-align: center;
+            white-space: nowrap;
+            min-width: 30px
+        }
+
+        .mx thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: #f8fafc
+        }
+
+        .mx thead th.off {
+            background: #e5e7eb
+        }
+
+        .mx thead th.hol {
+            background: #fde68a
+        }
+
+        .mx .nm {
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            background: #fff;
+            text-align: left;
+            min-width: 190px
+        }
+
+        .mx thead .nm {
+            z-index: 3;
+            background: #f8fafc
+        }
     </style>
+    <script>
+        (() => {
+            const baseDelta = delta,
+                baseToday = todayPanel;
+            delta = (v, unit) => v === null ? '' : baseDelta(v, unit);
+            todayPanel = t => baseToday(t).replace('<div class="chips">',
+                `<div class="chips"><div class="chip clickable" ${dattr('hari_ini', 'spj')}><div class="chip-n">${int(t.total_spj)}</div><div class="chip-l">SPJ</div></div>`
+            );
+        })();
+    </script>
 
     <div class="container-fluid px-4 py-4">
         <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
@@ -1227,7 +1359,8 @@
                                             ini.</li>
                                         <li>Klik peringatan tersebut → Muncul detail keterlambatan.</li>
                                         <li>Lihat panel <strong>Ringkasan Hari Ini</strong> → Klik kartu
-                                            <strong>Terlambat</strong> (warna merah).</li>
+                                            <strong>Terlambat</strong> (warna merah).
+                                        </li>
                                         <li>Muncul daftar nama yang terlambat hari ini beserta menit keterlambatan.</li>
                                         <li>Klik <strong>Detail</strong> → Lihat tabel lengkap: siapa, kapan, berapa menit,
                                             alasan.</li>
@@ -1522,22 +1655,48 @@
         const esc = v => $('<div>').text(v ?? '').html().replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         const int = v => Math.round(Number(v) || 0).toLocaleString('id-ID');
         const pct = v => (Math.round((Number(v) || 0) * 10) / 10).toLocaleString('id-ID');
-
         const filterParams = () => ({
             tahun: $('#filterTahun').val(),
             periode: $('#filterPeriode').val(),
             divisi: $('#filterDivisi').val()
         });
+        const cut = (s, n) => s.length > n ? s.substring(0, n) + '...' : s;
+        const light = c => `var(--${c}-light)`;
+        const icon = n => `<i class="fa-solid ${n}"></i>`;
+        const emptyBox = (i, text) => `<div class="empty">${icon(i)}${text}</div>`;
+        const dattr = (type, filter = '', bulan = 0) =>
+            `data-detail="${esc(type)}" data-filter="${esc(filter)}" data-bulan="${Number(bulan) || 0}"`;
+
+        const actions = type => {
+            const a = `data-type="${esc(type)}" data-filter="" data-bulan="0"`;
+            return `<span class="acts"><button class="btn-detail" ${dattr(type)}>Detail</button>
+        <button class="btn-exp pdf" data-export="pdf" ${a}>PDF</button>
+        <button class="btn-exp xls" data-export="excel" ${a}>Excel</button></span>`;
+        };
+
+        const panel = (i, title, type, right, body) =>
+            `<div class="panel"><div class="panel-title">${icon(i)}${title}${type ? actions(type) : ''}<span class="right">${right}</span></div>${body}</div>`;
+        const col = (size, html) => `<div class="col-lg-${size}">${html}</div>`;
+        const row = html => `<div class="row g-3 mt-1">${html}</div>`;
+        const chips = (type, list) =>
+            `<div class="chips">${list.map(([label, value, color, filter]) => `<div class="chip clickable" style="border-left-color:${color}" ${dattr(type, filter)}><div class="chip-n">${typeof value === 'number' ? int(value) : value}</div><div class="chip-l">${label}</div></div>`).join('')}</div>`;
+        const bar = (label, value, width, color, type, filter) =>
+            `<div class="bar-row clickable" ${dattr(type, filter)}><div class="bar-label" style="width:110px" title="${esc(label)}">${esc(cut(label, 14))}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.min(width, 100)}%;background:${color}"></div></div><div class="bar-count">${int(value)}</div></div>`;
+        const maxOf = list => Math.max(1, ...list.map(x => x.value));
+        const box = (label, value, color, type) =>
+            `<div class="col-4 text-center p-2 ${type ? 'clickable' : ''}" style="background:${light(color)};border-radius:8px" ${type ? dattr(type) : ''}><div class="stat-label" style="justify-content:center;font-size:.75rem">${label}</div><div class="stat-value" style="font-size:1.3rem;color:var(--${color})">${value}</div></div>`;
+        const manage = (url, label) =>
+            `<a href="${url}" class="btn btn-sm btn-outline-secondary" style="font-size:.7rem;padding:.2rem .5rem">${label}</a>`;
 
         function refreshPeriodOptions() {
-            const thn = +$('#filterTahun').val(), now = new Date();
-            const curY = now.getFullYear(), curM = now.getMonth() + 1;
+            const year = +$('#filterTahun').val(),
+                now = new Date();
             $('#filterPeriode option').each(function() {
                 const v = this.value;
-                let startMonth = null;
-                if (/^q[1-4]$/.test(v)) startMonth = (+v[1] - 1) * 3 + 1;
-                else if (/^m\d+$/.test(v)) startMonth = +v.slice(1);
-                this.disabled = startMonth !== null && thn === curY && startMonth > curM;
+                let start = null;
+                if (/^q[1-4]$/.test(v)) start = (+v[1] - 1) * 3 + 1;
+                else if (/^m\d+$/.test(v)) start = +v.slice(1);
+                this.disabled = start !== null && year === now.getFullYear() && start > now.getMonth() + 1;
             });
             if ($('#filterPeriode option:selected').prop('disabled')) $('#filterPeriode').val('all');
         }
@@ -1551,9 +1710,9 @@
         }
 
         function delta(v, unit) {
+            if (v === null) return '';
             const cls = v > 0 ? 'up' : (v < 0 ? 'down' : 'flat');
-            const sign = v > 0 ? '+' : '';
-            return `<span class="delta ${cls}">${sign}${pct(v)}${unit}</span>`;
+            return `<span class="delta ${cls}">${v > 0 ? '+' : ''}${pct(v)}${unit}</span>`;
         }
 
         function avatar(foto, nama) {
@@ -1561,25 +1720,13 @@
             return esc((nama || '?').split(' ').slice(0, 2).map(n => n[0] || '').join('').toUpperCase());
         }
 
-        const dattr = (type, filter = '', bulan = 0) =>
-            `data-detail="${esc(type)}" data-filter="${esc(filter)}" data-bulan="${Number(bulan) || 0}"`;
-
-        const actions = (type, filter = '', bulan = 0) => {
-            const a = `data-type="${esc(type)}" data-filter="${esc(filter)}" data-bulan="${Number(bulan) || 0}"`;
-            return `<span class="acts">
-                <button class="btn-detail" ${dattr(type, filter, bulan)}><i class="fa-solid fa-list-ul me-1"></i>Detail</button>
-                <button class="btn-exp pdf" data-export="pdf" ${a}><i class="fa-solid fa-file-pdf me-1"></i>PDF</button>
-                <button class="btn-exp xls" data-export="excel" ${a}><i class="fa-solid fa-file-excel me-1"></i>Excel</button>
-            </span>`;
-        };
-
         function exportUrl(c, format) {
             return "{{ route('HR.dashboard.export') }}?" + $.param({
                 type: c.type,
                 filter: c.filter || '',
                 bulan: c.bulan || 0,
                 ...filterParams(),
-                format: format
+                format
             });
         }
 
@@ -1592,8 +1739,8 @@
             const el = $(this);
             window.open(exportUrl({
                 type: el.attr('data-type'),
-                filter: el.attr('data-filter') || '',
-                bulan: el.attr('data-bulan') || 0
+                filter: el.attr('data-filter'),
+                bulan: el.attr('data-bulan')
             }, el.attr('data-export')), '_blank');
         });
 
@@ -1603,9 +1750,73 @@
             openDetail(el.attr('data-detail'), el.attr('data-filter') || '', el.attr('data-bulan') || 0);
         });
 
+        const MX_COLOR = {
+            '✓': ['#ecfdf5', '#059669'],
+            C: ['#e0f2fe', '#0284c7'],
+            O: ['#cffafe', '#0891b2'],
+            S: ['#ede9fe', '#7c3aed'],
+            Z: ['#fef9c3', '#a16207'],
+            I: ['#ccfbf1', '#0d9488'],
+            J: ['#e0e7ff', '#4f46e5'],
+            P: ['#ffedd5', '#ea580c'],
+            T: ['#e5e7eb', '#374151'],
+            B: ['#fef3c7', '#b45309']
+        };
+        const MX_LATE = ['#fee2e2', '#dc2626'];
+
+        function matrixTable(res) {
+            const days = res.matrix.days;
+            const head = res.columns.slice(2).map((c, i) =>
+                `<th class="${days[i] ? (days[i].holiday ? 'hol' : (days[i].weekend ? 'off' : '')) : ''}">${esc(c)}</th>`
+                ).join('');
+            const body = res.rows.map(r => {
+                const cells = r.slice(2).map((v, i) => {
+                    if (!days[i]) return `<td class="fw-semibold">${esc(v)}</td>`;
+                    const c = /^\d+$/.test(v) ? MX_LATE : MX_COLOR[v];
+                    return `<td style="${c ? `background:${c[0]};color:${c[1]};font-weight:700` : 'color:#9ca3af'}">${esc(v)}</td>`;
+                }).join('');
+                return `<tr><td class="nm"><div class="fw-semibold">${esc(r[0])}</div><div class="text-muted">${esc(r[1])}</div></td>${cells}</tr>`;
+            }).join('');
+            const legend = [
+                    ['✓', 'Tepat waktu'],
+                    ['15', 'Menit telat'],
+                    ['C', 'Cuti'],
+                    ['O', 'Cuti lainnya'],
+                    ['S', 'Sakit'],
+                    ['Z', 'Izin'],
+                    ['I', 'Izin 3 jam'],
+                    ['J', 'SPJ'],
+                    ['P', 'Menunggu'],
+                    ['T', 'Tanpa ket.'],
+                    ['B', 'Libur']
+                ]
+                .map(([k, l]) => {
+                    const c = MX_COLOR[k] || MX_LATE;
+                    return `<span class="badge" style="background:${c[0]};color:${c[1]}">${k} ${l}</span>`;
+                }).join(' ');
+            return `<div style="max-height:60vh;overflow:auto;border:1px solid #e5e7eb;border-radius:8px"><table class="mx" id="detailTable"><thead><tr><th class="nm">Karyawan</th>${head}</tr></thead><tbody>${body}</tbody></table></div><div class="d-flex flex-wrap gap-1 mt-2">${legend}</div>`;
+        }
+
+        function listTable(res) {
+            const head = res.columns.map(c => `<th>${esc(c)}</th>`).join('');
+            const body = res.rows.length ?
+                res.rows.map((r, i) => `<tr><td>${i + 1}</td>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') :
+                `<tr><td colspan="${res.columns.length + 1}" class="text-center text-muted py-4">Tidak ada data</td></tr>`;
+            return `<div style="max-height:380px;overflow:auto"><table class="table table-sm table-hover dtl-table" id="detailTable"><thead><tr><th>No</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+        }
+
+        function monthSelect(m) {
+            let options = '';
+            for (let i = 1; i <= m.last_month; i++) {
+                options +=
+                    `<option value="${i}" ${i === m.month ? 'selected' : ''}>${new Date(2000, i - 1).toLocaleString('id-ID', { month: 'long' })}</option>`;
+            }
+            return `<select id="mxMonth" class="form-select form-select-sm" style="width:150px">${options}</select>`;
+        }
+
         function openDetail(type, filter = '', bulan = 0) {
             detailCtx = {
-                type: type,
+                type,
                 filter: filter || '',
                 bulan: Number(bulan) || 0
             };
@@ -1614,39 +1825,30 @@
             bootstrap.Modal.getOrCreateInstance(document.getElementById('detailModal')).show();
 
             $.get("{{ route('HR.dashboard.detail') }}", {
-                type: type,
-                filter: detailCtx.filter,
-                bulan: detailCtx.bulan,
+                ...detailCtx,
                 ...filterParams()
             }, res => {
                 if (!res.success) {
                     $('#detailBody').html(`<div class="empty">${esc(res.message)}</div>`);
                     return;
                 }
+                if (res.matrix) detailCtx.bulan = res.matrix.month;
+                $('#detailModal .modal-dialog').toggleClass('modal-fullscreen', !!res.matrix);
                 $('#detailTitle').text(res.title);
-
-                const sums = res.summary.map(s => `<div class="chip" style="border-left-color:var(--pri)">
-                    <div class="chip-n" style="font-size:1.1rem">${esc(s.value)}</div>
-                    <div class="chip-l">${esc(s.label)}${s.note ? ' · ' + esc(s.note) : ''}</div></div>`).join('');
-
-                const head = res.columns.map(c => `<th>${esc(c)}</th>`).join('');
-                const body = res.rows.length ?
-                    res.rows.map((r, i) => `<tr><td>${i + 1}</td>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`)
-                    .join('') :
-                    `<tr><td colspan="${res.columns.length + 1}" class="text-center text-muted py-4">Tidak ada data</td></tr>`;
-
-                $('#detailBody').html(
-                    `
-                    <div class="formula-box"><b>Rumus:</b> ${esc(res.formula)}<br><b>Penjelasan:</b> ${esc(res.explanation)}</div>
-                    ${sums ? `<div class="chips mb-3">${sums}</div>` : ''}
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <div class="sub-title mb-0">Rincian data (${int(res.rows.length)} baris)</div>
-                        <input type="search" id="detailSearch" class="form-control form-control-sm" style="max-width:240px" placeholder="Cari...">
-                    </div>
-                    <div style="max-height:380px;overflow:auto"><table class="table table-sm table-hover dtl-table" id="detailTable">
-                        <thead><tr><th>No</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`
-                );
-
+                const sums = res.summary.map(s =>
+                    `<div class="chip"><div class="chip-n" style="font-size:1.1rem">${esc(s.value)}</div><div class="chip-l">${esc(s.label)}${s.note ? ' · ' + esc(s.note) : ''}</div></div>`
+                    ).join('');
+                $('#detailBody').html(`
+            <div class="formula-box"><b>Rumus:</b> ${esc(res.formula)}<br><b>Penjelasan:</b> ${esc(res.explanation)}</div>
+            ${sums ? `<div class="chips mb-3">${sums}</div>` : ''}
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                ${res.matrix ? monthSelect(res.matrix) : `<div class="sub-title mb-0">Rincian data (${int(res.rows.length)} baris)</div>`}
+                <input type="search" id="detailSearch" class="form-control form-control-sm" style="max-width:240px" placeholder="Cari...">
+            </div>
+            ${res.matrix ? matrixTable(res) : listTable(res)}`);
+                $('#mxMonth').on('change', function() {
+                    openDetail(type, filter, this.value);
+                });
                 $('#detailSearch').on('input', function() {
                     const q = this.value.toLowerCase();
                     $('#detailTable tbody tr').each(function() {
@@ -1664,392 +1866,215 @@
             }));
             clock();
             setInterval(clock, 1000);
-
             $.get("{{ route('HR.dashboard.divisions') }}", d => d.forEach(x => $('#filterDivisi').append(
                 `<option value="${esc(x)}">${esc(x)}</option>`)));
             refreshPeriodOptions();
             loadDashboard();
             $('#btnRefresh').on('click', loadDashboard);
-            $('#filterTahun').on('change', function() { refreshPeriodOptions(); loadDashboard(); });
+            $('#filterTahun').on('change', () => {
+                refreshPeriodOptions();
+                loadDashboard();
+            });
             $('#filterPeriode, #filterDivisi').on('change', loadDashboard);
         });
 
         function loadDashboard() {
             $('#btnRefresh i').addClass('fa-spin');
-                $.get("{{ route('HR.dashboard.data') }}", filterParams(), function(res) {
-                    if (!res.success) {
-                        alert(res.message);
-                        return;
-                    }
-                    render(res);
-                    $('#lastUpdate').text(new Date().toLocaleTimeString('id-ID', {
-                        hour: '2-digit',
-                        minute: '2-digit'
-                    }));
-                }).fail(() => alert('Gagal memuat dashboard'))
-                .always(() => $('#btnRefresh i').removeClass('fa-spin'));
+            $.get("{{ route('HR.dashboard.data') }}", filterParams(), res => {
+                if (!res.success) return alert(res.message);
+                render(res);
+                $('#lastUpdate').text(new Date().toLocaleTimeString('id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                }));
+            }).fail(() => alert('Gagal memuat dashboard')).always(() => $('#btnRefresh i').removeClass('fa-spin'));
         }
 
         function render(d) {
             $('#greetText').text(d.header.greeting.text);
             $('#todayDate').text(d.header.today);
-
-            $('#dashboardContent').html(`
-                ${statCards(d)}
-                <div class="row g-3 mt-1">
-                    <div class="col-lg-8">${todayPanel(d.today)}</div>
-                    <div class="col-lg-4">${insightsPanel(d.insights)}</div>
-                </div>
-                <div class="row g-3 mt-1">
-                    <div class="col-lg-7"><div class="panel"><div class="panel-title"><i class="fa-solid fa-chart-line"></i>Tren kehadiran per bulan${actions('tren')}<span class="right">Tahun ${esc($('#filterTahun').val())}</span></div><div class="chart-box"><canvas id="chartTrend"></canvas></div><div class="stat-note mt-2">Klik titik bulan pada grafik untuk melihat rincian per karyawan</div></div></div>
-                    <div class="col-lg-5"><div class="panel"><div class="panel-title"><i class="fa-solid fa-building"></i>Karyawan per divisi${actions('divisi')}<span class="right">${d.divisions.total_categories} divisi</span></div><div class="chart-box"><canvas id="chartDivision"></canvas></div><div class="stat-note mt-2">Klik batang divisi untuk melihat daftar karyawannya</div></div></div>
-                </div>
-                <div class="row g-3 mt-1">
-                    <div class="col-lg-4">${compositionPanel(d.composition)}</div>
-                    <div class="col-lg-4">${funnelPanel(d.recruitment)}</div>
-                    <div class="col-lg-4">${agendaPanel(d.upcoming)}</div>
-                </div>
-                <div class="row g-3 mt-1"><div class="col-12">${leavePanel(d.leave)}</div></div>
-                <div class="row g-3 mt-1">
-                    <div class="col-lg-6">${movementPanel('Karyawan baru terbaru', 'fa-user-plus', 'var(--success)', d.recent_hires, false, 'hires')}</div>
-                    <div class="col-lg-6">${movementPanel('Karyawan resign terbaru', 'fa-user-minus', 'var(--danger)', d.recent_resigns, true, 'resigns')}</div>
-                </div>
-                <div class="row g-3 mt-1"><div class="col-12">${olPanel(d.instruktur_ol)}</div></div>
-                <div class="row g-3 mt-1">
-                    <div class="col-lg-6">${salesPanel(d.sales_overview)}</div>
-                    <div class="col-lg-6">${maintenancePanel(d.maintenance_overview)}</div>
-                </div>
-            `);
+            const chartPanel = (i, title, type, right, id, note) => panel(i, title, type, right,
+                `<div class="chart-box"><canvas id="${id}"></canvas></div><div class="stat-note mt-2">${note}</div>`);
+            $('#dashboardContent').html(
+                statCards(d) +
+                row(col(8, todayPanel(d.today)) + col(4, insightsPanel(d.insights))) +
+                row(col(7, chartPanel('fa-chart-line', 'Tren kehadiran per bulan', 'tren', 'Tahun ' + esc($(
+                            '#filterTahun').val()), 'chartTrend',
+                        'Klik titik bulan untuk melihat matriks per tanggal')) +
+                    col(5, chartPanel('fa-building', 'Karyawan per divisi', 'divisi', d.divisions.total_categories +
+                        ' divisi', 'chartDivision', 'Klik batang divisi untuk melihat daftar karyawan'))) +
+                row(col(4, compositionPanel(d.composition)) + col(4, funnelPanel(d.recruitment)) + col(4, agendaPanel(d
+                    .upcoming))) +
+                row(col(12, leavePanel(d.leave))) +
+                row(col(6, movementPanel('Karyawan baru terbaru', 'fa-user-plus', 'var(--success)', d.recent_hires,
+                        false, 'hires')) +
+                    col(6, movementPanel('Karyawan resign terbaru', 'fa-user-minus', 'var(--danger)', d.recent_resigns,
+                        true, 'resigns'))) +
+                row(col(12, olPanel(d.instruktur_ol))) +
+                row(col(6, salesPanel(d.sales_overview)) + col(6, maintenancePanel(d.maintenance_overview)))
+            );
             setTimeout(() => initCharts(d), 50);
         }
 
-        function stat(icon, title, value, note, badge, minis, type, bulan) {
-            return `
-                <div class="col-md-6 col-xl-3"><div class="panel clickable" ${dattr(type, '', bulan || 0)}>
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div class="stat-label"><i class="fa-solid ${icon}"></i>${title}</div>${badge}
-                    </div>
-                    <div class="stat-value">${value}</div>
-                    <div class="stat-note">${note}</div>
-                    <div class="minis">${minis.map(m => `<div class="mini clickable" ${dattr(m[3] || type, m[4] || '', m[5] || 0)}><div class="mini-v" style="color:${m[2] || 'var(--gray-900)'}">${m[0]}</div><div class="mini-l">${m[1]}</div></div>`).join('')}</div>
-                    <div class="mt-3">${actions(type, '', bulan || 0)}</div>
-                </div></div>`;
+        function stat(i, title, value, note, badge, minis, type) {
+            return `<div class="col-md-6 col-xl-3"><div class="panel clickable" ${dattr(type)}>
+        <div class="d-flex justify-content-between align-items-start"><div class="stat-label">${icon(i)}${title}</div>${badge}</div>
+        <div class="stat-value">${value}</div><div class="stat-note">${note}</div>
+        <div class="minis">${minis.map(([v, l, t, f]) => `<div class="mini clickable" ${dattr(t || type, f || '')}><div class="mini-v">${v}</div><div class="mini-l">${l}</div></div>`).join('')}</div>
+        <div class="mt-3">${actions(type)}</div></div></div>`;
         }
 
         function statCards(d) {
-            const c = d.composition, a = d.attendance, f = d.financial, r = d.recruitment;
-            return `<div class="row g-3">
-                ${stat('fa-users', 'Total karyawan', `${int(c.total)}<small>orang</small>`,
-                    `<span class="lnk" style="color:var(--success)" ${dattr('hires')}>${int(c.new_this_year)} baru</span> · <span class="lnk" style="color:var(--danger)" ${dattr('resigns')}>${int(c.resign_this_year)} resign</span> pada periode ini`,
-                    `<span class="delta clickable ${c.retention_rate >= 85 ? 'up' : 'flat'}" ${dattr('retensi')}>Retensi ${pct(c.retention_rate)}%</span>`,
-                    [[int(c.tetap), 'Tetap', 'var(--success)', 'karyawan', 'Tetap'], [int(c.kontrak), 'Kontrak', 'var(--info)', 'karyawan', 'Kontrak'], [int(c.probation), 'Probation', 'var(--warning)', 'karyawan', 'Probation']],
-                    'karyawan')}
-                ${stat('fa-user-check', `Kehadiran ${esc(a.month_name)}`, `${pct(a.attendance_rate)}<small>%</small>`,
-                    `${int(a.attended)} dari ${int(a.expected)} hari kerja`,
-                    delta(a.vs_last_month, ' poin'),
-                    [[pct(a.punctuality_rate) + '%', 'Tepat waktu', 'var(--success)', 'ketepatan'], [int(a.telat), 'Telat', 'var(--warning)', 'ketepatan'], [int(a.avg_late_minutes) + ' mnt', 'Rata-rata telat', 'var(--danger)', 'ketepatan']],
-                    'kehadiran')}
-                ${stat('fa-file-invoice-dollar', `SPJ ${esc(f.label)}`, formatRp(f.total_period),
-                    `${int(f.count_period)} transaksi pada periode ini`,
-                    delta(f.change, '%'),
-                    [[int(f.count_period), 'Jumlah SPJ', null, 'spj'], [formatRp(f.avg_per_spj), 'Rata-rata', null, 'spj'], [formatRp(f.prev_total), 'Periode lalu', null, 'spj']],
-                    'spj')}
-                ${stat('fa-user-plus', 'Rekrutmen', `${int(r.aktif)}<small>proses</small>`,
-                    `<span class="lnk" ${dattr('rekrutmen')}>${int(r.this_period)} pelamar pada periode ini</span>`,
-                    delta(r.trend_percent, '%'),
-                    [[int(r.total), 'Total', null, 'rekrutmen'], [int(r.hired), 'Diterima', 'var(--success)', 'rekrutmen', 'hired'], [int(r.rejected), 'Ditolak', 'var(--danger)', 'rekrutmen', 'rejected']],
-                    'rekrutmen')}
-            </div>`;
+            const c = d.composition,
+                a = d.attendance,
+                f = d.financial,
+                r = d.recruitment;
+            return `<div class="row g-3">${
+        stat('fa-users', 'Total karyawan', `${int(c.total)}<small>orang</small>`,
+            `<span class="lnk" ${dattr('hires')}>${int(c.new_this_year)} baru</span> · <span class="lnk" ${dattr('resigns')}>${int(c.resign_this_year)} resign</span> pada periode ini`,
+            `<span class="delta clickable ${c.retention_rate >= 85 ? 'up' : 'flat'}" ${dattr('retensi')}>Retensi ${pct(c.retention_rate)}%</span>`,
+            [[int(c.tetap), 'Tetap', 'karyawan', 'Tetap'], [int(c.kontrak), 'Kontrak', 'karyawan', 'Kontrak'], [int(c.probation), 'Probation', 'karyawan', 'Probation']], 'karyawan') +
+        stat('fa-user-check', `Kehadiran ${esc(a.month_name)}`, `${pct(a.attendance_rate)}<small>%</small>`,
+            `${int(a.attended)} dari ${int(a.expected)} hari kerja`, delta(a.vs_last_month, ' poin'),
+            [[pct(a.punctuality_rate) + '%', 'Tepat waktu', 'ketepatan'], [int(a.telat), 'Telat', 'ketepatan'], [int(a.avg_late_minutes) + ' mnt', 'Rata-rata telat', 'ketepatan']], 'kehadiran') +
+        stat('fa-file-invoice-dollar', `SPJ ${esc(f.label)}`, formatRp(f.total_period),
+            `${int(f.count_period)} transaksi pada periode ini`, delta(f.change, '%'),
+            [[int(f.count_period), 'Jumlah SPJ'], [formatRp(f.avg_per_spj), 'Rata-rata'], [formatRp(f.prev_total), 'Periode lalu']], 'spj') +
+        stat('fa-user-plus', 'Rekrutmen', `${int(r.aktif)}<small>proses</small>`,
+            `<span class="lnk" ${dattr('rekrutmen')}>${int(r.this_period)} pelamar pada periode ini</span>`, delta(r.trend_percent, '%'),
+            [[int(r.total), 'Total'], [int(r.hired), 'Diterima', 'rekrutmen', 'hired'], [int(r.rejected), 'Ditolak', 'rekrutmen', 'rejected']], 'rekrutmen')
+    }</div>`;
         }
 
-        function personRow(e, tagHtml, metaText, attr = '') {
-            return `<div class="person ${attr ? 'clickable' : ''}" ${attr}><div class="avatar">${avatar(e.foto, e.nama)}</div>
-                <div class="p-info"><div class="p-name">${esc(e.nama)}</div><div class="p-meta">${metaText}</div></div>${tagHtml}</div>`;
+        function personRow(e, tag, meta, attr = '') {
+            return `<div class="person ${attr ? 'clickable' : ''}" ${attr}><div class="avatar">${avatar(e.foto, e.nama)}</div><div class="p-info"><div class="p-name">${esc(e.nama)}</div><div class="p-meta">${meta}</div></div>${tag}</div>`;
         }
 
-        const emptyBox = (icon, text) => `<div class="empty"><i class="fa-solid ${icon}"></i>${text}</div>`;
+        const tag = (text, color) =>
+            `<span class="tag" style="background:${light(color)};color:var(--${color})">${esc(text)}</span>`;
 
         function todayPanel(t) {
             const banner = t.is_holiday ?
-                '<div class="banner">Hari ini libur nasional. Hanya karyawan yang tetap masuk yang tercatat.</div>' :
+                '<div class="banner">Hari libur. Hanya karyawan yang tetap masuk yang tercatat.</div>' :
                 (t.is_weekend ?
-                    `<div class="banner">Hari ini ${esc(t.day_name)}. Hanya karyawan yang bekerja di akhir pekan yang dihitung.</div>` :
+                    `<div class="banner">Hari ${esc(t.day_name)}. Hanya karyawan yang bekerja di akhir pekan yang dihitung.</div>` :
                     '');
-
-            const chips = [
-                ['Hadir tepat waktu', t.total_hadir, 'var(--success)', 'hadir'],
-                ['Terlambat', t.total_telat, 'var(--danger)', 'telat'],
-                ['Cuti / sakit', t.total_cuti, 'var(--info)', 'cuti_sakit'],
-                ['Izin 3 jam', t.total_izin, '#0d9488', 'izin'],
-                ['Menunggu persetujuan', t.total_pending, '#f97316', 'pending'],
-                ['Tanpa keterangan', t.total_tidak_hadir, '#374151', 'tidak_hadir'],
-            ].map(c =>
-                `<div class="chip clickable" style="border-left-color:${c[2]}" ${dattr('hari_ini', c[3])}><div class="chip-n">${int(c[1])}</div><div class="chip-l">${c[0]}</div></div>`
-            ).join('');
-
-            const telat = t.telat_list.length ? t.telat_list.map(e =>
-                    personRow(e,
-                        `<span class="tag" style="background:var(--danger-light);color:var(--danger)">+${int(e.late_minutes)} mnt</span>`,
-                        `${esc(e.jabatan)} · masuk ${esc(e.jam_masuk || '-')}`, dattr('hari_ini', 'telat'))).join('') :
-                emptyBox('fa-circle-check', 'Tidak ada keterlambatan');
-
-            const cuti = t.cuti_list.length ? t.cuti_list.map(e =>
-                    personRow(e,
-                        `<span class="tag" style="background:var(--info-light);color:var(--info)">${esc(e.tipe)}</span>`,
-                        esc(e.jabatan), dattr('hari_ini', 'cuti_sakit'))).join('') :
-                emptyBox('fa-calendar', 'Tidak ada cuti atau sakit');
-
-            const interview = t.interview_list.length ? t.interview_list.map(i =>
-                `<div class="person clickable" ${dattr('rekrutmen', 'interview')}><div class="avatar"><i class="fa-solid fa-user-tie"></i></div>
-                <div class="p-info"><div class="p-name">${esc(i.nama)}</div><div class="p-meta">${esc(i.jabatan)} · ${esc(i.metode)}</div></div>
-                <span class="tag" style="background:var(--purple-light);color:var(--purple)">${esc(i.waktu)}</span></div>`
-            ).join('') : emptyBox('fa-calendar-check', 'Tidak ada interview');
-
-            return `<div class="panel">
-                <div class="panel-title"><i class="fa-solid fa-calendar-day"></i>${t.is_today ? 'Ringkasan hari ini' : 'Ringkasan akhir periode'}${actions('hari_ini')}<span class="right">${esc(t.day_name)}, ${esc(t.date)}</span></div>
-                ${banner}
-                <div class="chips">${chips}</div>
-                <div class="divider"></div>
-                <div class="row g-3">
-                    <div class="col-md-4"><div class="sub-title">Terlambat</div><div class="person-list">${telat}</div></div>
-                    <div class="col-md-4"><div class="sub-title">Cuti dan sakit</div><div class="person-list">${cuti}</div></div>
-                    <div class="col-md-4"><div class="sub-title">Interview</div><div class="person-list">${interview}</div></div>
-                </div></div>`;
+            const list = (items, fn, i, text) =>
+                `<div class="person-list">${items.length ? items.map(fn).join('') : emptyBox(i, text)}</div>`;
+            return panel('fa-calendar-day', t.is_today ? 'Ringkasan hari ini' : 'Ringkasan akhir periode', 'hari_ini',
+                `${esc(t.day_name)}, ${esc(t.date)}`,
+                banner + chips('hari_ini', [
+                    ['Hadir tepat waktu', t.total_hadir, 'var(--success)', 'hadir'],
+                    ['Terlambat', t.total_telat, 'var(--danger)', 'telat'],
+                    ['Cuti / sakit', t.total_cuti, 'var(--info)', 'cuti_sakit'],
+                    ['Izin 3 jam', t.total_izin, '#0d9488', 'izin'],
+                    ['SPJ', t.total_spj, 'var(--pri)', 'spj'],
+                    ['Menunggu persetujuan', t.total_pending, '#f97316', 'pending'],
+                    ['Tanpa keterangan', t.total_tidak_hadir, '#374151', 'tidak_hadir']
+                ]) + `<div class="divider"></div><div class="row g-3">
+            <div class="col-md-4"><div class="sub-title">Terlambat</div>${list(t.telat_list, e => personRow(e, tag('+' + int(e.late_minutes) + ' mnt', 'danger'), `${esc(e.jabatan)} · masuk ${esc(e.jam_masuk || '-')}`, dattr('hari_ini', 'telat')), 'fa-circle-check', 'Tidak ada keterlambatan')}</div>
+            <div class="col-md-4"><div class="sub-title">Cuti dan sakit</div>${list(t.cuti_list, e => personRow(e, tag(e.tipe, 'info'), esc(e.jabatan), dattr('hari_ini', 'cuti_sakit')), 'fa-calendar', 'Tidak ada cuti atau sakit')}</div>
+            <div class="col-md-4"><div class="sub-title">Interview</div>${list(t.interview_list, i => personRow(i, tag(i.waktu, 'purple'), `${esc(i.jabatan)} · ${esc(i.metode)}`, dattr('rekrutmen', 'interview')), 'fa-calendar-check', 'Tidak ada interview')}</div>
+        </div>`);
         }
 
         function insightsPanel(list) {
-            const map = {
-                danger: ['var(--danger)', 'var(--danger-light)'],
-                warning: ['var(--warning)', 'var(--warning-light)'],
-                info: ['var(--info)', 'var(--info-light)'],
-                success: ['var(--success)', 'var(--success-light)'],
-                neutral: ['var(--gray-500)', 'var(--gray-100)'],
-            };
             const body = list.length ? list.map(i => {
-                const [c, bg] = map[i.type] || map.neutral;
+                const c = ['danger', 'warning', 'info', 'success'].includes(i.type) ? i.type : 'info';
                 const attr = i.detail ? dattr(i.detail[0], i.detail[1]) : '';
-                return `<div class="note ${attr ? 'clickable' : ''}" style="border-left-color:${c}" ${attr}>
-                    <div class="note-icon" style="background:${bg};color:${c}"><i class="fa-solid ${esc(i.icon)}"></i></div>
-                    <div style="min-width:0"><div class="note-title"><span>${esc(i.title)}</span><span style="color:${c}">${esc(i.metric)}</span></div>
-                    <div class="note-msg">${esc(i.message)}</div></div></div>`;
+                return `<div class="note ${attr ? 'clickable' : ''}" ${attr}><div class="note-icon" style="background:${light(c)};color:var(--${c})">${icon(esc(i.icon))}</div><div style="min-width:0"><div class="note-title"><span>${esc(i.title)}</span><span style="color:var(--${c})">${esc(i.metric)}</span></div><div class="note-msg">${esc(i.message)}</div></div></div>`;
             }).join('') : emptyBox('fa-circle-check', 'Semua metrik dalam kondisi baik');
-
-            return `<div class="panel"><div class="panel-title"><i class="fa-solid fa-lightbulb"></i>Perlu perhatian<span class="right">Klik untuk detail</span></div>${body}</div>`;
+            return panel('fa-lightbulb', 'Perlu perhatian', '', 'Klik untuk detail', body);
         }
 
         function compositionPanel(c) {
-            const total = c.total || 1;
-            const rows = c.composition_chart.labels.map((l, i) => {
-                const n = c.composition_chart.data[i],
-                    color = c.composition_chart.colors[i];
-                return `<div class="bar-row clickable" ${dattr('karyawan', l)}><div class="bar-label">${esc(l)}</div>
-                    <div class="bar-track"><div class="bar-fill" style="width:${Math.round(n / total * 100)}%;background:${color}"></div></div>
-                    <div class="bar-count">${int(n)}</div></div>`;
-            }).join('');
-
-            return `<div class="panel"><div class="panel-title"><i class="fa-solid fa-chart-pie"></i>Komposisi karyawan${actions('komposisi')}</div>
-                <div class="chart-box sm mb-3"><canvas id="chartComposition"></canvas></div>
-                ${rows}
-                <div class="divider"></div>
-                <div class="d-flex justify-content-between">
-                    <div class="clickable" ${dattr('karyawan')}><div class="mini-l">Rata-rata masa kerja</div><div class="mini-v">${esc(c.avg_tenure_label)}</div></div>
-                    <div class="text-end clickable" ${dattr('retensi')}><div class="mini-l">Retensi periode ini</div><div class="mini-v" style="color:var(--success)">${pct(c.retention_rate)}%</div></div>
-                </div></div>`;
+            const cc = c.composition_chart,
+                total = c.total || 1;
+            return panel('fa-chart-pie', 'Komposisi karyawan', 'komposisi', '',
+                `<div class="chart-box sm mb-3"><canvas id="chartComposition"></canvas></div>` +
+                cc.labels.map((l, i) => bar(l, cc.data[i], cc.data[i] / total * 100, cc.colors[i], 'karyawan', l)).join(
+                    '') +
+                `<div class="divider"></div><div class="d-flex justify-content-between">
+            <div class="clickable" ${dattr('karyawan')}><div class="mini-l">Rata-rata masa kerja</div><div class="mini-v">${esc(c.avg_tenure_label)}</div></div>
+            <div class="text-end clickable" ${dattr('retensi')}><div class="mini-l">Retensi periode ini</div><div class="mini-v">${pct(c.retention_rate)}%</div></div></div>`
+                );
         }
 
         function funnelPanel(r) {
-            const rows = r.stages.map(s => `<div class="bar-row clickable" ${dattr('rekrutmen', s.stage)}><div class="bar-label" style="width:84px">${esc(s.label)}</div>
-                <div class="bar-track"><div class="bar-fill" style="width:${Math.min(s.percentage, 100)}%;background:${s.color}"></div></div>
-                <div class="bar-count">${int(s.count)}</div></div>`).join('');
-
-            return `<div class="panel"><div class="panel-title"><i class="fa-solid fa-filter"></i>Tahapan rekrutmen${actions('rekrutmen')}<span class="right">Diterima ${pct(r.conversion_rate)}%</span></div>
-                ${r.total ? rows : emptyBox('fa-inbox', 'Belum ada pelamar')}
-                <div class="divider"></div>
-                <div class="stat-note">Persentase tiap tahap dihitung dari seluruh pelamar aktif (${int(r.total)}), termasuk yang ditolak.</div></div>`;
+            const body = r.total ? r.stages.map(s => bar(s.label, s.count, s.percentage, s.color, 'rekrutmen', s.stage))
+                .join('') : emptyBox('fa-inbox', 'Belum ada pelamar');
+            return panel('fa-filter', 'Tahapan rekrutmen', 'rekrutmen', `Diterima ${pct(r.conversion_rate)}%`,
+                body +
+                `<div class="divider"></div><div class="stat-note">Persentase dihitung dari seluruh pelamar aktif (${int(r.total)}).</div>`
+                );
         }
 
         function agendaPanel(events) {
             const body = events.length ? events.map(e =>
-                    `<div class="note clickable" style="border-left-color:${e.color}" ${dattr('agenda')}>
-                    <div class="note-icon" style="background:${e.color}1a;color:${e.color}"><i class="fa-solid ${esc(e.icon)}"></i></div>
-                    <div style="min-width:0;flex:1"><div class="note-title" style="display:block"><span>${esc(e.title)}</span></div><div class="note-msg">${esc(e.subtitle)}</div></div>
-                    <div class="event-date" style="color:${e.color}">${esc(e.datetime)}</div></div>`).join('') :
-                emptyBox('fa-calendar', 'Tidak ada agenda atau reminder');
-
-            return `<div class="panel"><div class="panel-title"><i class="fa-solid fa-calendar-week"></i>Agenda dan reminder${actions('agenda')}</div>
-                <div class="person-list" style="max-height:330px">${body}</div></div>`;
+                `<div class="note clickable" ${dattr('agenda')}><div class="note-icon" style="background:${e.color}1a;color:${e.color}">${icon(esc(e.icon))}</div><div style="min-width:0;flex:1"><div class="note-title" style="display:block">${esc(e.title)}</div><div class="note-msg">${esc(e.subtitle)}</div></div><div class="event-date" style="color:${e.color}">${esc(e.datetime)}</div></div>`
+                ).join('') : emptyBox('fa-calendar', 'Tidak ada agenda atau reminder');
+            return panel('fa-calendar-week', 'Agenda dan reminder', 'agenda', '',
+                `<div class="person-list" style="max-height:330px">${body}</div>`);
         }
 
         function leavePanel(l) {
-            const chips = [
-                ['Total pengajuan', l.total, 'var(--pri)', ''],
-                ['Disetujui', l.disetujui, 'var(--success)', 'Disetujui'],
-                ['Menunggu', l.menunggu, 'var(--warning)', 'Menunggu'],
-                ['Ditolak', l.ditolak, 'var(--danger)', 'Ditolak'],
-                ['Karyawan yang cuti', pct(l.rate_pegawai) + '%', 'var(--info)', 'Disetujui'],
-                ['Hari cuti disetujui', l.hari_cuti, '#0d9488', 'Disetujui'],
-            ].map(c =>
-                `<div class="chip clickable" style="border-left-color:${c[2]}" ${dattr('cuti', c[3])}><div class="chip-n">${typeof c[1] === 'number' ? int(c[1]) : c[1]}</div><div class="chip-l">${c[0]}</div></div>`
-            ).join('');
-
-            const recent = l.recent.length ? l.recent.map(r => `<div class="person clickable" ${dattr('cuti', r[8])}><div class="avatar">${avatar(null, r[0])}</div>
-                <div class="p-info"><div class="p-name">${esc(r[0])}</div><div class="p-meta">${esc(r[3])} · ${esc(r[4])} s/d ${esc(r[5])} · ${esc(r[6])}</div></div>
-                <span class="tag" style="background:var(--info-light);color:var(--info)">${esc(r[8])}</span></div>`)
-                .join('') :
-                emptyBox('fa-calendar', 'Belum ada pengajuan cuti');
-
-            return `<div class="panel"><div class="panel-title"><i class="fa-solid fa-umbrella-beach"></i>Pengajuan cuti${actions('cuti')}
-                <span class="right">${int(l.pegawai_cuti)} dari ${int(l.aktif)} karyawan aktif = ${pct(l.rate_pegawai)}% · persetujuan ${pct(l.rate_approval)}%</span></div>
-                <div class="chips">${chips}</div><div class="divider"></div>
-                <div class="sub-title">Pengajuan terbaru</div><div class="person-list">${recent}</div></div>`;
+            const recent = l.recent.length ? l.recent.map(r => personRow({
+                nama: r[0]
+            }, tag(r[8], 'info'), `${esc(r[3])} · ${esc(r[4])} s/d ${esc(r[5])} · ${esc(r[6])}`, dattr('cuti',
+                r[8]))).join('') : emptyBox('fa-calendar', 'Belum ada pengajuan cuti');
+            return panel('fa-umbrella-beach', 'Pengajuan cuti', 'cuti',
+                `${int(l.pegawai_cuti)} dari ${int(l.aktif)} karyawan = ${pct(l.rate_pegawai)}% · persetujuan ${pct(l.rate_approval)}%`,
+                chips('cuti', [
+                    ['Total pengajuan', l.total, 'var(--pri)', ''],
+                    ['Disetujui', l.disetujui, 'var(--success)', 'Disetujui'],
+                    ['Menunggu', l.menunggu, 'var(--warning)', 'Menunggu'],
+                    ['Ditolak', l.ditolak, 'var(--danger)', 'Ditolak'],
+                    ['Karyawan yang cuti', pct(l.rate_pegawai) + '%', 'var(--info)', 'Disetujui'],
+                    ['Hari cuti disetujui', l.hari_cuti, '#0d9488', 'Disetujui']
+                ]) +
+                `<div class="divider"></div><div class="sub-title">Pengajuan terbaru</div><div class="person-list">${recent}</div>`
+                );
         }
 
         function olPanel(ol) {
-            const maxCore = ol.top_cores.length > 0 ? Math.max(...ol.top_cores.map(c => c.value)) : 1;
-            const coreBars = ol.top_cores.map(core => {
-                const pct = Math.round((core.value / maxCore) * 100);
-                return `<div class="bar-row clickable" ${dattr('instruktur_ol', 'core:' + core.label)}>
-                    <div class="bar-label" style="width:100px" title="${esc(core.label)}">${esc(core.label.length > 12 ? core.label.substring(0,12)+'...' : core.label)}</div>
-                    <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--purple)"></div></div>
-                    <div class="bar-count">${int(core.value)}</div>
-                </div>`;
-            }).join('') || '<div class="empty">Belum ada data core</div>';
-
-            return `<div class="panel">
-                <div class="panel-title">
-                    <i class="fa-solid fa-chalkboard-user" style="color:var(--purple)"></i>
-                    Ringkasan Instruktur OL
-                    ${actions('instruktur_ol')}
-                    <span class="right" title="Data instruktur OL tidak punya tanggal periode">Snapshot saat ini</span>
-                </div>
-                
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <div class="text-center p-3" style="background:var(--purple-light);border-radius:8px">
-                            <div class="stat-label" style="justify-content:center"><i class="fa-solid fa-users"></i>Total Instruktur</div>
-                            <div class="stat-value" style="color:var(--purple)">${int(ol.total)}<small>orang</small></div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="text-center p-3" style="background:var(--info-light);border-radius:8px">
-                            <div class="stat-label" style="justify-content:center"><i class="fa-solid fa-file-check"></i>Kelengkapan Berkas</div>
-                            <div class="stat-value" style="color:var(--info)">${pct(ol.doc_completion_rate)}<small>%</small></div>
-                            <div class="stat-note">Berdasarkan CV & KTP</div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="chart-box sm" style="height:120px"><canvas id="chartOlLsp"></canvas></div>
-                    </div>
-                </div>
-
-                <div class="divider"></div>
-                <div class="sub-title">Top 5 Keahlian (Core) Instruktur</div>
-                ${coreBars}
-                <div class="stat-note mt-2">Klik batang "Core" atau potongan chart untuk melihat detail instruktur terkait.</div>
-            </div>`;
+            const max = maxOf(ol.top_cores);
+            const bars = ol.top_cores.map(c => bar(c.label, c.value, c.value / max * 100, 'var(--purple)', 'instruktur_ol',
+                'core:' + c.label)).join('') || '<div class="empty">Belum ada data core</div>';
+            return panel('fa-chalkboard-user', 'Ringkasan Instruktur OL', 'instruktur_ol', 'Snapshot saat ini',
+                `<div class="row g-3"><div class="col-md-8"><div class="row g-3">
+            ${box('Total instruktur', int(ol.total), 'purple')}${box('Kelengkapan CV & KTP', pct(ol.doc_completion_rate) + '%', 'info')}
+        </div></div><div class="col-md-4"><div class="chart-box sm" style="height:120px"><canvas id="chartOlLsp"></canvas></div></div></div>
+        <div class="divider"></div><div class="sub-title">Top 5 keahlian instruktur</div>${bars}`);
         }
 
-        function salesPanel(sales) {
-            const topMateri = sales.topMateri || [];
-            const maxMateri = topMateri.length > 0 ? Math.max(...topMateri.map(m => m.value)) : 1;
-
-            const materiBars = topMateri.map(m => {
-                const pct = Math.round((m.value / maxMateri) * 100);
-                return `<div class="bar-row clickable" ${dattr('penjualan_materi', 'materi:' + m.label)}>
-                    <div class="bar-label" style="width:110px" title="${esc(m.label)}">${esc(m.label.length > 14 ? m.label.substring(0,14)+'...' : m.label)}</div>
-                    <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--success)"></div></div>
-                    <div class="bar-count">${int(m.value)}</div>
-                </div>`;
-            }).join('') || '<div class="empty">Belum ada data materi</div>';
-
-            const manageUrl = "{{ route('HR.rekap-penjualan.index') ?? '#' }}";
-
-            return `<div class="panel">
-                <div class="panel-title">
-                    <i class="fa-solid fa-chart-line" style="color:var(--success)"></i>Performa Penjualan Kelas
-                    <div class="right" style="display:flex; gap:.5rem; align-items:center;">
-                        <a href="${manageUrl}" class="btn btn-sm btn-outline-success" style="font-size:.7rem; padding:.2rem .5rem; border-radius:6px;"><i class="fa-solid fa-external-link-alt me-1"></i>Kelola</a>
-                    </div>
-                </div>
-                <div class="row g-3 mb-3">
-                    <div class="col-4 text-center p-2 clickable" style="background:var(--success-light);border-radius:8px" ${dattr('penjualan_kelas')}>
-                        <div class="stat-label" style="justify-content:center;font-size:.75rem">Total Kelas</div>
-                        <div class="stat-value" style="font-size:1.4rem;color:var(--success)">${int(sales.totalKelas)}</div>
-                        <div style="font-size:.7rem;color:var(--gray-500);margin-top:4px">Klik untuk detail</div>
-                    </div>
-                    <div class="col-4 text-center p-2 clickable" style="background:var(--info-light);border-radius:8px" ${dattr('penjualan_peserta')}>
-                        <div class="stat-label" style="justify-content:center;font-size:.75rem">Total Peserta</div>
-                        <div class="stat-value" style="font-size:1.4rem;color:var(--info)">${int(sales.totalPax)}</div>
-                        <div style="font-size:.7rem;color:var(--gray-500);margin-top:4px">Klik untuk detail</div>
-                    </div>
-                    <div class="col-4 text-center p-2 clickable" style="background:var(--purple-light);border-radius:8px" ${dattr('penjualan_nett')}>
-                        <div class="stat-label" style="justify-content:center;font-size:.75rem">Nett Penjualan</div>
-                        <div class="stat-value" style="font-size:1.1rem;color:var(--purple)">${formatRp(sales.totalNett)}</div>
-                        <div style="font-size:.7rem;color:var(--gray-500);margin-top:4px">Klik untuk detail</div>
-                    </div>
-                </div>
-                <div class="divider"></div>
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">
-                    <div class="sub-title mb-0">Top 3 Materi Terpopuler (Jumlah Kelas)</div>
-                    <button class="btn btn-sm btn-outline-primary" ${dattr('penjualan_materi')}><i class="fa-solid fa-list me-1"></i>Lihat Semua Materi</button>
-                </div>
-                ${materiBars}
-            </div>`;
+        function salesPanel(s) {
+            const top = s.topMateri || [],
+                max = maxOf(top);
+            const bars = top.map(m => bar(m.label, m.value, m.value / max * 100, 'var(--success)', 'penjualan_materi',
+                'materi:' + m.label)).join('') || '<div class="empty">Belum ada data materi</div>';
+            return panel('fa-chart-line', 'Performa Penjualan Kelas', '', manage(
+                    "{{ route('HR.rekap-penjualan.index') ?? '#' }}", 'Kelola'),
+                `<div class="row g-3 mb-3">${box('Total kelas', int(s.totalKelas), 'success', 'penjualan_kelas')}${box('Total peserta', int(s.totalPax), 'info', 'penjualan_peserta')}${box('Nett penjualan', formatRp(s.totalNett), 'purple', 'penjualan_nett')}</div>
+        <div class="divider"></div><div class="d-flex justify-content-between align-items-center mb-2"><div class="sub-title mb-0">Top 3 materi</div><button class="btn btn-sm btn-outline-primary" ${dattr('penjualan_materi')}>Lihat semua materi</button></div>${bars}`
+                );
         }
 
-        function maintenancePanel(mnt) {
-            const maxKat = mnt.top_kategori.length > 0 ? Math.max(...mnt.top_kategori.map(k => k.value)) : 1;
-            const katBars = mnt.top_kategori.map(k => {
-                const pct = Math.round((k.value / maxKat) * 100);
-                return `<div class="bar-row clickable" ${dattr('maintenance', 'kategori:' + k.label)}>
-                    <div class="bar-label" style="width:110px" title="${esc(k.label)}">${esc(k.label.length > 14 ? k.label.substring(0,14)+'...' : k.label)}</div>
-                    <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:var(--warning)"></div></div>
-                    <div class="bar-count">${int(k.value)}</div>
-                </div>`;
-            }).join('') || '<div class="empty">Belum ada data kategori</div>';
-
-            // Ganti URL route di href berikut sesuai nama route Anda yang sebenarnya
-            const manageUrl = "{{ route('HR.maintenance.index') ?? '#' }}";
-
-            return `<div class="panel">
-                <div class="panel-title">
-                    <i class="fa-solid fa-screwdriver-wrench" style="color:var(--warning)"></i>Ringkasan Maintenance
-                    <div class="right" style="display:flex; gap:.5rem; align-items:center;">
-                        <a href="${manageUrl}" class="btn btn-sm btn-outline-warning" style="font-size:.7rem; padding:.2rem .5rem; border-radius:6px;"><i class="fa-solid fa-external-link-alt me-1"></i>Kelola & Import</a>
-                        ${actions('maintenance')}
-                    </div>
-                </div>
-                <div class="row g-3 mb-3">
-                    <div class="col-4 text-center p-2" style="background:var(--warning-light);border-radius:8px">
-                        <div class="stat-label" style="justify-content:center;font-size:.75rem">Total Tiket</div>
-                        <div class="stat-value" style="font-size:1.4rem;color:var(--warning)">${int(mnt.total_tiket)}</div>
-                    </div>
-                    <div class="col-4 text-center p-2" style="background:var(--danger-light);border-radius:8px">
-                        <div class="stat-label" style="justify-content:center;font-size:.75rem">Sedang Proses</div>
-                        <div class="stat-value" style="font-size:1.4rem;color:var(--danger)">${int(mnt.on_progress)}</div>
-                    </div>
-                    <div class="col-4 text-center p-2" style="background:var(--gray-100);border-radius:8px">
-                        <div class="stat-label" style="justify-content:center;font-size:.75rem">Total Biaya</div>
-                        <div class="stat-value" style="font-size:1.1rem;color:var(--gray-700)">${formatRp(mnt.total_biaya)}</div>
-                    </div>
-                </div>
-                <div class="divider"></div>
-                <div class="sub-title">Top 3 Jenis Maintenance (Frekuensi)</div>
-                ${katBars}
-            </div>`;
+        function maintenancePanel(m) {
+            const max = maxOf(m.top_kategori);
+            const bars = m.top_kategori.map(k => bar(k.label, k.value, k.value / max * 100, 'var(--warning)', 'maintenance',
+                'kategori:' + k.label)).join('') || '<div class="empty">Belum ada data kategori</div>';
+            return panel('fa-screwdriver-wrench', 'Ringkasan Maintenance', 'maintenance', manage(
+                    "{{ route('HR.maintenance.index') ?? '#' }}", 'Kelola & Import'),
+                `<div class="row g-3 mb-3">${box('Total tiket', int(m.total_tiket), 'warning')}${box('Sedang proses', int(m.on_progress), 'danger')}${box('Total biaya', formatRp(m.total_biaya), 'info')}</div>
+        <div class="divider"></div><div class="sub-title">Top 3 jenis maintenance</div>${bars}`);
         }
 
-        function movementPanel(title, icon, color, list, isResign, type) {
-            const body = list.length ? list.map(e => {
-                const meta = isResign ?
-                    `${esc(e.jabatan)} · ${esc(e.alasan !== '-' ? e.alasan.substring(0, 30) : 'Tanpa alasan')}` :
-                    `${esc(e.jabatan)} · ${esc(e.divisi)}`;
-                const right =
-                    `<div class="text-end"><div style="font-size:.75rem;font-weight:700;color:${color}">${esc(e.tanggal)}</div><div class="p-meta">${int(e.days_ago)} hari lalu</div></div>`;
-                return personRow(e, right, meta, dattr(type));
-            }).join('') : emptyBox(icon, 'Belum ada data');
-
-            return `<div class="panel"><div class="panel-title"><i class="fa-solid ${icon}" style="color:${color}"></i>${title}${actions(type)}</div><div class="person-list">${body}</div></div>`;
+        function movementPanel(title, i, color, list, isResign, type) {
+            const body = list.length ? list.map(e => personRow(e,
+                `<div class="text-end"><div style="font-size:.75rem;font-weight:700;color:${color}">${esc(e.tanggal)}</div><div class="p-meta">${int(e.days_ago)} hari lalu</div></div>`,
+                `${esc(e.jabatan)} · ${esc(isResign ? (e.alasan !== '-' ? e.alasan.substring(0, 30) : 'Tanpa alasan') : e.divisi)}`,
+                dattr(type))).join('') : emptyBox(i, 'Belum ada data');
+            return panel(i, title, type, '', `<div class="person-list">${body}</div>`);
         }
 
         function initCharts(d) {
@@ -2062,228 +2087,184 @@
             const grid = {
                 color: 'rgba(0,0,0,0.05)'
             };
-            const hover = (evt, els) => {
-                evt.native.target.style.cursor = els.length ? 'pointer' : 'default';
+            const hover = (e, els) => {
+                e.native.target.style.cursor = els.length ? 'pointer' : 'default';
+            };
+            const make = (name, id, type, data, options) => {
+                const el = document.getElementById(id);
+                if (el) charts[name] = new Chart(el, {
+                    type,
+                    data,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        onHover: hover,
+                        ...options
+                    }
+                });
             };
 
-            const comp = document.getElementById('chartComposition');
-            if (comp) {
-                const cc = d.composition.composition_chart;
-                const has = cc.data.some(v => v > 0);
-                charts.comp = new Chart(comp, {
-                    type: 'doughnut',
-                    data: {
-                        labels: has ? cc.labels : ['Belum ada data'],
-                        datasets: [{
-                            data: has ? cc.data : [1],
-                            backgroundColor: has ? cc.colors : ['#e5e7eb'],
-                            borderWidth: 3,
-                            borderColor: '#fff'
-                        }]
+            const cc = d.composition.composition_chart,
+                has = cc.data.some(v => v > 0);
+            make('comp', 'chartComposition', 'doughnut', {
+                labels: has ? cc.labels : ['Belum ada data'],
+                datasets: [{
+                    data: has ? cc.data : [1],
+                    backgroundColor: has ? cc.colors : ['#e5e7eb'],
+                    borderWidth: 3,
+                    borderColor: '#fff'
+                }]
+            }, {
+                cutout: '68%',
+                onClick: (e, els) => openDetail('karyawan', has && els.length ? cc.labels[els[0].index] : ''),
+                plugins: {
+                    legend: {
+                        display: false
                     },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        cutout: '68%',
-                        onHover: hover,
-                        onClick: (e, els) => {
-                            openDetail('karyawan', has && els.length ? cc.labels[els[0].index] : '');
-                        },
-                        plugins: {
-                            legend: {
-                                display: false
-                            },
-                            tooltip: {
-                                enabled: has
-                            }
+                    tooltip: {
+                        enabled: has
+                    }
+                }
+            });
+
+            const line = (label, key, color, fill) => ({
+                label,
+                data: d.attendance_trend.map(t => t[key]),
+                borderColor: color,
+                backgroundColor: color + '14',
+                fill,
+                tension: .35,
+                borderWidth: 2.5,
+                pointRadius: 3
+            });
+            make('trend', 'chartTrend', 'line', {
+                labels: d.attendance_trend.map(t => t.month),
+                datasets: [line('Kehadiran (%)', 'rate', '#059669', true), line('Keterlambatan (%)', 'late_rate',
+                    '#dc2626', false)]
+            }, {
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
+                onClick: (e, els) => openDetail(els.length ? 'kehadiran' : 'tren', '', els.length ? els[0].index +
+                    1 : 0),
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: {
+                            font,
+                            usePointStyle: true,
+                            padding: 15
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: c => `${c.dataset.label}: ${pct(c.parsed.y)}%`
                         }
                     }
-                });
-            }
-
-            const trend = document.getElementById('chartTrend');
-            if (trend) {
-                charts.trend = new Chart(trend, {
-                    type: 'line',
-                    data: {
-                        labels: d.attendance_trend.map(t => t.month),
-                        datasets: [{
-                                label: 'Kehadiran (%)',
-                                data: d.attendance_trend.map(t => t.rate),
-                                borderColor: '#059669',
-                                backgroundColor: '#05966914',
-                                fill: true,
-                                tension: .35,
-                                borderWidth: 2.5,
-                                pointRadius: 3
-                            },
-                            {
-                                label: 'Keterlambatan (%)',
-                                data: d.attendance_trend.map(t => t.late_rate),
-                                borderColor: '#dc2626',
-                                tension: .35,
-                                borderWidth: 2.5,
-                                pointRadius: 3
-                            }
-                        ]
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        grid,
+                        ticks: {
+                            font,
+                            callback: v => v + '%'
+                        }
                     },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        interaction: {
-                            mode: 'index',
-                            intersect: false
+                    x: {
+                        grid: {
+                            display: false
                         },
-                        onHover: hover,
-                        onClick: (e, els) => {
-                            openDetail(els.length ? 'kehadiran' : 'tren', '', els.length ? els[0].index + 1 :
-                                0);
-                        },
-                        plugins: {
-                            legend: {
-                                position: 'bottom',
-                                labels: {
-                                    font,
-                                    usePointStyle: true,
-                                    padding: 15
-                                }
-                            },
-                            tooltip: {
-                                callbacks: {
-                                    label: ctx => `${ctx.dataset.label}: ${pct(ctx.parsed.y)}%`
-                                }
-                            }
-                        },
-                        scales: {
-                            y: {
-                                beginAtZero: true,
-                                max: 100,
-                                grid,
-                                ticks: {
-                                    font,
-                                    callback: v => v + '%'
-                                }
-                            },
-                            x: {
-                                grid: {
-                                    display: false
-                                },
-                                ticks: {
-                                    font
-                                }
-                            }
+                        ticks: {
+                            font
                         }
                     }
-                });
-            }
+                }
+            });
 
-            const div = document.getElementById('chartDivision');
-            if (div) {
-                charts.div = new Chart(div, {
-                    type: 'bar',
-                    data: {
-                        labels: d.divisions.labels,
-                        datasets: [{
-                            data: d.divisions.data,
-                            backgroundColor: '#4f46e5',
-                            borderRadius: 4
-                        }]
+            make('div', 'chartDivision', 'bar', {
+                labels: d.divisions.labels,
+                datasets: [{
+                    data: d.divisions.data,
+                    backgroundColor: '#4f46e5',
+                    borderRadius: 4
+                }]
+            }, {
+                indexAxis: 'y',
+                onClick: (e, els) => {
+                    if (!els.length) return openDetail('divisi');
+                    const label = d.divisions.labels[els[0].index];
+                    openDetail('karyawan', 'divisi:' + (label === 'Tanpa divisi' ? '' : label));
+                },
+                plugins: {
+                    legend: {
+                        display: false
                     },
-                    options: {
-                        indexAxis: 'y',
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        onHover: hover,
-                        onClick: (e, els) => {
-                            if (!els.length) {
-                                openDetail('divisi');
-                                return;
-                            }
-                            const label = d.divisions.labels[els[0].index];
-                            openDetail('karyawan', 'divisi:' + (label === 'Tanpa divisi' ? '' : label));
-                        },
-                        plugins: {
-                            legend: {
-                                display: false
-                            },
-                            tooltip: {
-                                callbacks: {
-                                    label: ctx => `${int(ctx.parsed.x)} orang`
-                                }
-                            }
-                        },
-                        scales: {
-                            x: {
-                                beginAtZero: true,
-                                grid,
-                                ticks: {
-                                    font,
-                                    precision: 0
-                                }
-                            },
-                            y: {
-                                grid: {
-                                    display: false
-                                },
-                                ticks: {
-                                    font
-                                }
-                            }
+                    tooltip: {
+                        callbacks: {
+                            label: c => `${int(c.parsed.x)} orang`
                         }
                     }
-                });
-            }
-
-            const olLsp = document.getElementById('chartOlLsp');
-            if (olLsp && d.instruktur_ol) {
-                const olData = d.instruktur_ol.lsp_distribution;
-                const hasData = olData.length > 0 && olData.some(v => v.value > 0);
-
-                charts.olLsp = new Chart(olLsp, {
-                    type: 'doughnut',
-                    data: {
-                        labels: hasData ? olData.map(d => d.label) : ['Belum ada data'],
-                        datasets: [{
-                            data: hasData ? olData.map(d => d.value) : [1],
-                            backgroundColor: hasData ? ['#4f46e5', '#0284c7', '#059669', '#d97706',
-                                '#7c3aed', '#ec4899'
-                            ] : ['#e5e7eb'],
-                            borderWidth: 2,
-                            borderColor: '#fff'
-                        }]
+                },
+                scales: {
+                    x: {
+                        beginAtZero: true,
+                        grid,
+                        ticks: {
+                            font,
+                            precision: 0
+                        }
                     },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        cutout: '65%',
-                        plugins: {
-                            legend: {
-                                position: 'right',
-                                labels: {
-                                    font: {
-                                        family: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto",
-                                        size: 10
-                                    },
-                                    boxWidth: 10,
-                                    padding: 8
-                                }
-                            },
-                            tooltip: {
-                                enabled: hasData,
-                                callbacks: {
-                                    label: ctx => ` ${ctx.label}: ${int(ctx.parsed)} afiliasi`
-                                }
-                            }
+                    y: {
+                        grid: {
+                            display: false
                         },
-                        onClick: (e, els) => {
-                            if (hasData && els.length) {
-                                const selectedLabel = olData[els[0].index].label;
-                                openDetail('instruktur_ol', 'lsp:' + selectedLabel);
-                            }
+                        ticks: {
+                            font
                         }
                     }
-                });
-            }
+                }
+            });
+
+            const ol = d.instruktur_ol ? d.instruktur_ol.lsp_distribution : [];
+            const hasOl = ol.some(v => v.value > 0);
+            make('olLsp', 'chartOlLsp', 'doughnut', {
+                labels: hasOl ? ol.map(x => x.label) : ['Belum ada data'],
+                datasets: [{
+                    data: hasOl ? ol.map(x => x.value) : [1],
+                    backgroundColor: hasOl ? ['#4f46e5', '#0284c7', '#059669', '#d97706', '#7c3aed',
+                        '#ec4899'
+                    ] : ['#e5e7eb'],
+                    borderWidth: 2,
+                    borderColor: '#fff'
+                }]
+            }, {
+                cutout: '65%',
+                onClick: (e, els) => {
+                    if (hasOl && els.length) openDetail('instruktur_ol', 'lsp:' + ol[els[0].index].label);
+                },
+                plugins: {
+                    legend: {
+                        position: 'right',
+                        labels: {
+                            font: {
+                                ...font,
+                                size: 10
+                            },
+                            boxWidth: 10,
+                            padding: 8
+                        }
+                    },
+                    tooltip: {
+                        enabled: hasOl,
+                        callbacks: {
+                            label: c => ` ${c.label}: ${int(c.parsed)} afiliasi`
+                        }
+                    }
+                }
+            });
         }
     </script>
 @endsection
