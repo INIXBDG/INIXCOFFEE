@@ -234,7 +234,7 @@
     </div>
 
     <div class="modal fade" id="loadingModal" tabindex="-1" aria-labelledby="spinnerModalLabel"
-        aria-hidden="true">
+        data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="cube">
                 <div class="cube_item cube_x"></div>
@@ -307,7 +307,7 @@
                             aria-label="Logout">
                             <img src="{{ asset('icon/power.svg') }}" class="img-responsive" width="30px">
                         </button>
-                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none" data-no-loading="true">
                             @csrf
                         </form>
                     </li>
@@ -2161,7 +2161,7 @@
 
             <div class="tab-pane fade" id="pills-dashboard" role="tabpanel"
                 aria-labelledby="pills-dashboard-tab">
-                @include('partials.dashboard')
+                <div id="dashboard-content" class="w-100"></div>
             </div>
         </div>
     </main>

@@ -459,7 +459,7 @@ html {
     background-image: url("/css/jalan_terang.png");
     background-repeat: repeat-x;
     position: absolute;
-    transition: left 10s ease;
+    transition: width 10s ease;
 }
 
 #car {
