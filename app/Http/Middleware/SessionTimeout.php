@@ -20,6 +20,10 @@ class SessionTimeout
      */
     public function handle($request, Closure $next)
     {
+        if ($request instanceof Request && ($request->is('logout') || $request->routeIs('logout'))) {
+            return $next($request);
+        }
+
         $timeout = 1800;
         $now = time();
         $lastActivity = session('last_activity');
@@ -51,6 +55,12 @@ class SessionTimeout
             Auth::logout();
             session()->invalidate();
             session()->regenerateToken();
+
+            if ($request instanceof Request && $request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Session habis karena tidak ada aktivitas',
+                ], 401);
+            }
 
             return redirect('/login')->withErrors(['Session habis karena tidak ada aktivitas']);
         }

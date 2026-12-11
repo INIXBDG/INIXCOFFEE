@@ -208,10 +208,17 @@ class apiController extends Controller
         ]);
     }
 
-    public function getPerusahaanall()
+    public function getPerusahaanall(Request $request)
     {
         $user = auth()->user();
-        $perusahaanQuery = Perusahaan::with('karyawan')->withCount('rkms', 'peserta', 'contacts', 'peluang');
+        $baseQuery = Perusahaan::query()->select([
+            'id',
+            'nama_perusahaan',
+            'kategori_perusahaan',
+            'lokasi',
+            'sales_key',
+            'status',
+        ]);
 
         if ($user) {
             $allowedFullAccessRoles = [
@@ -226,17 +233,200 @@ class apiController extends Controller
                 'Adm Sales',
             ];
 
-            if ($user->id_sales !== 'VN' && !in_array($user->jabatan, $allowedFullAccessRoles)) {
-                $perusahaanQuery->where('sales_key', $user->id_sales);
+            if ($user->id_sales !== 'VN' && !in_array($user->jabatan, $allowedFullAccessRoles, true)) {
+                $baseQuery->where('sales_key', $user->id_sales);
             }
         }
 
-        $perusahaan = $perusahaanQuery->get();
+        // Helper untuk melampirkan 4 count & status duplikat dalam batch GROUP BY (menghindari dependent subquery VARCHAR=BIGINT)
+        $attachMetrics = function ($collection) {
+            if ($collection->isEmpty()) {
+                return $collection;
+            }
+
+            $ids = $collection->pluck('id')->all();
+            $strIds = array_map('strval', $ids);
+
+            $rkmCounts = DB::table('r_k_m_s')
+                ->whereNull('deleted_at')
+                ->whereIn('perusahaan_key', $strIds)
+                ->select('perusahaan_key', DB::raw('COUNT(*) as cnt'))
+                ->groupBy('perusahaan_key')
+                ->pluck('cnt', 'perusahaan_key');
+
+            $pesertaCounts = DB::table('pesertas')
+                ->whereIn('perusahaan_key', $strIds)
+                ->select('perusahaan_key', DB::raw('COUNT(*) as cnt'))
+                ->groupBy('perusahaan_key')
+                ->pluck('cnt', 'perusahaan_key');
+
+            $contactCounts = DB::table('contacts')
+                ->whereIn('id_perusahaan', $ids)
+                ->select('id_perusahaan', DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_perusahaan')
+                ->pluck('cnt', 'id_perusahaan');
+
+            $peluangCounts = DB::table('peluangs')
+                ->whereIn('id_contact', $ids)
+                ->select('id_contact', DB::raw('COUNT(*) as cnt'))
+                ->groupBy('id_contact')
+                ->pluck('cnt', 'id_contact');
+
+            $names = $collection->pluck('nama_perusahaan')->filter()->unique()->values()->all();
+            $duplicateLowerNames = [];
+            if (!empty($names)) {
+                $dupRows = DB::table('perusahaans')
+                    ->whereNull('deleted_at')
+                    ->whereIn('nama_perusahaan', $names)
+                    ->selectRaw('LOWER(nama_perusahaan) as lname, COUNT(*) as cnt')
+                    ->groupBy(DB::raw('LOWER(nama_perusahaan)'))
+                    ->havingRaw('COUNT(*) > 1')
+                    ->pluck('cnt', 'lname');
+
+                foreach ($dupRows as $lname => $cnt) {
+                    $duplicateLowerNames[(string) $lname] = true;
+                }
+            }
+
+            return $collection->map(function ($item) use (
+                $rkmCounts,
+                $pesertaCounts,
+                $contactCounts,
+                $peluangCounts,
+                $duplicateLowerNames
+            ) {
+                $idStr = (string) $item->id;
+                $lowerName = mb_strtolower((string) $item->nama_perusahaan);
+
+                return [
+                    'id' => $item->id,
+                    'nama_perusahaan' => $item->nama_perusahaan,
+                    'kategori_perusahaan' => $item->kategori_perusahaan,
+                    'lokasi' => $item->lokasi,
+                    'sales_key' => $item->sales_key,
+                    'status' => $item->status,
+                    'rkms_count' => (int) ($rkmCounts[$idStr] ?? 0),
+                    'peserta_count' => (int) ($pesertaCounts[$idStr] ?? 0),
+                    'contacts_count' => (int) ($contactCounts[$item->id] ?? 0),
+                    'peluang_count' => (int) ($peluangCounts[$item->id] ?? 0),
+                    'isDuplicate' => isset($duplicateLowerNames[$lowerName]),
+                ];
+            })->values();
+        };
+
+        // Mode Select2 AJAX untuk modal Merge Duplikat (ringan, tidak render ribuan <option>)
+        if ($request->input('mode') === 'merge') {
+            $term = trim((string) $request->input('q', ''));
+            $page = max(1, (int) $request->input('page', 1));
+            $perPage = 30;
+            $mergeQuery = clone $baseQuery;
+
+            if ($term === '') {
+                $dupNames = DB::table('perusahaans')
+                    ->whereNull('deleted_at')
+                    ->selectRaw('LOWER(nama_perusahaan) as lname')
+                    ->groupBy(DB::raw('LOWER(nama_perusahaan)'))
+                    ->havingRaw('COUNT(*) > 1')
+                    ->pluck('lname')
+                    ->all();
+
+                if (empty($dupNames)) {
+                    return response()->json(['results' => [], 'pagination' => ['more' => false]]);
+                }
+
+                $mergeQuery->whereIn(DB::raw('LOWER(nama_perusahaan)'), $dupNames);
+            } else {
+                $mergeQuery->where(function ($q) use ($term) {
+                    $q->where('nama_perusahaan', 'like', "%{$term}%")
+                        ->orWhere('lokasi', 'like', "%{$term}%")
+                        ->orWhere('sales_key', 'like', "%{$term}%");
+                });
+            }
+
+            $total = (clone $mergeQuery)->count();
+            $rows = $mergeQuery
+                ->orderBy('nama_perusahaan', 'asc')
+                ->skip(($page - 1) * $perPage)
+                ->take($perPage)
+                ->get();
+
+            $enriched = $attachMetrics($rows);
+            $results = $enriched->map(function ($item) {
+                $textLokasi = $item['lokasi'] ? ' - ' . $item['lokasi'] : '';
+                $sales = $item['sales_key'] ?: '';
+                $counts = sprintf(
+                    ' (RKM: %d, Peserta: %d, Contact: %d, Peluang: %d)',
+                    $item['rkms_count'],
+                    $item['peserta_count'],
+                    $item['contacts_count'],
+                    $item['peluang_count']
+                );
+
+                return [
+                    'id' => $item['id'],
+                    'text' => $item['nama_perusahaan'] . ' - ' . $sales . $textLokasi . $counts,
+                    'isDuplicate' => $item['isDuplicate'],
+                ];
+            })->values();
+
+            return response()->json([
+                'results' => $results,
+                'pagination' => ['more' => ($page * $perPage) < $total],
+            ]);
+        }
+
+        // Mode Server-Side DataTables (ketika parameter `draw` dikirim)
+        if ($request->has('draw')) {
+            $recordsTotal = (clone $baseQuery)->count();
+
+            $filteredQuery = clone $baseQuery;
+            $searchValue = trim((string) $request->input('search.value', ''));
+            if ($searchValue !== '') {
+                $filteredQuery->where(function ($q) use ($searchValue) {
+                    $q->where('nama_perusahaan', 'like', "%{$searchValue}%")
+                        ->orWhere('kategori_perusahaan', 'like', "%{$searchValue}%")
+                        ->orWhere('lokasi', 'like', "%{$searchValue}%")
+                        ->orWhere('sales_key', 'like', "%{$searchValue}%");
+                });
+                $recordsFiltered = (clone $filteredQuery)->count();
+            } else {
+                $recordsFiltered = $recordsTotal;
+            }
+
+            $sortableColumns = [
+                1 => 'nama_perusahaan',
+                2 => 'kategori_perusahaan',
+                3 => 'lokasi',
+                4 => 'sales_key',
+            ];
+            $orderColIdx = (int) $request->input('order.0.column', 1);
+            $orderDir = strtolower((string) $request->input('order.0.dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+            $orderCol = $sortableColumns[$orderColIdx] ?? 'nama_perusahaan';
+            $filteredQuery->orderBy($orderCol, $orderDir);
+
+            $start = max(0, (int) $request->input('start', 0));
+            $length = (int) $request->input('length', 25);
+            if ($length > 0) {
+                $filteredQuery->skip($start)->take(min($length, 500));
+            }
+
+            $rows = $filteredQuery->get();
+
+            return response()->json([
+                'draw' => (int) $request->input('draw', 1),
+                'recordsTotal' => $recordsTotal,
+                'recordsFiltered' => $recordsFiltered,
+                'data' => $attachMetrics($rows),
+            ]);
+        }
+
+        // Fallback backward-compatible (tanpa parameter `draw`) tetap ringan tanpa PII dump & tanpa correlated subquery
+        $rows = $baseQuery->orderBy('nama_perusahaan', 'asc')->get();
 
         return response()->json([
             'success' => true,
             'message' => 'List perusahaan',
-            'data' => $perusahaan
+            'data' => $attachMetrics($rows),
         ]);
     }
 

@@ -152,12 +152,19 @@
     }
 
     $(document).ready(function(){
+        var esc = window.escapeHtml || function(v) {
+            if (v === null || v === undefined) return '';
+            return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        };
+
         $('#registrasitable').DataTable({
             "processing": true,
-            "serverSide": true, // Aktifkan Server-Side Processing
-            "dom": 'Bfrtip',
+            "serverSide": true,
+            "searchDelay": 350,
+            "pageLength": 25,
+            "lengthMenu": [[10, 25, 50, 100], [10, 25, 50, 100]],
+            "dom": 'Blfrtip',
             "buttons": [
-                // (Konfigurasi tombol export Anda tetap sama)
                 {
                     extend: 'excel',
                     text: 'Export to Excel',
@@ -172,7 +179,7 @@
                     customize: function(doc) {
                         doc.content[1].table.widths = ['*', '*', '*', '*', '*', '*'];
                         doc.content.splice(0, 1, {
-                            text: 'Inixindo E-Office Data Peserta',
+                            text: 'Inixindo E-Office Data Registrasi',
                             fontSize: 12, alignment: 'center', margin: [0, 0, 0, 12]
                         });
                     }
@@ -180,30 +187,24 @@
             ],
             "ajax": {
                 "url": "{{ route('getRegistrasiall') }}",
-                "type": "GET",
-                // "beforeSend": function () {
-                //     $('#loadingModal').modal('show');
-                // },
-                // "complete": function () {
-                //     setTimeout(() => { $('#loadingModal').modal('hide'); }, 500);
-                // }
+                "type": "GET"
             },
             "columns": [
-                { "data": "nama_peserta" },
-                { "data": "nama_perusahaan" },
-                { "data": "nama_materi" },
-                { "data": "periode" },
-                { "data": "id_instruktur" },
-                { "data": "id_sales" },
+                { "data": "nama_peserta", "orderable": false, "render": $.fn.dataTable.render.text() },
+                { "data": "nama_perusahaan", "orderable": false, "render": $.fn.dataTable.render.text() },
+                { "data": "nama_materi", "orderable": false, "render": $.fn.dataTable.render.text() },
+                { "data": "periode", "orderable": false, "render": $.fn.dataTable.render.text() },
+                { "data": "id_instruktur", "render": $.fn.dataTable.render.text() },
+                { "data": "id_sales", "render": $.fn.dataTable.render.text() },
                 {
                     "data": "nama_souvenir",
                     "render": function(data, type, row) {
                         if (data) {
-                            return data;
+                            return esc(data);
                         } else {
                             var actionBtn = '-';
                             @can('Edit Registrasi')
-                            actionBtn = '<button type="button" class="btn btn-sm btn-primary py-0 px-2" style="font-size: 12px;" onclick="addSouvenir(' + row.id + ', ' + row.id_rkm + ')">+ Souvenir</button>';
+                            actionBtn = '<button type="button" class="btn btn-sm btn-primary py-0 px-2" style="font-size: 12px;" onclick="addSouvenir(' + Number(row.id) + ', ' + Number(row.id_rkm) + ')">+ Souvenir</button>';
                             @endcan
                             return actionBtn;
                         }
@@ -217,7 +218,7 @@
                         var actions = "";
                         @if (auth()->user()->can('Edit Registrasi') || auth()->user()->can('Delete Registrasi'))
                             actions += '<div class="dropdown">';
-                            actions += '<button class="btn dropdown-toggle" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown">Actions</button>';
+                            actions += '<button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown">Actions</button>';
                             actions += '<div class="dropdown-menu">';
                             @can('Edit Registrasi')
                             actions += '<a class="dropdown-item" href="{{ url('/registrasi') }}/' + row.id + '/edit">Edit</a>';
@@ -234,7 +235,7 @@
                     "orderable": false
                 },
             ],
-            "order": [[7, 'desc']] // Urutkan default berdasarkan created_at
+            "order": [[7, 'desc']]
         });
     });
 </script>

@@ -44,17 +44,92 @@
         }
     }
 
-    function initLogoutConfirm() {
-        const logoutLink = document.getElementById('logout-link');
-        if (!logoutLink || logoutLink.dataset.boundLogout === 'true') return;
-        logoutLink.dataset.boundLogout = 'true';
+    let isLoggingOut = false;
 
-        logoutLink.addEventListener('click', function (e) {
-            e.preventDefault();
-            if (typeof Swal === 'undefined') {
-                document.getElementById('logout-form')?.submit();
+    async function submitLogoutSafely() {
+        if (isLoggingOut) return;
+        isLoggingOut = true;
+
+        const form = document.getElementById('logout-form');
+        if (!form) {
+            window.location.replace('/login');
+            return;
+        }
+
+        document.querySelectorAll('#logout-link, #logoutButton, [data-logout-trigger]').forEach(function (el) {
+            el.setAttribute('aria-disabled', 'true');
+            el.style.pointerEvents = 'none';
+            if ('disabled' in el) {
+                el.disabled = true;
+            }
+        });
+
+        try {
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const timeoutId = controller ? setTimeout(function () { controller.abort(); }, 4000) : null;
+
+            const response = await fetch('/csrf-token', {
+                method: 'GET',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: controller ? controller.signal : undefined,
+            });
+
+            if (timeoutId) clearTimeout(timeoutId);
+
+            if (
+                response.status === 401 ||
+                (response.redirected && response.url && response.url.includes('/login'))
+            ) {
+                window.location.replace('/login');
                 return;
             }
+
+            if (response.ok) {
+                const contentType = response.headers.get('content-type') || '';
+                if (contentType.includes('application/json')) {
+                    const data = await response.json();
+                    if (data && data.token) {
+                        const tokenInput = form.querySelector('input[name="_token"]');
+                        if (tokenInput) {
+                            tokenInput.value = data.token;
+                        }
+                        const metaToken = document.querySelector('meta[name="csrf-token"]');
+                        if (metaToken) {
+                            metaToken.setAttribute('content', data.token);
+                        }
+                    }
+                }
+            }
+        } catch (_err) {
+            // Lanjutkan submit form secara normal; backend Handler juga menangani 419 bila sesi sudah berakhir.
+        }
+
+        HTMLFormElement.prototype.submit.call(form);
+    }
+
+    function initLogoutConfirm() {
+        if (window.__inixLogoutHandlerBound) return;
+        window.__inixLogoutHandlerBound = true;
+
+        document.addEventListener('click', function (e) {
+            const trigger = e.target?.closest?.('#logout-link, #logoutButton, [data-logout-trigger]');
+            if (!trigger) return;
+
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
+            if (isLoggingOut) return;
+
+            if (typeof Swal === 'undefined') {
+                submitLogoutSafely();
+                return;
+            }
+
             Swal.fire({
                 title: 'Apakah Anda yakin?',
                 text: 'Anda akan keluar dari aplikasi',
@@ -72,7 +147,7 @@
                 },
             }).then(function (result) {
                 if (result.isConfirmed) {
-                    document.getElementById('logout-form')?.submit();
+                    submitLogoutSafely();
                 }
             });
         });

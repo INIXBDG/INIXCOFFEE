@@ -429,3 +429,9 @@ html {
         opacity: 1;
     }
 }
+
+#logout-link {
+    position: relative;
+    z-index: 1001;
+    cursor: pointer;
+}

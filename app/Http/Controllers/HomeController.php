@@ -6,8 +6,10 @@ use App\Models\AbsensiKaryawan;
 use App\Models\LeadProject;
 use App\Models\notif;
 use App\Models\target;
+use App\Models\YearMapping;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class HomeController extends Controller
@@ -55,7 +57,15 @@ class HomeController extends Controller
 
     public function dashboardPartial()
     {
-        return view('partials.dashboard');
+        $year = now()->year;
+        $yearMappings = Cache::remember("dashboard:year_mappings:{$year}", now()->addMinutes(10), function () use ($year) {
+            return YearMapping::select(['id', 'month', 'theme'])
+                ->where('year', $year)
+                ->orderBy('month')
+                ->get();
+        });
+
+        return view('partials.dashboard', compact('yearMappings'));
     }
 
     public function keepAlive(): JsonResponse
@@ -105,7 +115,7 @@ class HomeController extends Controller
         $targetdatabase = target::where('quartal', 'All')->where('tahun', $tahun)->first();
         $target = $targetdatabase ? (int) $targetdatabase->target : 0;
 
-        $totalSales = $this->getTotalSales($tahun); // Ambil total sales berdasarkan tahun
+        $totalSales = (float) ($this->getTotalSales($tahun) ?? 0); // Ambil total sales berdasarkan tahun
 
         // Check if $target exists and has a non-zero target value
         if ($target) {

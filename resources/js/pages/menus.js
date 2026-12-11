@@ -233,20 +233,182 @@ function getMenusConfig() {
     return window.menusConfig || {};
 }
 
+const loadingModalState = {
+    isVisibleTarget: false,
+    isTransitioning: false,
+    fallbackTimer: null,
+};
+
+function getLoadingModalElement() {
+    return document.getElementById('loadingModal');
+}
+
+function getLoadingModalInstance() {
+    const el = getLoadingModalElement();
+    if (!el || typeof window.bootstrap === 'undefined' || !window.bootstrap.Modal) {
+        return null;
+    }
+    return (
+        window.bootstrap.Modal.getInstance(el) ||
+        new window.bootstrap.Modal(el, {
+            backdrop: 'static',
+            keyboard: false,
+        })
+    );
+}
+
+function cleanupOrphanedBackdrops() {
+    const otherOpenModals = document.querySelectorAll('.modal.show:not(#loadingModal)');
+    if (otherOpenModals.length === 0) {
+        document.querySelectorAll('.modal-backdrop').forEach(function (backdrop) {
+            backdrop.remove();
+        });
+        document.body.classList.remove('modal-open');
+        document.body.style.overflow = '';
+        document.body.style.paddingRight = '';
+    }
+}
+
+function forceCleanupLoadingModal() {
+    const el = getLoadingModalElement();
+    if (!el) return;
+
+    const modal = getLoadingModalInstance();
+    if (modal) {
+        modal._isTransitioning = false;
+        if (modal._isShown) {
+            try {
+                modal.hide();
+            } catch (e) {
+                // Fallback manual cleanup below
+            }
+        }
+        modal._isShown = false;
+    }
+
+    el.classList.remove('show');
+    el.style.display = 'none';
+    el.setAttribute('aria-hidden', 'true');
+    el.removeAttribute('aria-modal');
+    el.removeAttribute('role');
+    cleanupOrphanedBackdrops();
+}
+
+function bindLoadingModalEvents() {
+    const el = getLoadingModalElement();
+    if (!el || el.dataset.loadingBound === '1') return;
+    el.dataset.loadingBound = '1';
+
+    el.addEventListener('show.bs.modal', function () {
+        loadingModalState.isTransitioning = true;
+    });
+
+    el.addEventListener('shown.bs.modal', function () {
+        loadingModalState.isTransitioning = false;
+        if (!loadingModalState.isVisibleTarget) {
+            const modal = getLoadingModalInstance();
+            if (modal) {
+                modal.hide();
+            } else {
+                forceCleanupLoadingModal();
+            }
+        }
+    });
+
+    el.addEventListener('hide.bs.modal', function () {
+        loadingModalState.isTransitioning = true;
+    });
+
+    el.addEventListener('hidden.bs.modal', function () {
+        loadingModalState.isTransitioning = false;
+        clearTimeout(loadingModalState.fallbackTimer);
+        if (loadingModalState.isVisibleTarget) {
+            const modal = getLoadingModalInstance();
+            if (modal) {
+                modal.show();
+            }
+        } else {
+            cleanupOrphanedBackdrops();
+        }
+    });
+}
+
+function showLoadingModal() {
+    bindLoadingModalEvents();
+    clearTimeout(loadingModalState.fallbackTimer);
+    loadingModalState.isVisibleTarget = true;
+
+    const modal = getLoadingModalInstance();
+    if (!modal) {
+        $('#loadingModal').modal('show');
+        return;
+    }
+
+    if (loadingModalState.isTransitioning || modal._isTransitioning) {
+        return;
+    }
+
+    if (!modal._isShown) {
+        modal.show();
+    }
+}
+
+function hideLoadingModal() {
+    bindLoadingModalEvents();
+    loadingModalState.isVisibleTarget = false;
+    clearTimeout(loadingModalState.fallbackTimer);
+
+    const modal = getLoadingModalInstance();
+    if (!modal) {
+        $('#loadingModal').modal('hide');
+        forceCleanupLoadingModal();
+        return;
+    }
+
+    if (!loadingModalState.isTransitioning && !modal._isTransitioning) {
+        if (modal._isShown) {
+            modal.hide();
+        } else {
+            forceCleanupLoadingModal();
+        }
+    }
+
+    // Safety net jika transitionend tidak ter-trigger (mis. background tab / reduced motion)
+    loadingModalState.fallbackTimer = setTimeout(function () {
+        if (!loadingModalState.isVisibleTarget) {
+            const el = getLoadingModalElement();
+            const stillVisible =
+                el && (el.classList.contains('show') || el.style.display === 'block');
+            const hasOrphanBackdrop =
+                document.querySelectorAll('.modal.show:not(#loadingModal)').length === 0 &&
+                document.querySelector('.modal-backdrop') !== null;
+
+            if (stillVisible || hasOrphanBackdrop) {
+                forceCleanupLoadingModal();
+            }
+        }
+    }, 600);
+}
+
 function showPane(selector, callback) {
+    const $target = $(selector);
+    if ($target.hasClass('show') && $target.hasClass('active')) {
+        if (callback) callback();
+        return;
+    }
     $('#pills-tabContent > .tab-pane.show')
         .fadeOut(100)
         .promise()
         .done(function () {
             $('#pills-tabContent > .tab-pane').removeClass('show active');
-            $(selector).stop(true, true).fadeIn(100).addClass('show active');
+            $target.stop(true, true).fadeIn(100).addClass('show active');
             if (callback) callback();
         });
 }
 
 function finishLoading() {
     isLoading = false;
-    $('#loadingModal').modal('hide');
+    hideLoadingModal();
     $('#pills-dashboard-tab').prop('disabled', false);
 }
 
@@ -258,40 +420,49 @@ function loadDashboard() {
     }
     isLoading = true;
     $('#pills-dashboard-tab').prop('disabled', true);
-    $('#loadingModal').modal('show');
+    showLoadingModal();
 
-    return new Promise(function (resolve, reject) {
-        const $contentContainer = $('#dashboard-content');
-        $.ajax({
-            url: '/partials/dashboard',
-            type: 'GET',
-            dataType: 'html',
-        })
-            .done(function (html) {
+    const $contentContainer = $('#dashboard-content');
+    const needsPartialHtml =
+        $contentContainer.length > 0 && $contentContainer.children().length === 0;
+
+    const htmlPromise = needsPartialHtml
+        ? Promise.resolve(
+              $.ajax({
+                  url: '/partials/dashboard',
+                  type: 'GET',
+                  dataType: 'html',
+              })
+          )
+        : Promise.resolve(null);
+
+    return Promise.all([htmlPromise, import('./dashboard.js')])
+        .then(function ([html]) {
+            if (html !== null && $contentContainer.length > 0) {
                 $contentContainer.html(html);
-                import('./dashboard.js')
-                    .then(function () {
-                        if (typeof window.initializeYearlySales === 'function') {
-                            window.initializeYearlySales();
-                        }
-                        isLoaded = true;
-                        finishLoading();
-                        showPane('#pills-dashboard');
-                        resolve({ status: 'loaded' });
-                    })
-                    .catch(function (err) {
-                        console.error('Failed loading dashboard chunk:', err);
-                        $contentContainer.append('<p>Terjadi kesalahan saat memuat dashboard.</p>');
-                        finishLoading();
-                        reject(new Error('getScript_failed'));
-                    });
-            })
-            .fail(function () {
-                $contentContainer.html('<p>Terjadi kesalahan saat memuat dashboard.</p>');
-                finishLoading();
-                reject(new Error('ajax_failed'));
-            });
-    });
+            }
+            if (typeof window.initDashboardPage === 'function') {
+                window.initDashboardPage();
+            } else if (typeof window.initializeYearlySales === 'function') {
+                window.initializeYearlySales();
+            }
+            isLoaded = true;
+            showPane('#pills-dashboard');
+            return { status: 'loaded' };
+        })
+        .catch(function (err) {
+            console.error('Failed loading dashboard:', err);
+            if ($contentContainer.length > 0) {
+                $contentContainer.html(
+                    '<div class="alert alert-danger m-3">Terjadi kesalahan saat memuat dashboard. Silakan coba lagi.</div>'
+                );
+            }
+            showPane('#pills-dashboard');
+            throw err;
+        })
+        .finally(function () {
+            finishLoading();
+        });
 }
 
 function cekjabatan() {
@@ -304,9 +475,9 @@ function cekjabatan() {
     } else {
         showPane('#pills-home');
         setTimeout(function () {
-            $('#loadingModal').modal('hide');
+            hideLoadingModal();
             $('#modalPemberitahuan').modal('show');
-        }, 1000);
+        }, 400);
     }
 }
 
@@ -660,20 +831,12 @@ $(document).ready(function () {
     const cfg = getMenusConfig();
 
     $('#pills-home-tab').on('click', function () {
-        $('#loadingModal').modal('show');
         showPane('#pills-home');
         cekip();
-        setTimeout(function () {
-            $('#loadingModal').modal('hide');
-        }, 1000);
     });
 
     $('#pills-admin-tab').on('click', function () {
-        $('#loadingModal').modal('show');
         showPane('#pills-admin');
-        setTimeout(function () {
-            $('#loadingModal').modal('hide');
-        }, 1000);
     });
 
     $('#pills-dashboard-tab').on('click', function () {
@@ -725,7 +888,6 @@ $(document).ready(function () {
     if ($('#pills-uptime-presentase').hasClass('show') && $('#pills-uptime-presentase').hasClass('active')) {
         loadUptimePercentage();
     }
-    setTimeout(loadUptimePercentage, 500);
 
     $(document).on('click', '.btn-absen', function () {
         if (typeof Webcam === 'undefined') return;
@@ -840,6 +1002,8 @@ Object.assign(window, {
     updateButtonStatus,
     loadDashboard,
     loadUptimePercentage,
+    showLoadingModal,
+    hideLoadingModal,
     cekjabatan,
     cekip,
     hitungShift,

@@ -503,8 +503,9 @@ class ActivityLogBackupAndRetentionTest extends TestCase
             totalRows: 156,
         );
 
-        // Request 0 = addTable, Request 1 = autoResizeDimensions, Request 2..4 = capped widths (URL, User Agent, Detail)
-        $this->assertCount(5, $requests);
+        // Request 0 = addTable, Request 1 = autoResizeDimensions, Request 2..4 = capped widths (URL, User Agent, Detail),
+        // Request 5 = updateSheetProperties (freeze header baris 1, kolom 0)
+        $this->assertCount(6, $requests);
 
         $table = $requests[0]->getAddTable()->getTable();
         $this->assertSame('Activity_2026_10', $table->getName());
@@ -518,6 +519,17 @@ class ActivityLogBackupAndRetentionTest extends TestCase
         $this->assertSame('DOUBLE', $cols[0]->getColumnType()); // ID
         $this->assertSame('TEXT', $cols[1]->getColumnType());   // Waktu
 
+        $freezeReq = $requests[5]->getUpdateSheetProperties();
+        $this->assertNotNull($freezeReq);
+        $this->assertSame('gridProperties.frozenRowCount,gridProperties.frozenColumnCount', $freezeReq->getFields());
+        $this->assertSame(12345, $freezeReq->getProperties()->getSheetId());
+        $this->assertSame(1, $freezeReq->getProperties()->getGridProperties()->getFrozenRowCount());
+        $this->assertSame(0, $freezeReq->getProperties()->getGridProperties()->getFrozenColumnCount());
+
+        $unfreezeReq = $writer->buildFreezeHeaderRequest(12345, -5, -2)->getUpdateSheetProperties();
+        $this->assertSame(0, $unfreezeReq->getProperties()->getGridProperties()->getFrozenRowCount());
+        $this->assertSame(0, $unfreezeReq->getProperties()->getGridProperties()->getFrozenColumnCount());
+
         $uptimeHeaders = $formatter->headersFor(ActivityLogBackup::TYPE_UPTIME);
         $uptimeReqs = $writer->buildTableBatchRequests(
             sheetId: 67890,
@@ -529,6 +541,12 @@ class ActivityLogBackupAndRetentionTest extends TestCase
         $uptimeCols = $uptimeReqs[0]->getAddTable()->getTable()->getColumnProperties();
         $this->assertSame('DOUBLE', $uptimeCols[0]->getColumnType()); // ID
         $this->assertSame('DOUBLE', $uptimeCols[6]->getColumnType()); // Response Time (ms)
+
+        $uptimeFreezeReq = end($uptimeReqs)->getUpdateSheetProperties();
+        $this->assertNotNull($uptimeFreezeReq);
+        $this->assertSame(67890, $uptimeFreezeReq->getProperties()->getSheetId());
+        $this->assertSame(1, $uptimeFreezeReq->getProperties()->getGridProperties()->getFrozenRowCount());
+        $this->assertSame(0, $uptimeFreezeReq->getProperties()->getGridProperties()->getFrozenColumnCount());
     }
 
     public function test_artisan_command_archive_activity_dry_run_succeeds(): void

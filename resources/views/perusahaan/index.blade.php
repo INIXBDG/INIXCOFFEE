@@ -2,7 +2,7 @@
 
 @section('content')
 <div class="container-fluid">
-    <div class="modal fade" id="loadingModal" tabindex="-1" aria-labelledby="spinnerModalLabel" aria-hidden="true">
+    <div class="modal fade" id="loadingModal" tabindex="-1" aria-labelledby="spinnerModalLabel" data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="cube">
                 <div class="cube_item cube_x"></div>
@@ -139,245 +139,201 @@
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
     $(document).ready(function(){
-        // Pengaturan CSRF Token untuk AJAX
         $.ajaxSetup({
             headers: {
                 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
             }
         });
 
-        var idSales = "{{ auth()->user()->id_sales }}";
-        var tableIndex = 1;
-        if(idSales == 'VN'){
-                var idSales = "";
-            }
-            var table = $('#perusahaantable').DataTable({
-                "dom": 'Bfrtip',
-                "buttons": [
-                            {
-                                extend: 'excel',
-                                text: 'Export to Excel',
-                                exportOptions: {
-                                    columns: [ 1, 2, 3, 4 ]
-                                },
-                                filename: 'Inixindo E-office Data Perusahaan',
-                            },
-                            {
-                                extend: 'pdf',
-                                text: 'Export to PDF',
-                                exportOptions: {
-                                    columns: [ 1, 2, 3, 4 ]
-                                },
-                                filename: 'Inixindo E-office Data Perusahaan',
-                                customize: function(doc) {
-                                    doc.content[1].table.widths = ['*', '*', '*', '*'];
-                                    doc.content.splice(0, 1, {
-                                        text: 'Inixindo E-Office Data Perusahaan',
-                                        fontSize: 12,
-                                        alignment: 'center',
-                                        margin: [0, 0, 0, 12]
-                                    });
-                                    doc['footer'] = function(currentPage, pageCount) {
-                                        return {
-                                            text: 'Data Perusahaan ' + currentPage.toString() + ' of ' + pageCount,
-                                            alignment: 'center',
-                                            margin: [0, 0, 0, 12]
-                                        };
-                                    };
-                                }
-                            }
-                ],
-                "ajax": {
-                    "url": "{{ route('getPerusahaanall') }}",
-                    "type": "GET",
-                    "dataSrc": function (json) {
-                        let perusahaanNames = {};
-                        json.data.forEach(item => {
-                            let normalizedName = item.nama_perusahaan.toLowerCase();
-                            if (perusahaanNames[normalizedName]) {
-                                perusahaanNames[normalizedName]++;
-                            } else {
-                                perusahaanNames[normalizedName] = 1;
-                            }
-                        });
-                        
-                        json.data.forEach(item => {
-                            let normalizedName = item.nama_perusahaan.toLowerCase();
-                            item.isDuplicate = perusahaanNames[normalizedName] > 1;
-                        });
+        var esc = window.escapeHtml || function(v) {
+            if (v === null || v === undefined) return '';
+            return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        };
 
-                        return json.data;
+        // Helper modal loading aman terhadap race condition transisi Bootstrap 5
+        var loadingTargetVisible = false;
+        var loadingTransitioning = false;
+        var loadingEl = document.getElementById('loadingModal');
+        function getLoadingModal() {
+            if (!loadingEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) return null;
+            return bootstrap.Modal.getInstance(loadingEl) || new bootstrap.Modal(loadingEl, { backdrop: 'static', keyboard: false });
+        }
+        if (loadingEl) {
+            loadingEl.addEventListener('show.bs.modal', function() { loadingTransitioning = true; loadingEl.removeAttribute('inert'); });
+            loadingEl.addEventListener('shown.bs.modal', function() {
+                loadingTransitioning = false;
+                if (!loadingTargetVisible) { var m = getLoadingModal(); if (m) m.hide(); }
+            });
+            loadingEl.addEventListener('hide.bs.modal', function() { loadingTransitioning = true; });
+            loadingEl.addEventListener('hidden.bs.modal', function() {
+                loadingTransitioning = false;
+                loadingEl.setAttribute('inert', true);
+                if (loadingTargetVisible) { var m = getLoadingModal(); if (m) m.show(); }
+            });
+        }
+        function showLoading() {
+            loadingTargetVisible = true;
+            var m = getLoadingModal();
+            if (m && !loadingTransitioning && !m._isShown) m.show();
+        }
+        function hideLoading() {
+            loadingTargetVisible = false;
+            var m = getLoadingModal();
+            if (m && !loadingTransitioning && m._isShown) m.hide();
+        }
+
+        var table = $('#perusahaantable').DataTable({
+            "processing": true,
+            "serverSide": true,
+            "searchDelay": 350,
+            "pageLength": 25,
+            "lengthMenu": [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Semua']],
+            "dom": 'Blfrtip',
+            "buttons": [
+                {
+                    extend: 'excel',
+                    text: 'Export to Excel',
+                    exportOptions: {
+                        columns: [ 1, 2, 3, 4 ]
                     },
-                    "beforeSend": function () {
-                        $('#loadingModal').modal('show');
-                        $('#loadingModal').on('show.bs.modal', function () {
-                            $('#loadingModal').removeAttr('inert');
+                    filename: 'Inixindo E-office Data Perusahaan',
+                },
+                {
+                    extend: 'pdf',
+                    text: 'Export to PDF',
+                    exportOptions: {
+                        columns: [ 1, 2, 3, 4 ]
+                    },
+                    filename: 'Inixindo E-office Data Perusahaan',
+                    customize: function(doc) {
+                        doc.content[1].table.widths = ['*', '*', '*', '*'];
+                        doc.content.splice(0, 1, {
+                            text: 'Inixindo E-Office Data Perusahaan',
+                            fontSize: 12,
+                            alignment: 'center',
+                            margin: [0, 0, 0, 12]
                         });
-                    },
-                    "complete": function () {
-                        setTimeout(() => {
-                            $('#loadingModal').modal('hide');
-                            $('#loadingModal').on('hidden.bs.modal', function () {
-                                $('#loadingModal').attr('inert', true);
-                            });
-                        }, 1000);
+                        doc['footer'] = function(currentPage, pageCount) {
+                            return {
+                                text: 'Data Perusahaan ' + currentPage.toString() + ' of ' + pageCount,
+                                alignment: 'center',
+                                margin: [0, 0, 0, 12]
+                            };
+                        };
+                    }
+                }
+            ],
+            "ajax": {
+                "url": "{{ route('getPerusahaanall') }}",
+                "type": "GET"
+            },
+            "columns": [
+                {
+                    "data": null,
+                    "orderable": false,
+                    "searchable": false,
+                    "render": function(data, type, row, meta) {
+                        return meta.settings._iDisplayStart + meta.row + 1;
                     }
                 },
-                "columns": [
-                    { "data": null },
-                    { 
-                        "data": "nama_perusahaan",
-                        "render": function(data, type, row) {
-                            // Ekstraksi nilai perhitungan dari properti objek
-                            var countKaryawan = row.karyawan_count || 0;
-                            var countRkms = row.rkms_count || 0;
-                            var countPeserta = row.peserta_count || 0;
-                            var countContacts = row.contacts_count || 0;
-                            var countPeluang = row.peluang_count || 0;
-
-                            // Format tampilan jumlah data
-                            var countBadge = `<br><small class="text-muted">
-                                [Karyawan: ${countKaryawan}] 
-                                [RKM: ${countRkms}] 
-                                [Peserta: ${countPeserta}] 
-                                [Contact: ${countContacts}] 
-                                [Peluang: ${countPeluang}]
-                            </small>`;
-
-                            // Evaluasi status duplikat
-                            var safeNama = window.escapeHtml(data);
-                            if (row.isDuplicate) {
-                                return `<span class="text-danger fw-bold">${safeNama} (Duplikat)</span>` + countBadge;
-                            } else {
-                                return `<span class="fw-bold">${safeNama}</span>` + countBadge;
-                            }
+                {
+                    "data": "nama_perusahaan",
+                    "render": function(data, type, row) {
+                        var safeNama = esc(data);
+                        if (type !== 'display') {
+                            return data || '';
                         }
-                    },
-                    
-                    { "data": "kategori_perusahaan", "render": $.fn.dataTable.render.text() },
-                    { "data": "lokasi", "render": $.fn.dataTable.render.text() },
-                    { "data": "sales_key", "render": $.fn.dataTable.render.text() },
-                    {
-                        "data": null,
-                        "render": function(data, type, row) {
-                            var actions = "";
-                                actions += '@if (auth()->user()->can('Edit Perusahaan') || auth()->user()->can('Delete Perusahaan'))'
-                                actions += '<div class="dropdown">';
-                                actions += '<button class="btn dropdown-toggle" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Actions</button>';
-                                actions += '<div class="dropdown-menu" aria-labelledby="dropdownMenuButton">';
-                                actions += '<a class="dropdown-item" disabled href="{{ url('/perusahaan') }}/' + row.id + '" data-toggle="tooltip" data-placement="top" title="Detail User"><img src="{{ asset('icon/clipboard-primary.svg') }}" class=""> Detail</a>';
-                                actions += '@can('Edit Perusahaan')';
-                                actions += '<a class="dropdown-item" href="{{ url('/perusahaan') }}/' + row.id + '/edit"><img src="{{ asset('icon/edit-warning.svg') }}" class=""> Edit</a>';
-                                actions += '@endcan';
-                                actions += '@can('Delete Perusahaan')';
-                                actions += '<form onsubmit="return confirm(\'Apakah Anda Yakin ?\');" action="{{ url('/perusahaan') }}/' + row.id + '" method="POST">';
-                                actions += '@csrf';
-                                actions += '@method('DELETE')';
-                                actions += '<button type="submit" class="dropdown-item"><img src="{{ asset('icon/trash-danger.svg') }}" class=""> Hapus</button>';
-                                actions += '</form>';
-                                actions += '@endcan';
-                                actions += '</div>';
-                                actions += '</div>';
-                                actions += '@else';
-                                actions += '<div class="dropdown">';
-                                actions += '<button class="btn dropdown-toggle disabled" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Actions</button>';
-                                actions += '<div class="dropdown-menu" aria-labelledby="dropdownMenuButton">';
-                                actions += '<a class="dropdown-item" disabled href="{{ url('/perusahaan') }}/' + row.id + '" data-toggle="tooltip" data-placement="top" title="Detail User"><img src="{{ asset('icon/clipboard-primary.svg') }}" class=""> Detail</a>';
-                                actions += '</div>';
-                                actions += '</div>';
-                                actions += '@endif';
-                            return actions;
+                        var countRkms = row.rkms_count || 0;
+                        var countPeserta = row.peserta_count || 0;
+                        var countContacts = row.contacts_count || 0;
+                        var countPeluang = row.peluang_count || 0;
+
+                        var countBadge = `<br><small class="text-muted">
+                            [RKM: ${countRkms}]
+                            [Peserta: ${countPeserta}]
+                            [Contact: ${countContacts}]
+                            [Peluang: ${countPeluang}]
+                        </small>`;
+
+                        if (row.isDuplicate) {
+                            return `<span class="text-danger fw-bold">${safeNama} (Duplikat)</span>` + countBadge;
                         }
+                        return `<span class="fw-bold">${safeNama}</span>` + countBadge;
                     }
-                ],
-                "order": [[1, 'asc']],
-                "drawCallback": function(settings) {
-                    var api = this.api();
-                    var start = api.page.info().start;
-                    api.column(0, {page:'current'}).nodes().each(function(cell, i) {
-                        cell.innerHTML = start + i + 1;
-                    });
                 },
-            });
-
-        // Event listener saat modal merge dibuka
-        $('#mergeModal').on('show.bs.modal', function () {
-            var selectPrimary = $('#primary_id');
-            var selectDuplicate = $('#duplicate_id');
-            
-            // Pembersihan opsi sebelumnya
-            selectPrimary.empty().append('<option value="">Pilih Perusahaan Utama</option>');
-            selectDuplicate.empty().append('<option value="">Pilih Perusahaan Duplikat</option>');
-
-            // Mengambil semua data terkini dari DataTables
-            var tableData = table.rows().data().toArray();
-            
-            // Mengurutkan semua data berdasarkan nama perusahaan
-            tableData.sort(function(a, b) {
-                return a.nama_perusahaan.localeCompare(b.nama_perusahaan);
-            });
-
-            // Menambahkan SEMUA opsi ke dalam elemen select dengan atribut penanda duplikat
-            tableData.forEach(function(item) {
-                var countRkms = item.rkms_count || 0;
-                var countPeserta = item.peserta_count || 0;
-                var countContacts = item.contacts_count || 0;
-                var countPeluang = item.peluang_count || 0;
-
-                var textLokasi = item.lokasi ? ' - ' + item.lokasi : '';
-                var textCounts = ` (RKM: ${countRkms}, Peserta: ${countPeserta}, Contact: ${countContacts}, Peluang: ${countPeluang})`;
-                var sales = item.sales_key ? item.sales_key : '';
-                var optionText = item.nama_perusahaan + ' - ' + sales + textLokasi + textCounts;
-
-                // Inisialisasi objek Option baru
-                var optionPrimary = new Option(optionText, item.id);
-                var optionDuplicate = new Option(optionText, item.id);
-
-                // Menambahkan atribut data HTML5 untuk mengidentifikasi status duplikat
-                $(optionPrimary).attr('data-is-duplicate', item.isDuplicate ? 'true' : 'false');
-                $(optionDuplicate).attr('data-is-duplicate', item.isDuplicate ? 'true' : 'false');
-
-                selectPrimary.append(optionPrimary);
-                selectDuplicate.append(optionDuplicate);
-            });
-
-            // Definisi fungsi penyaringan (matcher) kustom untuk Select2
-            function customMatcher(params, data) {
-                // Pengecualian selalu tampil untuk opsi placeholder (value kosong)
-                if ($.trim(data.id) === '') {
-                    return data;
-                }
-
-                // Kondisi 1: Jika kotak pencarian kosong (tidak di-search)
-                if (typeof params.term === 'undefined' || $.trim(params.term) === '') {
-                    // Hanya kembalikan data jika atribut data-is-duplicate bernilai 'true'
-                    if ($(data.element).attr('data-is-duplicate') === 'true') {
-                        return data;
+                { "data": "kategori_perusahaan", "render": $.fn.dataTable.render.text() },
+                { "data": "lokasi", "render": $.fn.dataTable.render.text() },
+                { "data": "sales_key", "render": $.fn.dataTable.render.text() },
+                {
+                    "data": null,
+                    "orderable": false,
+                    "searchable": false,
+                    "render": function(data, type, row) {
+                        var actions = "";
+                        @if (auth()->user()->can('Edit Perusahaan') || auth()->user()->can('Delete Perusahaan'))
+                            actions += '<div class="dropdown">';
+                            actions += '<button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Actions</button>';
+                            actions += '<div class="dropdown-menu">';
+                            actions += '<a class="dropdown-item" href="{{ url('/perusahaan') }}/' + row.id + '" data-toggle="tooltip" data-placement="top" title="Detail Perusahaan"><img src="{{ asset('icon/clipboard-primary.svg') }}" class=""> Detail</a>';
+                            @can('Edit Perusahaan')
+                            actions += '<a class="dropdown-item" href="{{ url('/perusahaan') }}/' + row.id + '/edit"><img src="{{ asset('icon/edit-warning.svg') }}" class=""> Edit</a>';
+                            @endcan
+                            @can('Delete Perusahaan')
+                            actions += '<form onsubmit="return confirm(\'Apakah Anda Yakin ?\');" action="{{ url('/perusahaan') }}/' + row.id + '" method="POST">';
+                            actions += '@csrf';
+                            actions += '@method('DELETE')';
+                            actions += '<button type="submit" class="dropdown-item"><img src="{{ asset('icon/trash-danger.svg') }}" class=""> Hapus</button>';
+                            actions += '</form>';
+                            @endcan
+                            actions += '</div>';
+                            actions += '</div>';
+                        @else
+                            actions += '<div class="dropdown">';
+                            actions += '<button class="btn dropdown-toggle disabled" type="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Actions</button>';
+                            actions += '<div class="dropdown-menu">';
+                            actions += '<a class="dropdown-item" href="{{ url('/perusahaan') }}/' + row.id + '"><img src="{{ asset('icon/clipboard-primary.svg') }}" class=""> Detail</a>';
+                            actions += '</div>';
+                            actions += '</div>';
+                        @endif
+                        return actions;
                     }
-                    return null; // Sembunyikan opsi non-duplikat
                 }
+            ],
+            "order": [[1, 'asc']]
+        });
 
-                // Kondisi 2: Jika ada input di kotak pencarian (di-search)
-                // Lakukan pencocokan string standar (case-insensitive) pada semua data
-                if (typeof data.text === 'undefined') {
-                    return null;
-                }
-
-                if (data.text.toLowerCase().indexOf(params.term.toLowerCase()) > -1) {
-                    return data;
-                }
-
-                // Sembunyikan opsi jika string tidak cocok dengan kata kunci
-                return null; 
+        // Select2 AJAX untuk Modal Merge (default tampilkan duplikat, ketik untuk cari semua perusahaan)
+        var mergeSelectInitialized = false;
+        $('#mergeModal').on('shown.bs.modal', function () {
+            if (!mergeSelectInitialized) {
+                $('#primary_id, #duplicate_id').select2({
+                    dropdownParent: $('#mergeModal'),
+                    placeholder: "Kosong = tampilkan duplikat, atau ketik nama perusahaan...",
+                    allowClear: true,
+                    ajax: {
+                        url: "{{ route('getPerusahaanall') }}",
+                        dataType: 'json',
+                        delay: 250,
+                        data: function(params) {
+                            return {
+                                mode: 'merge',
+                                q: params.term || '',
+                                page: params.page || 1
+                            };
+                        },
+                        processResults: function(data) {
+                            return {
+                                results: data.results || [],
+                                pagination: data.pagination || { more: false }
+                            };
+                        },
+                        cache: true
+                    }
+                });
+                mergeSelectInitialized = true;
             }
-
-            // Inisialisasi Select2 dengan matcher kustom
-            $('#primary_id, #duplicate_id').select2({
-                dropdownParent: $('#mergeModal'),
-                placeholder: "Ketik untuk mencari...",
-                allowClear: true,
-                matcher: customMatcher
-            });
+            $('#primary_id').val(null).trigger('change');
+            $('#duplicate_id').val(null).trigger('change');
         });
 
         // Eksekusi proses penggabungan via AJAX
@@ -397,7 +353,7 @@
 
             if(confirm('Aksi ini akan memindahkan semua data relasi dan menghapus perusahaan duplikat secara permanen. Proses ini tidak dapat dibatalkan. Lanjutkan?')) {
                 $('#mergeModal').modal('hide');
-                $('#loadingModal').modal('show');
+                showLoading();
 
                 $.ajax({
                     url: "{{ route('perusahaan.merge') }}",
@@ -407,18 +363,18 @@
                         duplicate_id: duplicateId
                     },
                     success: function(response) {
-                        $('#loadingModal').modal('hide');
+                        hideLoading();
                         if(response.status === 'success') {
                             alert(response.message);
                             $('#formMergeData')[0].reset();
-                            table.ajax.reload();
+                            table.ajax.reload(null, false);
                         }
                     },
                     error: function(xhr) {
-                        $('#loadingModal').modal('hide');
+                        hideLoading();
                         var errorMsg = xhr.responseJSON ? xhr.responseJSON.message : 'Terjadi kesalahan internal server.';
                         alert('Kesalahan Sistem: ' + errorMsg);
-                        table.ajax.reload();
+                        table.ajax.reload(null, false);
                     }
                 });
             }

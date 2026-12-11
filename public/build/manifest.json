@@ -8,7 +8,7 @@
     "name": "vendor-realtime"
   },
   "resources/css/app.css": {
-    "file": "assets/app-NSOGMpUs.css",
+    "file": "assets/app-mrY_8JhN.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
@@ -28,7 +28,7 @@
     "isEntry": true
   },
   "resources/css/pages/menus.css": {
-    "file": "assets/menus-XIYpl9-e.css",
+    "file": "assets/menus-82c4E4QV.css",
     "src": "resources/css/pages/menus.css",
     "isEntry": true
   },
@@ -38,7 +38,7 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-BxnnrNCc.js",
+    "file": "assets/app-Bq4RRWPm.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -48,9 +48,10 @@
     ]
   },
   "resources/js/pages/dashboard.js": {
-    "file": "assets/dashboard-OJv7NQrz.js",
+    "file": "assets/dashboard-CnDD7Xgh.js",
     "name": "dashboard",
     "src": "resources/js/pages/dashboard.js",
+    "isEntry": true,
     "isDynamicEntry": true
   },
   "resources/js/pages/itsm-sla.js": {
@@ -102,7 +103,7 @@
     "isEntry": true
   },
   "resources/js/pages/menus.js": {
-    "file": "assets/menus-jqHO8w6P.js",
+    "file": "assets/menus-Dw_vMINF.js",
     "name": "menus",
     "src": "resources/js/pages/menus.js",
     "isEntry": true,
