@@ -1,4 +1,45 @@
-{{-- resources/views/office/HR/exports/attendance_pdf.blade.php --}}
+@php
+    $isDaily = $matrix['mode'] === 'matrix_daily';
+
+    $codeClass = [
+        'H' => 'c-h',
+        'L' => 'c-l',
+        'C' => 'c-c',
+        'O' => 'c-o',
+        'S' => 'c-s',
+        'Z' => 'c-z',
+        'I' => 'c-i',
+        'J' => 'c-j',
+        'P' => 'c-p',
+        'T' => 'c-t',
+        'B' => 'c-b',
+        'X' => 'c-x',
+    ];
+
+    $totalCols = [
+        'hadir' => 'H',
+        'telat' => 'L',
+        'cuti' => 'C',
+        'cuti_lainnya' => 'O',
+        'sakit' => 'S',
+        'izin_cuti' => 'Z',
+        'izin' => 'I',
+        'spj' => 'J',
+        'pending' => 'P',
+        'tidak_hadir' => 'T',
+        'tanpa_pulang' => '!',
+    ];
+
+    if ($isDaily) {
+        $nameWidth = 14;
+        $totalWidth = 2.3;
+        $dataWidth = round((100 - $nameWidth - $totalWidth * count($totalCols)) / count($matrix['days']), 3);
+    } else {
+        $nameWidth = 18;
+        $totalWidth = 6;
+        $dataWidth = round((100 - $nameWidth - $totalWidth * 2) / count($matrix['months']), 3);
+    }
+@endphp
 <!DOCTYPE html>
 <html>
 
@@ -7,29 +48,27 @@
     <title>Laporan Attendance - {{ $period }}</title>
     <style>
         @page {
-            margin: 12mm 8mm 12mm 8mm;
             size: A4 landscape;
+            margin: 10mm 8mm 12mm 8mm;
         }
 
         body {
             font-family: DejaVu Sans, sans-serif;
-            font-size: 7.5pt;
-            line-height: 1.2;
+            font-size: 7pt;
+            line-height: 1.15;
             color: #1a1a1a;
         }
 
         .header {
             text-align: center;
             border-bottom: 2px solid #2c3e50;
-            padding-bottom: 8px;
-            margin-bottom: 10px;
+            padding-bottom: 6px;
+            margin-bottom: 8px;
         }
 
         .header h1 {
             margin: 0 0 3px 0;
             font-size: 13pt;
-            font-weight: bold;
-            color: #1a1a1a;
             text-transform: uppercase;
         }
 
@@ -38,219 +77,189 @@
             color: #666;
         }
 
-        .summary-box {
-            background: #f8f9fa;
-            border: 1px solid #dee2e6;
-            padding: 6px 10px;
-            margin: 0 0 12px 0;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
+        table {
+            width: 100%;
+            border-collapse: collapse;
         }
 
-        .summary-item strong {
-            display: block;
-            font-size: 7pt;
+        .summary {
+            table-layout: fixed;
+            margin-bottom: 8px;
+        }
+
+        .summary td {
+            background: #f8f9fa;
+            border: 0.5px solid #dee2e6;
+            text-align: center;
+            padding: 4px 2px;
+        }
+
+        .summary .k {
+            font-size: 5.5pt;
             color: #666;
             text-transform: uppercase;
         }
 
-        .summary-item span {
-            font-size: 11pt;
+        .summary .v {
+            font-size: 10pt;
             font-weight: bold;
-            color: #1a1a1a;
         }
 
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 8px 0;
+        .matrix {
+            table-layout: fixed;
+        }
+
+        .matrix thead {
+            display: table-header-group;
+        }
+
+        .matrix tr {
             page-break-inside: avoid;
         }
 
-        thead {
+        .matrix th {
             background: #2c3e50;
             color: #fff;
-        }
-
-        th {
-            padding: 4px 2px;
-            text-align: center;
-            font-weight: bold;
-            font-size: 7pt;
             border: 0.5px solid #2c3e50;
-            white-space: nowrap;
-            vertical-align: middle;
-        }
-
-        th.date-col {
-            width: 16px;
-            padding: 3px 1px;
-            font-weight: normal;
-        }
-
-        th.info-col {
-            text-align: left;
-            padding: 4px 6px;
-            min-width: 80px;
-        }
-
-        th.info-col.nama {
-            width: 18%;
-        }
-
-        th.info-col.divisi {
-            width: 14%;
-        }
-
-        th.info-col.jabatan {
-            width: 14%;
-        }
-
-        th.summary-col {
-            background: #1a3a5c;
-            width: 45px;
-        }
-
-        td {
-            padding: 3px 2px;
+            padding: 3px 0;
+            font-size: 6pt;
             text-align: center;
-            border: 0.5px solid #e0e0e0;
-            font-size: 7.5pt;
             vertical-align: middle;
         }
 
-        td.info-cell {
-            text-align: left;
-            padding: 4px 6px;
-            font-size: 7.5pt;
+        .matrix th.wk {
+            background: #6b7280;
         }
 
-        td.nama {
-            font-weight: 600;
+        .matrix th.hol {
+            background: #b45309;
         }
 
-        td.divisi,
-        td.jabatan {
-            font-size: 7pt;
-            color: #555;
-            white-space: nowrap;
+        .matrix th.tot {
+            background: #1a3a5c;
+        }
+
+        .matrix td {
+            border: 0.5px solid #d1d5db;
+            padding: 2px 0;
+            font-size: 6pt;
+            text-align: center;
+            vertical-align: middle;
             overflow: hidden;
-            text-overflow: ellipsis;
         }
 
-        /* Status - MINIMALIS */
-        .hadir {
-            background: #fff;
+        .matrix th.name,
+        .matrix td.name {
+            text-align: left;
+            padding-left: 3px;
         }
 
-        .late {
-            background: #fff5f5;
-            color: #c00;
-            font-weight: 600;
+        .name .nm {
+            font-weight: bold;
+            font-size: 6.5pt;
         }
 
-        .cuti {
-            background: #fff9e6;
-            color: #996600;
+        .name .jb {
+            font-size: 5pt;
+            color: #666;
         }
 
-        .weekend {
-            background: #fff;
-            color: #bbb;
-            font-style: italic;
+        .c-h {
+            background: #ffffff;
+            color: #059669;
         }
 
-        .absent {
-            background: #fff;
-            color: #eee;
+        .c-l {
+            background: #fee2e2;
+            color: #dc2626;
+            font-weight: bold;
+        }
+
+        .c-c {
+            background: #e0f2fe;
+            color: #0284c7;
+        }
+
+        .c-o {
+            background: #cffafe;
+            color: #0891b2;
+        }
+
+        .c-s {
+            background: #ede9fe;
+            color: #7c3aed;
+        }
+
+        .c-z {
+            background: #fef9c3;
+            color: #a16207;
+        }
+
+        .c-i {
+            background: #ccfbf1;
+            color: #0d9488;
+        }
+
+        .c-j {
+            background: #e0e7ff;
+            color: #4f46e5;
+        }
+
+        .c-p {
+            background: #ffedd5;
+            color: #ea580c;
+        }
+
+        .c-t {
+            background: #e5e7eb;
+            color: #374151;
+            font-weight: bold;
+        }
+
+        .c-b {
+            background: #fef3c7;
+            color: #d97706;
+        }
+
+        .c-x {
+            background: #f3f4f6;
+            color: #999999;
+        }
+
+        .m-late {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+
+        .m-ok {
+            background: #d1fae5;
+            color: #047857;
+        }
+
+        .m-none {
+            background: #f9fafb;
+            color: #9ca3af;
         }
 
         .legend {
-            margin: 10px 0 5px 0;
-            padding: 5px 8px;
-            background: #f8f9fa;
-            border-left: 3px solid #2c3e50;
-            font-size: 7pt;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
+            margin-top: 8px;
+            page-break-inside: avoid;
         }
 
-        .legend-item {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-        }
-
-        .legend-box {
-            width: 14px;
-            height: 14px;
-            border: 0.5px solid #999;
-            display: inline-block;
-        }
-
-        .legend-box.late {
-            background: #fff5f5;
-            border-color: #c00;
-        }
-
-        .legend-box.cuti {
-            background: #fff9e6;
-            border-color: #b38f00;
-        }
-
-        .legend-box.weekend {
-            color: #bbb;
-            font-style: italic;
+        .legend span {
+            padding: 1px 4px;
+            font-size: 6.5pt;
+            border: 0.5px solid #d1d5db;
         }
 
         .signature {
-            margin-top: 25px;
+            margin-top: 20px;
             page-break-inside: avoid;
-            display: flex;
-            justify-content: flex-end;
         }
 
-        .signature-box {
+        .signature td {
             text-align: center;
-            width: 200px;
-        }
-
-        .signature-line {
-            border-top: 0.5px solid #333;
-            margin: 25px 0 3px 0;
-            padding-top: 2px;
-        }
-
-        .signature-name {
-            font-weight: bold;
-            font-size: 9pt;
-        }
-
-        .signature-title {
-            font-size: 8pt;
-            color: #555;
-        }
-
-        .page-number {
-            position: fixed;
-            bottom: 4mm;
-            right: 8mm;
-            font-size: 7pt;
-            color: #999;
-        }
-
-        .text-right {
-            text-align: right;
-        }
-
-        .bold {
-            font-weight: bold;
-        }
-
-        .muted {
-            color: #999;
+            vertical-align: top;
         }
     </style>
 </head>
@@ -261,127 +270,109 @@
         <h1>Laporan Kehadiran Karyawan</h1>
         <div class="meta">
             Periode: <strong>{{ $period }}</strong> &nbsp;|&nbsp;
-            Tipe: <strong>{{ strtoupper($periode_type) }}</strong> &nbsp;|&nbsp;
+            Tipe: <strong>{{ $isDaily ? 'HARIAN' : 'REKAP' }}</strong> &nbsp;|&nbsp;
             Dicetak: {{ $generated_at }}
         </div>
     </div>
 
-    @if (isset($analytics['summary']))
-        <div class="summary-box">
-            <div class="summary-item">
-                <strong>Attendance</strong><span>{{ $analytics['summary']['attendance_rate'] }}%</span></div>
-            <div class="summary-item">
-                <strong>Punctuality</strong><span>{{ $analytics['summary']['punctuality_rate'] }}%</span></div>
-            <div class="summary-item"><strong>Total Hadir</strong><span>{{ $analytics['summary']['hadir'] }}</span></div>
-            <div class="summary-item"><strong>Total Telat</strong><span>{{ $analytics['summary']['telat'] }}</span></div>
-            <div class="summary-item"><strong>Cuti</strong><span>{{ $analytics['summary']['cuti_sakit'] }}</span></div>
-            <div class="summary-item"><strong>Avg
-                    Telat</strong><span>{{ $analytics['summary']['avg_late_minutes'] }}'</span></div>
-        </div>
-    @endif
+    <table class="summary">
+        <tr>
+            @foreach ([
+        'Attendance' => $summary['attendance_rate'] . '%',
+        'Ketepatan Waktu' => $summary['punctuality_rate'] . '%',
+        'Hadir' => $summary['hadir'],
+        'Telat' => $summary['telat'],
+        'Rata2 Telat' => $summary['avg_late_minutes'] . ' mnt',
+        'Cuti' => $summary['cuti'] + $summary['cuti_lainnya'],
+        'Sakit' => $summary['sakit'],
+        'Izin' => $summary['izin_cuti'],
+        'Izin 3 Jam' => $summary['izin'],
+        'Tanpa Ket.' => $summary['tidak_hadir'],
+    ] as $label => $value)
+                <td>
+                    <div class="k">{{ $label }}</div>
+                    <div class="v">{{ $value }}</div>
+                </td>
+            @endforeach
+        </tr>
+    </table>
 
-    <div class="legend">
-        <div class="legend-item"><span class="legend-box"></span> Hadir</div>
-        <div class="legend-item"><span class="legend-box late"></span> Telat</div>
-        <div class="legend-item"><span class="legend-box cuti"></span> Cuti/Holiday</div>
-        <div class="legend-item"><span class="legend-box weekend">•</span> Weekend</div>
-        <div class="legend-item"><span class="legend-box absent">–</span> Tidak Absen</div>
-    </div>
-
-    <table>
+    <table class="matrix">
         <thead>
             <tr>
-                <th class="info-col nama">Nama</th>
-                <th class="info-col divisi">Divisi</th>
-                <th class="info-col jabatan">Jabatan</th>
-                @foreach ($matrix['headers'] as $header)
-                    @if (!in_array($header, ['Nama', 'Divisi', 'Jabatan', 'Total Hadir', 'Total Telat', 'Total Cuti', 'Overall Avg Late']))
-                        <th class="date-col">{{ $header }}</th>
-                    @endif
-                @endforeach
-                <th class="summary-col">Hadir</th>
-                <th class="summary-col">Telat</th>
-                <th class="summary-col">Cuti</th>
+                <th class="name" style="width: {{ $nameWidth }}%">Karyawan</th>
+                @if ($isDaily)
+                    @foreach ($matrix['days'] as $day)
+                        <th class="{{ $day['holiday'] ? 'hol' : ($day['weekend'] ? 'wk' : '') }}"
+                            style="width: {{ $dataWidth }}%">{{ $day['day'] }}</th>
+                    @endforeach
+                    @foreach ($totalCols as $short)
+                        <th class="tot" style="width: {{ $totalWidth }}%">{{ $short }}</th>
+                    @endforeach
+                @else
+                    @foreach ($matrix['months'] as $month)
+                        <th style="width: {{ $dataWidth }}%">{{ $month['label'] }}</th>
+                    @endforeach
+                    <th class="tot" style="width: {{ $totalWidth }}%">Telat (kali)</th>
+                    <th class="tot" style="width: {{ $totalWidth }}%">Telat (menit)</th>
+                @endif
             </tr>
         </thead>
         <tbody>
-            @foreach ($matrix['rows'] as $row)
+            @forelse ($matrix['rows'] as $row)
                 <tr>
-                    @foreach ($row as $i => $cell)
-                        @php
-                            if ($i === 0) {
-                                $class = 'info-cell nama';
-                                $content = $cell;
-                            } elseif ($i === 1) {
-                                $class = 'info-cell divisi';
-                                $content = $cell;
-                            } elseif ($i === 2) {
-                                $class = 'info-cell jabatan';
-                                $content = $cell;
-                            } else {
-                                if (is_string($cell)) {
-                                    switch ($cell) {
-                                        case 'H':
-                                            $class = 'hadir';
-                                            $content = '✓';
-                                            break;
-                                        case 'L':
-                                            $class = 'late';
-                                            $content = 'L';
-                                            break;
-                                        case 'Y':
-                                            $class = 'cuti';
-                                            $content = 'C';
-                                            break;
-                                        case 'X':
-                                            $class = 'weekend';
-                                            $content = '•';
-                                            break;
-                                        case '-':
-                                            $class = 'absent';
-                                            $content = '';
-                                            break;
-                                        default:
-                                            $class = 'hadir';
-                                            $content = $cell;
-                                    }
-                                } else {
-                                    $class = 'hadir bold';
-                                    $content = $cell;
-                                }
-                            }
-                        @endphp
-                        <td class="{{ $class }}">{{ $content }}</td>
-                    @endforeach
+                    <td class="name">
+                        <div class="nm">{{ $row['nama'] }}</div>
+                        <div class="jb">{{ $row['jabatan'] }} - {{ $row['divisi'] }}</div>
+                    </td>
+                    @if ($isDaily)
+                        @foreach ($row['cells'] as $cell)
+                            @php
+                                $code = $cell['code'];
+                                $text = $cell['text'] ?? ($code === 'X' ? '•' : ($code === '-' ? '' : $code));
+                            @endphp
+                            <td class="{{ $codeClass[$code] ?? '' }}">
+                                {{ $text }}{{ !empty($cell['nc']) ? '!' : '' }}</td>
+                        @endforeach
+                        @foreach ($totalCols as $key => $short)
+                            <td><strong>{{ $row['totals'][$key] }}</strong></td>
+                        @endforeach
+                    @else
+                        @foreach ($row['cells'] as $cell)
+                            <td class="m-{{ $cell['state'] }}">{{ $cell['text'] }}</td>
+                        @endforeach
+                        <td><strong>{{ $row['totals']['late_count'] }}</strong></td>
+                        <td><strong>{{ $row['totals']['late_minutes'] }}</strong></td>
+                    @endif
                 </tr>
-            @endforeach
+            @empty
+                <tr>
+                    <td
+                        colspan="{{ $isDaily ? 1 + count($matrix['days']) + count($totalCols) : 3 + count($matrix['months']) }}">
+                        Tidak ada data pada periode ini.
+                    </td>
+                </tr>
+            @endforelse
         </tbody>
     </table>
 
-    <div class="signature">
-        <div class="signature-box">
-            <div class="signature-line"></div>
-            <div class="signature-name">[Nama Penanggung Jawab]</div>
-            <div class="signature-title">HR Manager</div>
-            <div style="font-size:7pt;color:#888;">{{ now()->format('d F Y') }}</div>
+    @if ($isDaily)
+        <div class="legend">
+            <span class="c-h">✓ Hadir</span>
+            <span class="c-l">Angka = menit telat</span>
+            <span class="c-c">C Cuti</span>
+            <span class="c-o">O Cuti Lainnya</span>
+            <span class="c-s">S Sakit</span>
+            <span class="c-z">Z Izin</span>
+            <span class="c-i">I Izin 3 Jam</span>
+            <span class="c-j">J SPJ</span>
+            <span class="c-p">P Menunggu</span>
+            <span class="c-t">T Tanpa Keterangan</span>
+            <span class="c-b">B Libur</span>
+            <span class="c-x">• Akhir Pekan</span>
+            <span>! Tanpa Absen Pulang</span>
         </div>
-    </div>
-
-    <div class="page-number">
-        <script type="text/php">
-        if (isset($pdf)) {
-            $pdf->page_script('
-                $font = $fontMetrics->get_font("DejaVu Sans", "normal");
-                $size = 7;
-                $pageText = $PAGE_NUM . " / " . $PAGE_COUNT;
-                $y = 18;
-                $x = $pdf->get_width() - 40;
-                $pdf->text($x, $y, $pageText, $font, $size);
-            ');
-        }
-    </script>
-    </div>
-
+    @endif
 </body>
 
 </html>

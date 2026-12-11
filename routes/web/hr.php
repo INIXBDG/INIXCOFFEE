@@ -242,6 +242,8 @@ Route::prefix('HR-dashboard')->name('HR.')->group(function () {
         Route::get('/top-late', [presenceController::class, 'getTopLateEmployees'])->name('top.late');
         Route::get('/calendar', [presenceController::class, 'getAttendanceCalendar'])->name('calendar');
         Route::get('/daily-details', [presenceController::class, 'getDailyAttendanceDetails'])->name('daily-details');
+        Route::get('/records', [presenceController::class, 'getAttendanceRecords'])->name('records');
+        Route::get('/audit', [presenceController::class, 'getAttendanceAudit'])->name('audit');
     });
 
     Route::prefix('executive')->name('executive.')->group(function () {

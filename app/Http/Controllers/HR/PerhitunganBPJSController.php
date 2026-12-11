@@ -231,7 +231,7 @@ class PerhitunganBPJSController extends Controller
             $totalGaji += $this->getGajiPokokFromLogs($employeeLogs, $bulanSekarang, $tahunSekarang);
         }
 
-        return view('HR.PerhitunganBPJS.index', compact(
+        return view('HR.PerhitunganBpjs.index', compact(
             'karyawans', 'divisiList', 'totalKaryawan',
             'sudahPayroll', 'belumPayroll', 'totalGaji'
         ));
