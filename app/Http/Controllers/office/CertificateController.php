@@ -409,7 +409,13 @@ class CertificateController extends Controller
     {
         $perusahaans = Perusahaan::orderBy('nama_perusahaan')->get();
         $materis = Materi::orderBy('nama_materi')->get();
-        return view('office.certificate.rekap', compact('perusahaans', 'materis'));
+        $types = CertificateSummary::whereNotNull('type')->pluck('type')
+            ->map(fn ($type) => trim($type))
+            ->filter(fn ($type) => $type !== '')
+            ->unique(fn ($type) => $this->summaryTypeKey($type))
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        return view('office.certificate.rekap', compact('perusahaans', 'materis', 'types'));
     }
 
     public function certificateSummaryJson(Request $request)
@@ -438,20 +444,9 @@ class CertificateController extends Controller
             $endDate   = Carbon::create($year, $month, 1)->endOfMonth();
         }
 
-        $regDigitalD = CertificateSummary::where('type', 'Reg Digital')
-            ->whereBetween($dateColumn, [$startDate, $endDate])
+        $summaries = CertificateSummary::whereBetween($dateColumn, [$startDate, $endDate])
             ->get()
             ->each(fn ($r) => $r->setAttribute('source', 'summary'));
-
-        $webinarD = CertificateSummary::where('type', 'Webinar')
-            ->whereBetween($dateColumn, [$startDate, $endDate])
-            ->get()
-            ->each(fn ($r) => $r->setAttribute('source', 'summary'));
-
-        $summaryByKategori = $regDigitalD
-            ->concat($webinarD)
-            ->filter(fn ($s) => !empty($s->kategori))
-            ->groupBy('kategori');
 
         $bandungD = Certificate::whereNotNull('nomor_sertifikat')
             ->whereNotNull('tanggal_pelatihan')
@@ -474,11 +469,6 @@ class CertificateController extends Controller
             ->filter(fn ($c) => !empty($c->kategori_exam))
             ->groupBy('kategori_exam');
 
-        // Bandung = Certificate asli + summary berkategori 'Bandung' (+1)
-        $bandungD = $bandungD
-            ->concat($summaryByKategori->get('Bandung', collect()))
-            ->values();
-
         $semuaExam = $this->getPesertaExam(
             ['Authorize', 'BNSP', 'Inixcert'],
             $dateColumn,
@@ -490,17 +480,14 @@ class CertificateController extends Controller
 
         $authorizedD = collect($byKategori->get('Authorize', collect()))
             ->concat($certByKategori->get('Authorize', collect()))
-            ->concat($summaryByKategori->get('Authorize', collect()))
             ->values();
 
         $bnspD = collect($byKategori->get('BNSP', collect()))
             ->concat($certByKategori->get('BNSP', collect()))
-            ->concat($summaryByKategori->get('BNSP', collect()))
             ->values();
 
         $inixcertD = collect($byKategori->get('Inixcert', collect()))
             ->concat($certByKategori->get('Inixcert', collect()))
-            ->concat($summaryByKategori->get('Inixcert', collect()))
             ->values();
 
         $internasionalD = collect($certByKategori->get('Internasional', collect()))->values();
@@ -525,56 +512,83 @@ class CertificateController extends Controller
             ->filter()
             ->values();
 
-        return response()->json([
+        $sections = [
+            'regDigital' => ['label' => 'Reg Digital', 'data' => collect()],
+            'authorized' => ['label' => 'Authorized', 'data' => $authorizedD],
+            'bandung' => ['label' => 'Bandung', 'data' => $bandungD],
+            'bnsp' => ['label' => 'BNSP', 'data' => $bnspD],
+            'inixcert' => ['label' => 'Inixcert', 'data' => $inixcertD],
+            'workshop' => ['label' => 'Workshop', 'data' => $workshopD],
+            'webinar' => ['label' => 'Webinar', 'data' => collect()],
+            'internasional' => ['label' => 'Internasional', 'data' => $internasionalD],
+        ];
+
+        // Daftar type berlaku untuk semua periode, bukan hanya periode terpilih.
+        foreach (CertificateSummary::whereNotNull('type')->orderBy('type')->pluck('type') as $type) {
+            $label = trim($type);
+            if ($label === '') continue;
+            $key = $this->summaryTypeKey($label);
+            if (!isset($sections[$key])) {
+                $sections[$key] = ['label' => $label, 'data' => collect()];
+            }
+        }
+
+        foreach ($summaries as $summary) {
+            $label = trim((string) $summary->type);
+            $key = $this->summaryTypeKey($label);
+            if (!isset($sections[$key])) {
+                $sections[$key] = ['label' => $label !== '' ? $label : 'Tanpa Type', 'data' => collect()];
+            }
+            $sections[$key]['data']->push($summary);
+
+            // Pertahankan perilaku kategori tambahan, tanpa duplikasi dalam tab yang sama.
+            if (!empty($summary->kategori)) {
+                $kategoriKey = $this->summaryTypeKey($summary->kategori);
+                if ($kategoriKey !== $key && isset($sections[$kategoriKey])) {
+                    $sections[$kategoriKey]['data']->push($summary);
+                }
+            }
+        }
+
+        $response = [
             'filter' => [
-                'period'     => $period,
-                'year'       => $year,
-                'month'      => $period === 'month' ? $month : null,
-                'quarter'    => $period === 'quarter' ? $quarter : null,
+                'period' => $period,
+                'year' => $year,
+                'month' => $period === 'month' ? $month : null,
+                'quarter' => $period === 'quarter' ? $quarter : null,
                 'start_date' => $startDate->toDateString(),
-                'end_date'   => $endDate->toDateString(),
+                'end_date' => $endDate->toDateString(),
             ],
+            'categories' => [],
+        ];
 
-            'regDigital' => [
-                'count' => $regDigitalD->count(),
-                'data'  => $regDigitalD,
-            ],
+        foreach ($sections as $key => $section) {
+            $response['categories'][] = ['key' => $key, 'label' => $section['label']];
+            $response[$key] = [
+                'count' => $section['data']->count(),
+                'data' => $section['data']->values(),
+            ];
+        }
 
-            'authorized' => [
-                'count' => $authorizedD->count(),
-                'data'  => $authorizedD,
-            ],
+        return response()->json($response);
+    }
 
-            'bandung' => [
-                'count' => $bandungD->count(),
-                'data'  => $bandungD,
-            ],
+    private function summaryTypeKey(?string $type): string
+    {
+        $normalized = mb_strtolower(trim((string) $type));
 
-            'bnsp' => [
-                'count' => $bnspD->count(),
-                'data'  => $bnspD,
-            ],
-
-            'inixcert' => [
-                'count' => $inixcertD->count(),
-                'data'  => $inixcertD,
-            ],
-
-            'internasional' => [
-                'count' => $internasionalD->count(),
-                'data'  => $internasionalD,
-            ],
-
-            'workshop' => [
-                'count' => $workshopD->count(),
-                'data'  => $workshopD,
-            ],
-
-            'webinar' => [
-                'count' => $webinarD->count(),
-                'data'  => $webinarD,
-            ],
-        ]);
+        return match ($normalized) {
+            '' => 'noType',
+            'reg digital' => 'regDigital',
+            'authorize', 'authorized' => 'authorized',
+            'bandung' => 'bandung',
+            'bnsp' => 'bnsp',
+            'inixcert' => 'inixcert',
+            'workshop' => 'workshop',
+            'webinar' => 'webinar',
+            'internasional' => 'internasional',
+            default => 'type_' . hash('sha256', $normalized),
+        };
     }
 
    private function getPesertaExam(array $kategori, $dateColumn, $startDate, $endDate)
@@ -619,7 +633,7 @@ class CertificateController extends Controller
     public function storeSummary(Request $request)
     {
         $validated = $request->validate([
-            'type' => 'nullable|in:Reg Digital,Webinar',
+            'type' => 'required|string|max:255',
             'no_sertifikat' => 'nullable|string|max:255',
             'nama_peserta' => 'required|string|max:255',
             'perusahaan' => 'required|string|max:255',
@@ -630,6 +644,7 @@ class CertificateController extends Controller
             'kategori' => 'nullable|in:BNSP,Inixcert,Authorize,Bandung'
         ]);
 
+        $validated['type'] = trim($validated['type']);
         CertificateSummary::create($validated);
 
         return redirect()->back()->with('success', 'Certificate summary created successfully.');
@@ -639,7 +654,7 @@ class CertificateController extends Controller
     public function updateSummary(Request $request, $id)
     {
         $validated = $request->validate([
-            'type' => 'nullable|in:Reg Digital,Webinar',
+            'type' => 'required|string|max:255',
             'no_sertifikat' => 'nullable|string|max:255',
             'nama_peserta' => 'required|string|max:255',
             'perusahaan' => 'required|string|max:255',
@@ -652,6 +667,7 @@ class CertificateController extends Controller
 
         $summary = CertificateSummary::findOrFail($id);
 
+        $validated['type'] = trim($validated['type']);
         $summary->update($validated);
 
         return redirect()->back()->with('success', 'Certificate summary updated successfully.');

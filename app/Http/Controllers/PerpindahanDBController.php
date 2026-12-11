@@ -7,6 +7,7 @@ use App\Models\Peluang;
 use App\Models\Perusahaan;
 use App\Models\RKM;
 use App\Models\User;
+use App\Models\eksam;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
