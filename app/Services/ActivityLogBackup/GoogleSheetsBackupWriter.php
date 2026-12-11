@@ -18,14 +18,17 @@ use Google\Service\Sheets\ColorStyle;
 use Google\Service\Sheets\DeleteTableRequest;
 use Google\Service\Sheets\DimensionProperties;
 use Google\Service\Sheets\DimensionRange;
+use Google\Service\Sheets\GridProperties;
 use Google\Service\Sheets\GridRange;
 use Google\Service\Sheets\Request as SheetsRequest;
+use Google\Service\Sheets\SheetProperties;
 use Google\Service\Sheets\Spreadsheet as GoogleSpreadsheet;
 use Google\Service\Sheets\SpreadsheetProperties;
 use Google\Service\Sheets\Table;
 use Google\Service\Sheets\TableColumnProperties;
 use Google\Service\Sheets\TableRowsProperties;
 use Google\Service\Sheets\UpdateDimensionPropertiesRequest;
+use Google\Service\Sheets\UpdateSheetPropertiesRequest;
 use Google\Service\Sheets\ValueRange;
 use RuntimeException;
 
@@ -307,7 +310,115 @@ class GoogleSheetsBackupWriter implements ActivityLogBackupWriterInterface
             $requests[] = new SheetsRequest(['updateDimensionProperties' => $updateDim]);
         }
 
+        $requests[] = $this->buildFreezeHeaderRequest($sheetId, 1, 0);
+
         return $requests;
+    }
+
+    /**
+     * Bangun request updateSheetProperties untuk mengatur freeze header secara eksplisit
+     * setelah data selesai ditulis agar area freeze tidak meluas dan mengunci scroll.
+     */
+    public function buildFreezeHeaderRequest(
+        int $sheetId,
+        int $frozenRowCount = 1,
+        int $frozenColumnCount = 0
+    ): SheetsRequest {
+        $gridProperties = new GridProperties();
+        $gridProperties->setFrozenRowCount(max(0, $frozenRowCount));
+        $gridProperties->setFrozenColumnCount(max(0, $frozenColumnCount));
+
+        $sheetProperties = new SheetProperties();
+        $sheetProperties->setSheetId($sheetId);
+        $sheetProperties->setGridProperties($gridProperties);
+
+        $updateSheetProperties = new UpdateSheetPropertiesRequest();
+        $updateSheetProperties->setProperties($sheetProperties);
+        $updateSheetProperties->setFields('gridProperties.frozenRowCount,gridProperties.frozenColumnCount');
+
+        return new SheetsRequest(['updateSheetProperties' => $updateSheetProperties]);
+    }
+
+    /**
+     * Reset jumlah baris/kolom freeze di semua tab grid pada spreadsheet target
+     * (berguna untuk memperbaiki tab lama yang area freeze-nya meluas hingga tidak bisa di-scroll).
+     *
+     * @return array<int, array{spreadsheet_id: string, sheet_name: string, previous_frozen_rows: int, frozen_rows: int}>
+     */
+    public function resetFrozenRows(?string $spreadsheetId = null, int $frozenRowCount = 1): array
+    {
+        $targetIds = [];
+        $explicitId = trim((string) ($spreadsheetId ?: config('activity-log-backup.google_sheets.spreadsheet_id', '')));
+
+        if ($explicitId !== '') {
+            $targetIds[] = $explicitId;
+        } else {
+            $targetIds = ActivityLogBackup::query()
+                ->whereNotNull('spreadsheet_id')
+                ->where('spreadsheet_id', '!=', '')
+                ->distinct()
+                ->pluck('spreadsheet_id')
+                ->map(static fn ($id) => trim((string) $id))
+                ->filter(static fn ($id) => $id !== '')
+                ->unique()
+                ->values()
+                ->all();
+        }
+
+        if ($targetIds === []) {
+            throw new RuntimeException(
+                'Tidak ada spreadsheet ID target. Set ACTIVITY_LOG_GOOGLE_SPREADSHEET_ID atau berikan parameter spreadsheetId.'
+            );
+        }
+
+        $client = $this->createGoogleClient();
+        $sheetsService = new Sheets($client);
+        $updated = [];
+
+        foreach ($targetIds as $targetId) {
+            $spreadsheet = $this->withRetry(fn () => $sheetsService->spreadsheets->get($targetId, [
+                'fields' => 'sheets.properties(sheetId,title,sheetType,gridProperties(rowCount,frozenRowCount,frozenColumnCount))',
+            ]));
+
+            $requests = [];
+            $sheetMeta = [];
+
+            foreach ($spreadsheet->getSheets() ?? [] as $sheet) {
+                $props = $sheet->getProperties();
+                $grid = $props?->getGridProperties();
+
+                if (!$props || !$grid) {
+                    continue;
+                }
+
+                $sheetType = $props->getSheetType();
+                if ($sheetType !== null && $sheetType !== '' && $sheetType !== SheetProperties::SHEET_TYPE_GRID) {
+                    continue;
+                }
+
+                $sheetId = (int) $props->getSheetId();
+                $rowCount = (int) ($grid->getRowCount() ?? 0);
+                $safeFrozen = $rowCount > 1 ? min(max(0, $frozenRowCount), $rowCount - 1) : 0;
+
+                $requests[] = $this->buildFreezeHeaderRequest($sheetId, $safeFrozen, 0);
+                $sheetMeta[] = [
+                    'spreadsheet_id' => $targetId,
+                    'sheet_name' => (string) $props->getTitle(),
+                    'previous_frozen_rows' => (int) ($grid->getFrozenRowCount() ?? 0),
+                    'frozen_rows' => $safeFrozen,
+                ];
+            }
+
+            if ($requests !== []) {
+                $this->withRetry(fn () => $sheetsService->spreadsheets->batchUpdate(
+                    $targetId,
+                    new BatchUpdateSpreadsheetRequest(['requests' => $requests])
+                ));
+                $updated = array_merge($updated, $sheetMeta);
+            }
+        }
+
+        return $updated;
     }
 
     /**
@@ -474,9 +585,6 @@ class GoogleSheetsBackupWriter implements ActivityLogBackupWriterInterface
                     'addSheet' => [
                         'properties' => [
                             'title' => $sheetName,
-                            'gridProperties' => [
-                                'frozenRowCount' => 1,
-                            ],
                         ],
                     ],
                 ]),
@@ -511,13 +619,15 @@ class GoogleSheetsBackupWriter implements ActivityLogBackupWriterInterface
         $quotedName = "'" . str_replace("'", "''", $sheetName) . "'";
         $body = new ValueRange(['values' => $rows]);
 
+        // Gunakan OVERWRITE (bukan INSERT_ROWS) karena sheet sudah dibersihkan sebelumnya;
+        // INSERT_ROWS pada sheet yang memiliki frozenRowCount dapat meluaskan area freeze hingga mengunci scroll.
         $this->withRetry(fn () => $sheetsService->spreadsheets_values->append(
             $spreadsheetId,
             "{$quotedName}!A1",
             $body,
             [
                 'valueInputOption' => 'RAW',
-                'insertDataOption' => 'INSERT_ROWS',
+                'insertDataOption' => 'OVERWRITE',
             ]
         ));
     }
