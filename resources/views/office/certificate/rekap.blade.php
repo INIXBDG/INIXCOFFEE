@@ -75,10 +75,11 @@
 
                                 <div class="col-md-6">
                                     <label class="form-label fw-medium">Type</label>
-                                    <select name="type" class="form-select" required>
-                                        <option value="">Pilih Type</option>
-                                        <option value="Reg Digital">Reg Digital</option>
-                                        <option value="Webinar">Webinar</option>
+                                    <select name="type" id="selectType" class="form-control" style="width:100%" required>
+                                        <option value=""></option>
+                                        @foreach ($types as $type)
+                                            <option value="{{ $type }}">{{ $type }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
 
@@ -178,15 +179,48 @@
         // karena kategori authorized/bandung/bnsp/inixcert sekarang berisi campuran:
         // baris peserta/certificate (read-only) + baris CertificateSummary yang
         // kategori-nya diisi (bisa diedit/dihapus).
-        const CATEGORIES = [
+        let CATEGORIES = [
             { key: 'regDigital', label: 'Reg Digital', color: '#0d6efd', actions: true },
             { key: 'authorized', label: 'Authorized', color: '#ffc107', actions: true },
             { key: 'bandung', label: 'Bandung', color: '#20c997', actions: true },
             { key: 'bnsp', label: 'BNSP', color: '#6f42c1', actions: true },
             { key: 'inixcert', label: 'Inixcert', color: '#fd7e14', actions: true },
-            { key: 'workshop', label: 'Workshop', color: '#0dcaf0' },
+            { key: 'workshop', label: 'Workshop', color: '#0dcaf0', actions: true },
             { key: 'webinar', label: 'Webinar', color: '#d63384', actions: true },
         ];
+
+        const categoryColors = Object.fromEntries(CATEGORIES.map(c => [c.key, c.color]));
+        const customColors = ['#2563eb', '#059669', '#9333ea', '#ea580c', '#0891b2', '#be185d'];
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, char => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[char]);
+        }
+
+        function syncCategories(categories) {
+            if (!Array.isArray(categories)) return;
+            categories = categories.filter(c => c.key !== 'internasional');
+            if (JSON.stringify(categories.map(c => [c.key, c.label])) ===
+                JSON.stringify(CATEGORIES.map(c => [c.key, c.label]))) return;
+
+            const activeId = document.querySelector('#rekap-tabs .nav-link.active')?.id;
+            if (summaryChart) { summaryChart.destroy(); summaryChart = null; }
+            Object.values(searchTimers).forEach(clearTimeout);
+            CATEGORIES = categories.map((c, index) => ({
+                key: c.key, label: c.label, actions: true,
+                color: categoryColors[c.key] || customColors[index % customColors.length]
+            }));
+            CATEGORIES.forEach(c => {
+                tableState[c.key] = tableState[c.key] || { rows: [], page: 1, query: '' };
+            });
+            buildTabsSkeleton();
+            CATEGORIES.forEach(c => {
+                document.getElementById(`search-${c.key}`).value = tableState[c.key].query || '';
+            });
+            const active = activeId && document.getElementById(activeId);
+            if (active) bootstrap.Tab.getOrCreateInstance(active).show();
+        }
 
         // State per kategori: baris raw dari API + halaman aktif + kata kunci pencarian
         const tableState = {};
@@ -221,6 +255,23 @@
                 createTag: function (params) {
                     const term = $.trim(params.term);
                     if (term === '') return null;
+                    return { id: term, text: term, newTag: true };
+                }
+            });
+
+            $('#selectType').select2({
+                dropdownParent: $('#modalTambahSertifikat'),
+                placeholder: 'Pilih atau ketik type baru',
+                allowClear: true,
+                width: '100%',
+                tags: true,
+                createTag: function (params) {
+                    const term = $.trim(params.term);
+                    if (!term || term.length > 255) return null;
+                    const existing = $('#selectType option').filter(function () {
+                        return this.value.trim().toLowerCase() === term.toLowerCase();
+                    });
+                    if (existing.length) return null;
                     return { id: term, text: term, newTag: true };
                 }
             });
@@ -271,6 +322,8 @@
 
             $('#selectPerusahaan').val(null).trigger('change');
             $('#selectMateri').val(null).trigger('change');
+            $('#selectType option[data-dynamic="1"], #selectType option[data-select2-tag="true"]').remove();
+            $('#selectType').val(null).trigger('change');
         }
 
         // Buka modal dalam mode edit, isi form dari data row yang sudah ada di tableState.
@@ -292,7 +345,7 @@
             form.querySelector('[name="nama_peserta"]').value = row.nama_peserta || '';
             form.querySelector('[name="awal_training"]').value = row.awal_training ? String(row.awal_training).substring(0, 10) : '';
             form.querySelector('[name="akhir_training"]').value = row.akhir_training ? String(row.akhir_training).substring(0, 10) : '';
-            form.querySelector('[name="type"]').value = row.type || '';
+            setSelect2Value($('#selectType'), row.type);
             form.querySelector('[name="kategori"]').value = row.kategori || '';
             form.querySelector('[name="keterangan"]').value = row.keterangan || '';
 
@@ -350,10 +403,13 @@
             fetch(url, {
                 method: 'POST', // request fisik tetap POST, PUT di-spoof lewat field _method
                 body: new FormData(form),
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
             })
-                .then((res) => {
-                    if (!res.ok) throw new Error('Gagal menyimpan data');
+                .then(async (res) => {
+                    if (!res.ok) {
+                        const body = await res.json().catch(() => ({}));
+                        throw new Error(Object.values(body.errors || {}).flat().join('\n') || body.message || 'Gagal menyimpan data');
+                    }
                     return res.json().catch(() => null);
                 })
                 .then(() => {
@@ -511,7 +567,7 @@
                     <li class="nav-item" role="presentation">
                         <button class="nav-link ${active ? 'active' : ''}" id="tab-${cat.key}-btn"
                             data-bs-toggle="tab" data-bs-target="#tab-${cat.key}" type="button" role="tab">
-                            ${cat.label} <span class="badge bg-light text-dark ms-1" id="badge-${cat.key}">0</span>
+                            ${escapeHtml(cat.label)} <span class="badge bg-light text-dark ms-1" id="badge-${cat.key}">0</span>
                         </button>
                     </li>`;
 
@@ -595,12 +651,12 @@
                     </div>
                 </div>`;
 
-            CATEGORIES.slice(0, 7).forEach((cat) => {
+            CATEGORIES.forEach((cat) => {
                 html += `
                     <div class="col-md-3">
                         <div class="card border-0 shadow-sm rounded-4 h-100">
                             <div class="card-body">
-                                <div class="text-muted small">${cat.label}</div>
+                                <div class="text-muted small">${escapeHtml(cat.label)}</div>
                                 <div class="fs-3 fw-bold mt-2" style="color:${cat.color}">${counts[cat.key] || 0}</div>
                             </div>
                         </div>
@@ -626,7 +682,7 @@
 
             return state.rows.filter((row) => {
                 const d = extractDisplay(row);
-                const haystack = [d.nama, d.materi, d.info, formatPeriode(row), row.no_sertifikat, row.perusahaan, row.kategori]
+                const haystack = [d.nama, d.materi, d.info, formatPeriode(row), row.no_sertifikat, row.perusahaan, row.kategori, row.type]
                     .filter(Boolean)
                     .join(' ')
                     .toLowerCase();
@@ -676,21 +732,21 @@
 
                 // Di tab Reg Digital/Webinar: badge = kategori tujuan (kalau ada).
                 // Di tab kategori lain: badge = asal type (Reg Digital/Webinar).
-                const isTypeTab = key === 'regDigital' || key === 'webinar';
+                const isTypeTab = key === 'regDigital' || key === 'webinar' || key.startsWith('type_') || key === 'noType';
                 let badge = '';
                 if (isSummary && isTypeTab && row.kategori) {
-                    badge = ` <span class="badge bg-light text-dark border ms-1">${row.kategori}</span>`;
+                    badge = ` <span class="badge bg-light text-dark border ms-1">${escapeHtml(row.kategori)}</span>`;
                 } else if (isSummary && !isTypeTab && row.type) {
-                    badge = ` <span class="badge bg-secondary-subtle text-secondary ms-1">${row.type}</span>`;
+                    badge = ` <span class="badge bg-secondary-subtle text-secondary ms-1">${escapeHtml(row.type)}</span>`;
                 }
 
                 return `
                     <tr>
                         <td>${start + idx + 1}</td>
-                        <td>${d.nama}${badge}</td>
-                        <td>${d.materi}</td>
-                        <td>${d.info}</td>
-                        <td>${periode}</td>
+                        <td>${escapeHtml(d.nama)}${badge}</td>
+                        <td>${escapeHtml(d.materi)}</td>
+                        <td>${escapeHtml(d.info)}</td>
+                        <td>${escapeHtml(periode)}</td>
                         ${aksiCell}
                     </tr>`;
             }).join('');
@@ -839,6 +895,7 @@
             fetch(`${URL_REKAP}?${params.toString()}`)
                 .then((response) => response.json())
                 .then((data) => {
+                    syncCategories(data.categories);
                     const counts = {};
 
                     CATEGORIES.forEach((cat) => {
