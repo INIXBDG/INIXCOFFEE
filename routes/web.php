@@ -333,7 +333,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/exam/{id}/upload-invoice', [examController::class, 'uploadInvoice'])->name('exam.uploadInvoice');
     Route::post('/exam/{id}/update-kurs', [examController::class, 'updateKurs'])->name('exam.updateKurs');
     Route::get('/exam/get-kurs/{id}', [examController::class, 'getKurs'])->name('exam.getKurs');
-    Route::post('/exam/{id}/update-tanggal', [examController::class, 'updateTanggal'])->name('exam.updateTanggal');
+    Route::post('/exam/{id}/update-tanggal', [examController::class, 'updateTanggal'])
+        ->name('exam.updateTanggal')
+        ->middleware('can:kelola-jadwal-exam');
     Route::delete('/exam/{id}/delete-invoice/{filename}', [examController::class, 'deleteSpecificInvoice'])->name('exam.deleteSpecificInvoice');
     Route::put('/exam/update/status', [examController::class, 'updateStatus'])->name('exam.updateStatus');
     Route::get('getHistoriExam', [examController::class, 'getHistoriExam'])->name('getHistoriExam');
@@ -374,18 +376,28 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/registexam/cc/{id}', [registexamController::class, 'createcc'])->name('exam.createcc');
     Route::put('/registexam/cc/{id}', [registexamController::class, 'storecc'])->name('exam.storecc');
 
-    Route::prefix('daftar-peserta-exam')->name('daftar-peserta-exam.')->group(function () {
-        Route::get('/', [DaftarPesertaExamController::class, 'index'])->name('index');
-        Route::get('/create/{id}', [DaftarPesertaExamController::class, 'create'])->name('create');
-        Route::post('/store', [DaftarPesertaExamController::class, 'store'])->name('store');
-        Route::get('/get-data', [DaftarPesertaExamController::class, 'getData'])->name('get-data');
-        Route::get('/{id}/edit', [DaftarPesertaExamController::class, 'edit'])->name('edit');
-        Route::put('/{id}', [DaftarPesertaExamController::class, 'update'])->name('update');
-        Route::post('/store-peserta-ajax', [DaftarPesertaExamController::class, 'storePesertaAjax'])->name('storeAjax');
+    Route::middleware('can:Daftar Peserta Exam')->group(function () {
+        Route::get('/exam-operasional', [DaftarPesertaExamController::class, 'operasionalIndex'])->name('exam.operasional');
+        Route::get('/exam-operasional/data', [DaftarPesertaExamController::class, 'getOperasionalData'])->name('exam.operasional.data');
     });
 
-    Route::get('/rekap-penilaian-exam', [RekapPenilaianExamController::class, 'indexRekap'])->name('exam.rekap-penilaian');
-    Route::get('/rekap-penilaian-exam/data', [RekapPenilaianExamController::class, 'getRekapPenilaian'])->name('exam.rekap-penilaian.data');
+    Route::prefix('daftar-peserta-exam')
+        ->name('daftar-peserta-exam.')
+        ->middleware('can:Daftar Peserta Exam')
+        ->group(function () {
+            Route::get('/', [DaftarPesertaExamController::class, 'index'])->name('index');
+            Route::get('/create/{id}', [DaftarPesertaExamController::class, 'create'])->name('create');
+            Route::post('/store', [DaftarPesertaExamController::class, 'store'])->name('store');
+            Route::get('/get-data', [DaftarPesertaExamController::class, 'getData'])->name('get-data');
+            Route::get('/{id}/edit', [DaftarPesertaExamController::class, 'edit'])->name('edit');
+            Route::put('/{id}', [DaftarPesertaExamController::class, 'update'])->name('update');
+            Route::post('/store-peserta-ajax', [DaftarPesertaExamController::class, 'storePesertaAjax'])->name('storeAjax');
+        });
+
+    Route::middleware('can:Fitur Penilaian Exam')->group(function () {
+        Route::get('/rekap-penilaian-exam', [RekapPenilaianExamController::class, 'indexRekap'])->name('exam.rekap-penilaian');
+        Route::get('/rekap-penilaian-exam/data', [RekapPenilaianExamController::class, 'getRekapPenilaian'])->name('exam.rekap-penilaian.data');
+    });
 
     // =========================================================================
     // 7. FEEDBACK, KOMPLAIN & SURVEY KEPUASAN

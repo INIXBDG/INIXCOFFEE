@@ -180,9 +180,14 @@ class RKM extends Model
         return $this->hasMany(PenilaianExam::class, 'id_rkm', 'id');
     }
 
-        public function dataExam()
+    public function dataExam()
     {
         return $this->hasOne(eksam::class, 'id_rkm', 'id');
+    }
+
+    public function dataExams()
+    {
+        return $this->hasMany(eksam::class, 'id_rkm', 'id');
     }
 
     protected static function booted(): void

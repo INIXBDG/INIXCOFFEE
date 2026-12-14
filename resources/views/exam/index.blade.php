@@ -39,35 +39,6 @@
             </div>
         </div>
 
-        <!-- Modal Update Tanggal -->
-        <div class="modal fade" id="updateTanggalModal" tabindex="-1" aria-labelledby="updateTanggalModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="updateTanggalModalLabel">Set Tanggal Pelaksanaan Exam</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <form id="formUpdateTanggal" method="POST">
-                        @csrf
-                        <div class="modal-body">
-                            <div class="form-group mb-3">
-                                <label for="tanggal_mulai" class="form-label">Tanggal Mulai Exam <span class="text-danger">*</span></label>
-                                <input type="date" class="form-control" id="tanggal_mulai" name="tanggal_mulai" required>
-                            </div>
-                            <div class="form-group mb-3">
-                                <label for="tanggal_selesai" class="form-label">Tanggal Selesai Exam <span class="text-danger">*</span></label>
-                                <input type="date" class="form-control" id="tanggal_selesai" name="tanggal_selesai" required>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-primary">Simpan Tanggal</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-
         <div class="row justify-content-center">
             <div class="col-md-12 d-flex my-2 justify-content-end">
                 @can('Create Exam')
@@ -468,17 +439,11 @@
                         "data": null,
                         "orderable": false,
                         "render": function (data, type, row) {
-                            var tglMulai = row.tanggal_mulai ? row.tanggal_mulai : '';
-                            var tglSelesai = row.tanggal_selesai ? row.tanggal_selesai : '';
-
                             var actions = `
                                 <div class="dropdown">
                                     <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport">Actions</button>
                                     <div class="dropdown-menu">
                                         <a class="dropdown-item" href="/exam/${row.id}">Detail</a>
-                                        <a class="dropdown-item text-primary" href="/daftar-peserta-exam/create/${row.id}"><i class="fas fa-users"></i> Assign Peserta</a>
-                                        <div class="dropdown-divider"></div>
-                                        <a class="dropdown-item text-primary" href="javascript:void(0)" onclick="openTanggalModal(${row.id}, '${tglMulai}', '${tglSelesai}')"><i class="fas fa-calendar-alt"></i> Set Tanggal Exam</a>
                                         <div class="dropdown-divider"></div>
                             `;
 
@@ -768,17 +733,6 @@
                 form.action = '/exam/' + id + '/upload-invoice';
                 var uploadModal = new bootstrap.Modal(document.getElementById('uploadInvoiceModal'));
                 uploadModal.show();
-            }
-
-            function openTanggalModal(id, tanggalMulai, tanggalSelesai) {
-                var form = document.getElementById('formUpdateTanggal');
-                form.action = '/exam/' + id + '/update-tanggal';
-
-                document.getElementById('tanggal_mulai').value = tanggalMulai;
-                document.getElementById('tanggal_selesai').value = tanggalSelesai;
-
-                var tanggalModal = new bootstrap.Modal(document.getElementById('updateTanggalModal'));
-                tanggalModal.show();
             }
         </script>
     @endpush

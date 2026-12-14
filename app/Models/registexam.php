@@ -49,4 +49,9 @@ class registexam extends Model
     {
         return $this->hasOne(DokumentasiExam::class, 'id_registrasi', 'id');
     }
+
+    public function penilaianExam()
+    {
+        return $this->hasOne(PenilaianExam::class, 'id_registexam', 'id');
+    }
 }

@@ -152,4 +152,7 @@ Route::withoutMiddleware([ThrottleRequests::class . ':api'])
         Route::get('/cekPeserta', [RegisApiController::class, 'cekPeserta']);
         Route::get('/cekRKM', [RegisApiController::class, 'cekRKM']);
         Route::post('/storePeserta/{id}', [RegisApiController::class, 'store']);
+
+        Route::post('/penilaian-exam/cek-email', [App\Http\Controllers\Api\PenilaianExamApiController::class, 'cekPesertaExam']);
+        Route::post('/penilaian-exam/store', [App\Http\Controllers\Api\PenilaianExamApiController::class, 'store']);
     });

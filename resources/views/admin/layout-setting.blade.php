@@ -130,6 +130,7 @@ $sectionCards = [
         ['id' => 'pengajuan_exam', 'title' => 'Pengajuan Exam', 'desc' => 'Pengajuan Exam.', 'icon' => 'assept-document.svg', 'is_svg' => true],
         ['id' => 'upload_rkm', 'title' => 'Upload', 'desc' => 'Upload PDF Absensi & Sertifikat Peserta.', 'icon' => 'upload.svg', 'is_svg' => true],
         ['id' => 'list_exam', 'title' => 'List Exam', 'desc' => 'Data Exam.', 'icon' => 'list-check.svg', 'is_svg' => true],
+        ['id' => 'operasional_exam', 'title' => 'Operasional Exam', 'desc' => 'Assign peserta & set tanggal pelaksanaan exam.', 'icon' => 'calendar.svg', 'is_svg' => true],
         ['id' => 'daftar_peserta_exam', 'title' => 'Daftar Peserta Exam', 'desc' => 'Daftar peserta exam dan dokumentasi.', 'icon' => 'circle-user-round.svg', 'is_svg' => true],
         ['id' => 'harga_exam', 'title' => 'Harga Exam', 'desc' => 'Data Harga Exam.', 'icon' => 'tag.svg', 'is_svg' => true],
         ['id' => 'kelas_analisis', 'title' => 'Kelas Analisis', 'desc' => 'Analisis Rencana Kelas Mingguan.', 'icon' => 'stats.svg', 'is_svg' => true],
