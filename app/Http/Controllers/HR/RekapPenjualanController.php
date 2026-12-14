@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\HR;
 
 use App\Http\Controllers\Controller;
-use App\Models\Peluang;
+use App\Models\RKM;
 use App\Models\User;
 use App\Models\karyawan;
 use Carbon\Carbon;
@@ -23,27 +23,16 @@ class RekapPenjualanController extends Controller
     public function getData($year)
     {
         $tahun = (int) $year;
-        $awal = sprintf('%04d-01-01', $tahun);
-        $akhir = sprintf('%04d-12-31', $tahun);
 
-        $deal = Peluang::withoutGlobalScopes()
-            ->with([
-                'materiRelation',
-                'perusahaan',
-                'rkm' => fn ($q) => $q->withTrashed(),
-                'aktivitas' => fn ($q) => $q->withoutGlobalScopes()->with(['contact', 'peserta']),
-            ])
-            ->whereNotNull('merah')
-            ->whereBetween('periode_mulai', [$awal, $akhir])
-            ->get();
+        $data = $this->ambilRkm(Carbon::create($tahun, 1, 1), Carbon::create($tahun, 12, 31));
 
         $bulanan = [];
         for ($m = 1; $m <= 12; $m++) {
-            $items = $deal->filter(fn ($p) => Carbon::parse($p->periode_mulai)->month === $m);
-            $data = $this->ringkas($items);
-            $data['bulan'] = Carbon::create($tahun, $m, 1)->locale('id')->translatedFormat('F');
-            $data['minggu'] = $items
-                ->groupBy(fn ($p) => Carbon::parse($p->periode_mulai)->startOfWeek(Carbon::MONDAY)->format('Y-m-d'))
+            $items = $data->filter(fn ($d) => $d->tanggal->month === $m);
+            $hasil = $this->ringkas($items);
+            $hasil['bulan'] = Carbon::create($tahun, $m, 1)->locale('id')->translatedFormat('F');
+            $hasil['minggu'] = $items
+                ->groupBy(fn ($d) => $d->tanggal->copy()->startOfWeek(Carbon::MONDAY)->format('Y-m-d'))
                 ->sortKeys()
                 ->map(function ($grup, $senin) {
                     $awalMinggu = Carbon::parse($senin)->locale('id');
@@ -53,91 +42,138 @@ class RekapPenjualanController extends Controller
                     ];
                 })
                 ->values();
-            $bulanan[] = $data;
+            $bulanan[] = $hasil;
         }
 
-        $materi = $deal->groupBy('materi')
-            ->map(fn ($grup) => $this->ringkas($grup) + [
-                'nama' => $grup->first()->materiRelation->nama_materi ?? 'Materi tidak diketahui',
-            ])
+        $materi = $data->groupBy('materi')
+            ->map(fn ($grup, $nama) => $this->ringkas($grup) + ['nama' => $nama])
             ->sortByDesc('pendapatan')
             ->values();
 
         $namaSales = User::pluck('username', 'id_sales');
-        $sales = $deal->groupBy('id_sales')
+        $sales = $data->groupBy('id_sales')
             ->map(fn ($grup, $id) => $this->ringkas($grup) + ['nama' => $namaSales[$id] ?? ($id ?: 'Tanpa sales')])
             ->sortByDesc('pendapatan')
             ->values();
 
         return response()->json([
-            'total' => $this->ringkas($deal),
+            'total' => $this->ringkas($data),
             'bulanan' => $bulanan,
             'materi' => $materi,
             'sales' => $sales,
-            'audit' => $this->audit($deal),
+            'audit' => $this->audit($data),
         ]);
     }
 
-    private function audit($merah)
+    public function ambilRkm(Carbon $awal, Carbon $akhir)
     {
-        $karyawan = karyawan::whereIn('kode_karyawan', $merah->pluck('id_sales')->filter()->unique())
+        return RKM::with([
+                'materi:id,nama_materi',
+                'perusahaan:id,nama_perusahaan',
+                'peluang' => fn ($q) => $q->withoutGlobalScopes()->with([
+                    'aktivitas' => fn ($a) => $a->withoutGlobalScopes()->with(['contact', 'peserta']),
+                ]),
+            ])
+            ->whereBetween('tanggal_awal', [$awal->toDateString(), $akhir->toDateString()])
+            ->get()
+            ->filter(fn ($r) => (string) $r->status === '0')
+            ->map(function ($r) {
+                $p = $r->peluang;
+                $pax = (int) $r->pax;
+                $harga = (float) ($r->harga_jual ?: ($p->harga ?? 0));
+                $nett = (float) ($p->netsales ?? 0);
+                $final = $p->final ?? null;
+
+                $kunci = $r->materi
+                    ? implode('|', [
+                        $r->materi->id,
+                        $r->tanggal_awal,
+                        $r->tanggal_akhir,
+                        trim((string) $r->metode_kelas),
+                        trim((string) $r->instruktur_key),
+                        trim((string) $r->instruktur_key2),
+                        trim((string) $r->asisten_key),
+                    ])
+                    : 'rkm-' . $r->id;
+
+                return (object) [
+                    'kunci' => $kunci,
+                    'rkm' => $r,
+                    'peluang' => $p,
+                    'tanggal' => Carbon::parse($r->tanggal_awal),
+                    'materi' => $r->materi->nama_materi ?? 'Materi tidak diketahui',
+                    'id_sales' => $r->sales_key ?: ($p->id_sales ?? null),
+                    'pax' => $pax,
+                    'harga' => $harga,
+                    'nett' => $nett,
+                    'pendapatan' => is_null($final) ? ($harga - $nett) * $pax : (float) $final,
+                ];
+            })
+            ->values();
+    }
+
+    private function audit($data)
+    {
+        $karyawan = karyawan::whereIn('kode_karyawan', $data->pluck('id_sales')->filter()->unique())
             ->get()
             ->keyBy('kode_karyawan');
-        $tgl = fn ($v) => $v ? Carbon::parse($v)->format('Y-m-d') : null;
+        $tgl = fn ($v) => $v ? Carbon::parse($v)->locale('id')->translatedFormat('d F Y') : '-';
 
-        return $merah->map(function ($p) use ($karyawan, $tgl) {
-            $sales = $karyawan->get($p->id_sales);
+        return $data->map(function ($d) use ($karyawan, $tgl) {
+            $r = $d->rkm;
+            $p = $d->peluang;
+            $sales = $karyawan->get($d->id_sales);
 
             $masalah = array_keys(array_filter([
-                'Status kelas sudah bukan merah, tapi masih ikut dihitung' => $p->tahap !== 'merah',
-                'Data kelas sudah dihapus, tapi masih ikut dihitung' => ! is_null($p->deleted_at),
-                'Nilai final belum diisi, jadi pendapatan dihitung dari harga dikurangi net sales' => is_null($p->final),
-                'Nama materi tidak ditemukan di data' => ! $p->materiRelation,
-                'Data perusahaan tidak ditemukan' => ! $p->perusahaan,
+                'Data peluang tidak ditemukan' => ! $p,
+                'Tahap peluang bukan merah, padahal RKM merah' => $p && $p->tahap !== 'merah',
+                'Data peluang sudah dihapus' => $p && ! is_null($p->deleted_at),
+                'Nilai final belum diisi, pendapatan dihitung dari harga dikurangi net sales' => $p && is_null($p->final),
+                'Nama materi tidak ditemukan di data' => ! $r->materi,
+                'Data perusahaan tidak ditemukan' => ! $r->perusahaan,
                 'Data sales tidak ditemukan' => ! $sales,
-                'Harga belum diisi atau nilainya 0' => (float) $p->harga <= 0,
-                'Jumlah peserta belum diisi atau nilainya 0' => (int) $p->pax <= 0,
-                'Net sales belum diisi, nilainya 0, atau minus' => (float) $p->netsales <= 0,
-                'Tanggal selesai kosong atau lebih awal dari tanggal mulai' => ! $p->periode_selesai || $tgl($p->periode_selesai) < $tgl($p->periode_mulai),
+                'Harga belum diisi atau nilainya 0' => $d->harga <= 0,
+                'Jumlah peserta belum diisi atau nilainya 0' => $d->pax <= 0,
+                'Net sales belum diisi, nilainya 0, atau minus' => $d->nett <= 0,
+                'Tanggal selesai kosong atau lebih awal dari tanggal mulai' => ! $r->tanggal_akhir || Carbon::parse($r->tanggal_akhir)->lt(Carbon::parse($r->tanggal_awal)),
             ]));
 
             return [
-                'id' => $p->id,
-                'materi' => $p->materiRelation->nama_materi ?? '-',
-                'perusahaan' => $p->perusahaan->nama_perusahaan ?? '-',
-                'tanggal' => Carbon::parse($p->periode_mulai)->locale('id')->translatedFormat('d F Y'),
-                'pax' => (int) $p->pax,
-                'sales' => $sales->nama_lengkap ?? $p->id_sales ?? '-',
+                'id' => $r->id,
+                'materi' => $d->materi,
+                'perusahaan' => $r->perusahaan->nama_perusahaan ?? '-',
+                'tanggal' => $tgl($r->tanggal_awal),
+                'selesai' => $tgl($r->tanggal_akhir),
+                'pax' => $d->pax,
+                'sales' => $sales->nama_lengkap ?? $d->id_sales ?? '-',
                 'wa' => $this->nomorWa($sales->whatsapp ?? $sales->Telepon ?? null),
                 'masalah' => $masalah,
-                'selesai' => $p->periode_selesai ? Carbon::parse($p->periode_selesai)->locale('id')->translatedFormat('d F Y') : '-',
-                'harga' => (float) $p->harga,
-                'nett' => (float) $p->netsales,
-                'pendapatan' => $this->nilai($p),
-                'catatan' => $p->catatan ?: '-',
-                'link' => url('crm/peluang/detail/' . $p->id),
+                'harga' => $d->harga,
+                'nett' => $d->nett,
+                'pendapatan' => $d->pendapatan,
+                'catatan' => $p->catatan ?? '-',
+                'link' => $p ? url('crm/peluang/detail/' . $p->id) : null,
                 'info' => [
-                    'ID RKM' => $p->id_rkm ?? '-',
-                    'Tahap' => $p->tahap ?? '-',
-                    'Dihapus Pada' => $p->deleted_at ? Carbon::parse($p->deleted_at)->locale('id')->translatedFormat('d F Y') : '-',
+                    'ID RKM' => $r->id,
+                    'Tahap Peluang' => $p->tahap ?? '-',
                     'Perusahaan Pendaftar' => $p->perusahaan_pendaftar ?? '-',
-                    'Final Harga' => is_null($p->final) ? '-' : 'Rp ' . number_format((float) $p->final, 0, ',', '.'),
-                    'Event' => $p->rkm->event ?? '-',
-                    'Metode Kelas' => $p->rkm->metode_kelas ?? '-',
-                    'Ruang' => $p->rkm->ruang ?? '-',
-                    'Exam' => $p->rkm ? ($p->rkm->exam == 1 ? 'Ya' : 'Tidak') : '-',
-                    'Authorize' => $p->rkm ? ($p->rkm->authorize == 1 ? 'Ya' : 'Tidak') : '-',
-                    'Tentatif' => $p->tentatif ? 'Ya' : 'Tidak',
-                    'Update Merah' => $p->merah ? Carbon::parse($p->merah)->locale('id')->translatedFormat('d F Y') : '-',
+                    'Final Harga' => is_null($p->final ?? null) ? '-' : 'Rp ' . number_format((float) $p->final, 0, ',', '.'),
+                    'Event' => $r->event ?? '-',
+                    'Metode Kelas' => $r->metode_kelas ?? '-',
+                    'Ruang' => $r->ruang ?? '-',
+                    'Exam' => $r->exam == 1 ? 'Ya' : 'Tidak',
+                    'Authorize' => $r->authorize == 1 ? 'Ya' : 'Tidak',
+                    'Tentatif' => $p ? ($p->tentatif ? 'Ya' : 'Tidak') : '-',
+                    'Update Merah' => $tgl($p->merah ?? null),
                 ],
-                'aktivitas' => $p->aktivitas->map(fn ($a) => [
+                'aktivitas' => $p ? $p->aktivitas->map(fn ($a) => [
                     'waktu' => $a->waktu_aktivitas ? Carbon::parse($a->waktu_aktivitas)->format('d-m-Y') : '-',
                     'jenis' => $a->aktivitas,
                     'kontak' => $a->contact->nama ?? $a->peserta->nama ?? '-',
                     'deskripsi' => $a->deskripsi ?? '-',
-                ])->values(),
+                ])->values() : [],
             ];
-        })->sortByDesc(fn ($r) => count($r['masalah']))->values();
+        })->sortByDesc(fn ($row) => count($row['masalah']))->values();
     }
 
     private function nomorWa($nomor): ?string
@@ -153,22 +189,14 @@ class RekapPenjualanController extends Controller
         return preg_match('/^62\d{8,13}$/', $n) ? $n : null;
     }
 
-    private function nilai($p): float
-    {
-        if (is_null($p->final)) {
-            return ((float) $p->harga - (float) $p->netsales) * (int) $p->pax;
-        }
-
-        return (float) $p->final;
-    }
-
     private function ringkas($items): array
     {
         return [
-            'kelas' => $items->count(),
-            'pax' => $items->sum(fn ($p) => (int) $p->pax),
-            'penawaran' => $items->sum(fn ($p) => (float) $p->harga * (int) $p->pax),
-            'pendapatan' => round($items->sum(fn ($p) => $this->nilai($p))),
+            'kelas' => $items->unique('kunci')->count(),
+            'pax' => $items->sum('pax'),
+            'penawaran' => $items->sum(fn ($d) => $d->harga * $d->pax),
+            'nett' => $items->sum(fn ($d) => $d->nett * $d->pax),
+            'pendapatan' => round($items->sum('pendapatan')),
         ];
     }
 }
