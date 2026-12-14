@@ -216,6 +216,32 @@
     right: 0; /* Muncul ke kiri */
     left: auto; /* Override left */
 }
+.rkm-exam-cell {
+    text-align: center;
+    vertical-align: middle;
+}
+.rkm-exam-yes {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    color: #15803d;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+    cursor: default;
+}
+.rkm-exam-no {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 16px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.72);
+    cursor: default;
+}
 </style>
 
 @push('js')
@@ -355,7 +381,7 @@
                             html += '<th scope="col">Status Pengajuan (Exam)</th>';
                         }
                         html += '<th scope="col">Instruktur</th>';
-                        html += '<th scope="col">Exam</th>';
+                        html += '<th scope="col" class="text-center">Exam</th>';
                         html += '<th scope="col">Metode Kelas</th>';
                         html += '<th scope="col">Event</th>';
                         html += '<th scope="col">Ruang</th>';
@@ -452,11 +478,15 @@
                                     html += 'Belum Ditentukan';
                                 }
                                 html += '</td>';
-                                html += '<td>';
+                                html += '<td class="rkm-exam-cell">';
                                 if (exam == 0 || exam == '0') {
-                                    html += 'Tidak';
+                                    html += '<span class="rkm-exam-no" data-bs-toggle="tooltip" data-bs-placement="top" title="Tidak Ada Exam" aria-label="Tidak Ada Exam">&mdash;</span>';
                                 } else {
-                                    html += 'Ya';
+                                    html += '<span class="rkm-exam-yes" data-bs-toggle="tooltip" data-bs-placement="top" title="Ada Exam" aria-label="Ada Exam">' +
+                                        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                                            '<polyline points="20 6 9 17 4 12"></polyline>' +
+                                        '</svg>' +
+                                    '</span>';
                                 }
                                 html += '</td>';
                                 html += '<td>' + window.escapeHtml(rkm.metode_kelas) + '</td>';
@@ -620,7 +650,18 @@
                 });
                 setTimeout(() => {
                     $('#loadingModal').modal('hide');
+                    if (window.bootstrap && typeof bootstrap.Tooltip === 'function') {
+                        document.querySelectorAll('#content [data-bs-toggle="tooltip"]').forEach(function (el) {
+                            const existingTooltip = bootstrap.Tooltip.getInstance(el);
+                            if (existingTooltip) existingTooltip.dispose();
+                        });
+                    }
                     $('#content').html(html);
+                    if (window.bootstrap && typeof bootstrap.Tooltip === 'function') {
+                        document.querySelectorAll('#content [data-bs-toggle="tooltip"]').forEach(function (el) {
+                            new bootstrap.Tooltip(el);
+                        });
+                    }
                 }, 1000);
             },
             error: function(xhr) {
