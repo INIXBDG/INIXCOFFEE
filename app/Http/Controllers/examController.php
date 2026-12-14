@@ -433,16 +433,32 @@ class examController extends Controller
 
     public function updateTanggal(Request $request, $id)
     {
-        $request->validate([
+        $validated = $request->validate([
             'tanggal_mulai' => 'required|date',
             'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+        ], [
+            'tanggal_mulai.required' => 'Tanggal mulai exam wajib diisi.',
+            'tanggal_selesai.required' => 'Tanggal selesai exam wajib diisi.',
+            'tanggal_selesai.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
         ]);
 
         $exam = eksam::findOrFail($id);
 
-        $exam->tanggal_mulai = $request->tanggal_mulai;
-        $exam->tanggal_selesai = $request->tanggal_selesai;
+        $exam->tanggal_mulai = $validated['tanggal_mulai'];
+        $exam->tanggal_selesai = $validated['tanggal_selesai'];
         $exam->save();
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Tanggal Mulai dan Selesai Exam berhasil diperbarui.',
+                'data' => [
+                    'id' => $exam->id,
+                    'tanggal_mulai' => $exam->tanggal_mulai?->format('Y-m-d'),
+                    'tanggal_selesai' => $exam->tanggal_selesai?->format('Y-m-d'),
+                ],
+            ]);
+        }
 
         return redirect()->back()->with('success', 'Tanggal Mulai dan Selesai Exam berhasil diperbarui.');
     }

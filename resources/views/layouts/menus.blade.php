@@ -1206,6 +1206,22 @@
                                                     </div>
                                                 @endcan
                                                 @can('Daftar Peserta Exam')
+                                                    <div class="col-sm-6 mt-2" data-card-id="operasional_exam">
+                                                        <div class="card" id="card-hover">
+                                                            <div class="card-body d-flex">
+                                                                <div class="col-md-2"><img
+                                                                        src="{{ asset('icon/calendar.svg') }}"
+                                                                        class="img-responsive" width="30px"></div>
+                                                                <div class="col-md-10" style="margin-left: 10px"><a
+                                                                        href="{{ route('exam.operasional') }}"
+                                                                        class="link stretched-link text-decoration-none">
+                                                                        <h5 class="card-title">Operasional Exam</h5>
+                                                                    </a>
+                                                                    <p class="card-text">Assign peserta &amp; set tanggal pelaksanaan exam.</p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                     <div class="col-sm-6 mt-2" data-card-id="daftar_peserta_exam">
                                                         <div class="card" id="card-hover">
                                                             <div class="card-body d-flex">

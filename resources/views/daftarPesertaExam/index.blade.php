@@ -1,5 +1,9 @@
 @extends('layouts.app')
 
+@push('styles')
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+@endpush
+
 @section('content')
 <div class="container-fluid">
     <div class="modal fade" id="loadingModal" tabindex="-1" aria-labelledby="spinnerModalLabel" aria-hidden="true">
@@ -13,7 +17,10 @@
         </div>
     </div>
     <div class="row justify-content-center">
-        <div class="col-md-12 d-flex my-2 justify-content-end">
+        <div class="col-md-12 d-flex justify-content-end px-4 mt-3 gap-2">
+            <a href="{{ route('exam.operasional') }}" class="btn click-primary py-2 px-3">
+                <i class="fa-solid fa-calendar-check me-1"></i> Operasional Exam (Assign &amp; Jadwal)
+            </a>
         </div>
         <div class="col-md-12">
             <div class="card m-4">

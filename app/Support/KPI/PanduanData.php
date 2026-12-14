@@ -805,7 +805,7 @@ progress       = (jumlah ticket memenuhi SLA / total ticket) × 100</pre>
 
                 <h6 class="fw-semibold">Sumber Data</h6>
                 <ul>
-                    <li>Tabel <code>penilaian_exam</code></li>
+                    <li>Tabel <code>penilaian_exams</code></li>
                     <li>Group by <code>id_rkm</code> (satu sesi exam = satu id_rkm)</li>
                     <li>Nilai yang dipakai: rata-rata <code>nilai_emote</code> per id_rkm</li>
                     <li>Filter tahun dari <code>detail_jangka</code></li>
@@ -844,7 +844,7 @@ progress = (jumlah sesi qualified / total sesi) × 100</pre>
                                 <td>Pastikan tahun terisi</td>
                             </tr>
                             <tr>
-                                <td>Belum ada data di <code>penilaian_exam</code></td>
+                                <td>Belum ada data di <code>penilaian_exams</code></td>
                                 <td>Pastikan peserta sudah mengisi penilaian exam</td>
                             </tr>
                             <tr>

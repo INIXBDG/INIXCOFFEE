@@ -66,5 +66,12 @@ class AuthServiceProvider extends ServiceProvider
                 'Direktur', 'Technical Support', 'Super Admin',
             ]);
         });
+
+        Gate::define('kelola-jadwal-exam', function ($user) {
+            return $user->can('Daftar Peserta Exam')
+                || $user->can('Edit Exam')
+                || $user->hasAnyRole(['Technical Support', 'Admin Holding', 'GM', 'Super Admin'])
+                || in_array($user->jabatan, ['Technical Support', 'Admin Holding', 'GM'], true);
+        });
     }
 }

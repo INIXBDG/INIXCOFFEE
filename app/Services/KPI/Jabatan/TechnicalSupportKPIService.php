@@ -320,6 +320,7 @@ class TechnicalSupportKPIService
         $data = PenilaianExam::selectRaw('id_rkm, AVG(nilai_emote) as nilai')
             ->whereBetween('created_at', [$start, $end])
             ->whereNotNull('id_rkm')
+            ->whereHas('rkm')
             ->groupBy('id_rkm')
             ->get();
 
@@ -352,9 +353,10 @@ class TechnicalSupportKPIService
         $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
-        $dataKPI = PenilaianExam::selectRaw('id_rkm, AVG(nilai_emote) as nilai')
+        $dataKPI = PenilaianExam::selectRaw('id_rkm, AVG(nilai_emote) as nilai, DATE(MAX(created_at)) as session_date')
             ->whereBetween('created_at', [$start, $end])
             ->whereNotNull('id_rkm')
+            ->whereHas('rkm')
             ->groupBy('id_rkm')
             ->get();
 
@@ -372,15 +374,11 @@ class TechnicalSupportKPIService
         $above = $qualifiedPenilaian;
         $below = $totalPenilaian - $qualifiedPenilaian;
 
-        $allExams = PenilaianExam::select('created_at', 'nilai_emote')
-            ->whereBetween('created_at', [$start, $end])
-            ->whereNotNull('id_rkm')
-            ->get();
-
+        // Konsisten dengan rumus progress utama: agregasi harian/bulanan berbasis sesi (id_rkm, AVG >= 3.5)
         $dailyValues = [];
-        foreach ($allExams as $exam) {
-            $dateKey = Carbon::parse($exam->created_at)->format('Y-m-d');
-            $nilaiItem = $exam->nilai_emote >= 3.5 ? 100 : 0;
+        foreach ($dataKPI as $session) {
+            $dateKey = Carbon::parse($session->session_date)->format('Y-m-d');
+            $nilaiItem = ((float) $session->nilai) >= 3.5 ? 100 : 0;
             $dailyValues[$dateKey][] = $nilaiItem;
         }
 
