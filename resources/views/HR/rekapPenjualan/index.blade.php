@@ -4,7 +4,7 @@
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
         <div>
             <h4 class="fw-bold mb-1">Rekap Penjualan Kelas</h4>
-            <small class="text-muted">Peluang yang pernah merah (termasuk yang kini lost/terhapus), berdasarkan tanggal mulai kelas. Sama dengan perhitungan di Home</small>
+            <small class="text-muted">RKM merah berdasarkan tanggal mulai kelas, dihitung seperti Rekap Feedback Instruktur</small>
         </div>
         <select id="tahun" class="form-select w-auto">
             @for ($y = 2023; $y <= $currentYear + 1; $y++)
@@ -67,7 +67,8 @@ $(function () {
             : `saya ingin konfirmasi kelas berikut:`;
         let pesan = `Halo ${d.sales}, ${isi}\n\nMateri: ${d.materi}\nPerusahaan: ${d.perusahaan}\nTanggal: ${d.tanggal}\nPax: ${d.pax}`;
         if (d.masalah.length) pesan += `\n\nYang perlu diperiksa:\n- ${d.masalah.join('\n- ')}`;
-        pesan += `\n\nDetail: ${d.link}\nTerima kasih.`;
+        if (d.link) pesan += `\n\nDetail: ${d.link}`;
+        pesan += `\nTerima kasih.`;
         return `https://wa.me/${d.wa}?text=${encodeURIComponent(pesan)}`;
     }
 
@@ -82,7 +83,7 @@ $(function () {
             <td class="text-end"><button class="btn btn-sm btn-outline-secondary btn-detail" data-id="${d.id}" data-bs-toggle="modal" data-bs-target="#modalDetail">Detail</button>
             ${d.wa ? `<a class="btn btn-sm btn-success" target="_blank" rel="noopener" href="${linkWa(d)}">WhatsApp</a>`
                    : '<button class="btn btn-sm btn-light" disabled>No. telp kosong</button>'}</td></tr>`).join('');
-        $('#jumlahAudit').text(`${list.length} dari ${data.audit.length} kelas`);
+        $('#jumlahAudit').text(`${list.length} dari ${data.audit.length} baris RKM`);
         $('#tabel').html(`<table class="table table-hover align-middle"><thead><tr><th>Kelas</th><th>Tanggal</th><th class="text-end">Pax</th>
             <th>Sales</th><th>Hasil Audit</th><th class="text-end">Aksi</th></tr></thead>
             <tbody>${baris || '<tr><td colspan="6" class="text-center text-muted">Tidak ada data</td></tr>'}</tbody></table>`);
@@ -139,7 +140,7 @@ $(function () {
             'Materi': d.materi, 'Perusahaan': d.perusahaan, 'Sales': d.sales,
             'Periode': `${d.tanggal} – ${d.selesai}`, 'Pax': angka(d.pax),
             'Harga per pax': rp(d.harga), 'Net sales per pax': rp(d.nett),
-            'Total net sales': rp(d.nett * d.pax), 'Pendapatan (rumus Home)': rp(d.pendapatan), 'Catatan': d.catatan,
+            'Total net sales': rp(d.nett * d.pax), 'Pendapatan': rp(d.pendapatan), 'Catatan': d.catatan,
             'Hasil audit': d.masalah.join(', ') || 'Lengkap',
             ...d.info
         };

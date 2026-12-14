@@ -1087,7 +1087,7 @@
                                     <ul>
                                         <li><strong>Total Kelas:</strong> Jumlah kelas yang dilaksanakan tahun ini</li>
                                         <li><strong>Total Peserta:</strong> Jumlah seluruh peserta (pax)</li>
-                                        <li><strong>Nett Penjualan:</strong> Total pendapatan dari training</li>
+                                        <li><strong>Total Penjualan:</strong> Total pendapatan dari training</li>
                                     </ul>
                                     <li><strong>Top 3 Materi:</strong> Grafik batang menunjukkan 3 materi training paling
                                         populer. Klik tombol "Lihat Semua Materi" untuk detail lengkap.</li>
@@ -1201,7 +1201,7 @@
                                     <li><strong>Kehadiran:</strong> Dari sistem absensi (jam masuk, keterlambatan) dan
                                         pengajuan cuti/sakit/izin</li>
                                     <li><strong>Penjualan Kelas:</strong> Dari tabel RKM (Rencana Kerja Materi) dan
-                                        analisisrkm (nett penjualan)</li>
+                                        RKM (Total Penjualan)</li>
                                     <li><strong>Maintenance:</strong> Dari tabel maintenance (tiket service, biaya, teknisi)
                                     </li>
                                     <li><strong>Rekrutmen:</strong> Dari tabel pelamar (tahap rekrutmen, jadwal interview)
@@ -1285,7 +1285,7 @@
                                         <ul>
                                             <li>Total Kelas: <strong>206 kelas</strong></li>
                                             <li>Total Peserta: <strong>1.151 pax</strong></li>
-                                            <li>Nett Penjualan: <strong>Rp 114,2 Juta</strong></li>
+                                            <li>Total Penjualan: <strong>Rp 114,2 Juta</strong></li>
                                         </ul>
                                         <li>Lihat <strong>Top 3 Materi</strong>: Certified Ethical Hacker (9 kelas),
                                             Database Admin (8 kelas), Pengelolaan Data (7 kelas).</li>
@@ -1524,12 +1524,12 @@
                                 </div>
 
                                 <div class="guide-qa">
-                                    <strong>Apa arti "Nett Penjualan" di panel training?</strong>
-                                    <span>Nett Penjualan adalah pendapatan bersih dari training setelah dikurangi diskon
+                                    <strong>Apa arti "Total Penjualan" di panel training?</strong>
+                                    <span>Total Penjualan adalah pendapatan bersih dari training setelah dikurangi diskon
                                         atau penyesuaian. Rumusnya:</span>
                                     <ul>
                                         <li>Harga Jual × Jumlah Pax = Total Harga Jual (Gross)</li>
-                                        <li>Total Harga Jual - Diskon/Potongan = Nett Penjualan</li>
+                                        <li>Total Harga Jual - Diskon/Potongan = Total Penjualan</li>
                                         <li>Data ini diambil dari tabel "analisisrkm" yang diisi setelah training selesai
                                         </li>
                                     </ul>
@@ -2054,7 +2054,7 @@
                 'materi:' + m.label)).join('') || '<div class="empty">Belum ada data materi</div>';
             return panel('fa-chart-line', 'Performa Penjualan Kelas', '', manage(
                     "{{ route('HR.rekap-penjualan.index') ?? '#' }}", 'Kelola'),
-                `<div class="row g-3 mb-3">${box('Total kelas', int(s.totalKelas), 'success', 'penjualan_kelas')}${box('Total peserta', int(s.totalPax), 'info', 'penjualan_peserta')}${box('Nett penjualan', formatRp(s.totalNett), 'purple', 'penjualan_nett')}</div>
+                `<div class="row g-3 mb-3">${box('Total kelas', int(s.totalKelas), 'success', 'penjualan_kelas')}${box('Total peserta', int(s.totalPax), 'info', 'penjualan_peserta')}${box('Total Penjualan', formatRp(s.totalNett), 'purple', 'penjualan_nett')}</div>
         <div class="divider"></div><div class="d-flex justify-content-between align-items-center mb-2"><div class="sub-title mb-0">Top 3 materi</div><button class="btn btn-sm btn-outline-primary" ${dattr('penjualan_materi')}>Lihat semua materi</button></div>${bars}`
                 );
         }

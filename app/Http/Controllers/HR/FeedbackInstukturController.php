@@ -18,7 +18,6 @@ use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use App\Models\Peluang;
 
 class FeedbackInstukturController extends Controller
 {
@@ -420,31 +419,99 @@ class FeedbackInstukturController extends Controller
         return [Carbon::create($year, 1, 1)->startOfDay(), Carbon::create($year, 12, 31)->endOfDay()];
     }
 
-    /**
-     * Rekap kelas berdasarkan Peluang yang sudah merah (sumber sama dengan Rekap Penjualan).
-     */
     private function hitungRekapKelasMerah(Carbon $startDate, Carbon $endDate, array $feedbackSources): array
     {
-        $peluangMerah = Peluang::withoutGlobalScopes()
-            ->with([
-                'rkm' => fn($q) => $q->withTrashed()->with(['instruktur', 'instruktur2', 'asisten']),
+        $ikutiTanggalAwal = request()->boolean('ikuti_tanggal_awal', true);
+        $gabungKelas = request()->boolean('gabung_kelas', true);
+
+        $awalPeriode = $startDate->copy()->startOfDay();
+        $akhirPeriode = $endDate->copy()->endOfDay();
+
+        $acuanTanggal = function ($rkm) use ($ikutiTanggalAwal) {
+            $tanggal = Carbon::parse($rkm->tanggal_awal);
+
+            return $ikutiTanggalAwal ? $tanggal : $tanggal->copy()->startOfWeek(Carbon::MONDAY);
+        };
+
+        $semuaKelas = RKM::with(['peluang', 'analisisrkm'])
+            ->whereBetween('tanggal_awal', [$awalPeriode->toDateString(), $akhirPeriode->copy()->addDays(6)->toDateString()])
+            ->get()
+            ->filter(fn($r) => $acuanTanggal($r)->between($awalPeriode, $akhirPeriode))
+            ->values();
+
+        $kelasMerah = $semuaKelas
+            ->filter(fn($r) => (string) $r->status === '0')
+            ->sortBy(fn($r) => $r->tanggal_awal . '-' . str_pad((string) $r->id, 10, '0', STR_PAD_LEFT))
+            ->values();
+
+        $rkmMerah = $kelasMerah->load(['instruktur', 'instruktur2', 'asisten', 'materi:id,nama_materi']);
+
+        $kelasDigabung = [];
+        $sudahAda = [];
+
+        $kelasHitung = $kelasMerah
+            ->filter(function ($r) use ($gabungKelas, &$kelasDigabung, &$sudahAda) {
+                if (!$gabungKelas || !$r->materi) {
+                    return true;
+                }
+
+                $kunci = implode('|', [
+                    $r->materi->id,
+                    $r->tanggal_awal,
+                    $r->tanggal_akhir,
+                    trim((string) $r->metode_kelas),
+                    trim((string) $r->instruktur_key),
+                    trim((string) $r->instruktur_key2),
+                    trim((string) $r->asisten_key),
+                ]);
+
+                if (isset($sudahAda[$kunci])) {
+                    $kelasDigabung[$r->id] = true;
+
+                    return false;
+                }
+
+                $sudahAda[$kunci] = true;
+
+                return true;
+            })
+            ->values();
+
+        $infoKelas = [
+            'tentatif'       => $kelasMerah->filter(fn($r) => (int) ($r->peluang->tentatif ?? 0) === 1)->count(),
+            'webinar'        => $kelasMerah->filter(fn($r) => $r->event === 'Webinar')->count(),
+            'exam'           => $kelasMerah->filter(fn($r) => (string) $r->exam === '1')->count(),
+            'peluang_merah'  => $kelasMerah->filter(fn($r) => ($r->peluang->tahap ?? null) === 'merah')->count(),
+            'punya_analisis' => $kelasMerah->filter(fn($r) => (bool) $r->analisisrkm)->count(),
+            'tanpa_analisis' => $kelasMerah->filter(fn($r) => !$r->analisisrkm)->count(),
+            'kelas_merah'    => $kelasMerah->count(),
+            'kelas_biru'     => $semuaKelas->filter(fn($r) => (string) $r->status === '1')->count(),
+            'kelas_hitam'    => $semuaKelas->filter(fn($r) => !in_array((string) $r->status, ['0', '1', '3'], true))->count(),
+        ];
+
+        $daftarTanpaAnalisis = $kelasMerah
+            ->filter(fn($r) => !$r->analisisrkm)
+            ->load(['materi:id,nama_materi', 'perusahaan:id,nama_perusahaan'])
+            ->map(fn($r) => [
+                'id'         => $r->id,
+                'materi'     => $r->materi->nama_materi ?? '-',
+                'perusahaan' => $r->perusahaan->nama_perusahaan ?? '-',
+                'metode'     => $r->metode_kelas ?? '-',
+                'pax'        => $r->pax,
+                'mulai'      => Carbon::parse($r->tanggal_awal)->format('d-m-Y'),
+                'dihitung'   => isset($kelasDigabung[$r->id]) ? 'Digabung' : 'Ya',
             ])
-            ->whereNotNull('merah')
-            ->where('tahap', 'merah') // lost yang masih menyimpan tanggal merah tidak ikut
-            ->whereNull('deleted_at') // hapus baris ini jika ingin persis sama dengan Rekap Penjualan
-            ->whereBetween('periode_mulai', [$startDate, $endDate])
-            ->get();
+            ->values();
 
         $perKelas = [];
         $perKelasPeran = [];
 
-        foreach ($peluangMerah as $peluang) {
-            $rkm = $peluang->rkm;
-            $month = (int) Carbon::parse($peluang->periode_mulai)->format('n');
+        foreach ($kelasHitung as $rkm) {
+            $month = (int) $acuanTanggal($rkm)->format('n');
 
             // --- Instruktur utama (satu kelas dihitung satu kali) ---
             $kode = '-';
-            $nama = 'Tanpa Instruktur';
+            $nama = 'Belum Ditentukan';
 
             if ($rkm) {
                 foreach ($feedbackSources as $source) {
@@ -571,6 +638,8 @@ class FeedbackInstukturController extends Controller
             'per_kelas_peran' => collect($perKelasPeran)->sortBy('nama')->values(),
             'total_kelas_per_bulan' => $totalKelasPerBulan,
             'total_kelas' => $totalKelas,
+            'info' => $infoKelas,
+            'tanpa_analisis' => $daftarTanpaAnalisis,
         ];
     }
 
@@ -711,6 +780,8 @@ class FeedbackInstukturController extends Controller
                     'per_kelas_peran' => $kelas['per_kelas_peran'],
                     'total_kelas_per_bulan' => $kelas['total_kelas_per_bulan'],
                     'total_kelas' => $kelas['total_kelas'],
+                    'info_kelas' => $kelas['info'],
+                    'daftar_tanpa_analisis' => $kelas['tanpa_analisis'],
                 ],
                 200,
             );

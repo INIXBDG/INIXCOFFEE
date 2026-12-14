@@ -484,24 +484,26 @@ class HRController extends Controller
 
     private function getSalesOverview(int $tahun): array
     {
-        $deal = $this->peluangMerah()->get();
+        $data = $this->rekapKelas();
 
-        $totalKelas = $deal->count();
-        $totalPax = $deal->sum(fn($p) => (int) $p->pax);
-        $totalNett = round($deal->sum(fn($p) => $this->nilaiPeluang($p)));
+        $totalKelas = $data->unique('kunci')->count();
+        $totalPax = $data->sum('pax');
+        $totalNett = round($data->sum('pendapatan'));
 
-        $topMateri = $deal
+        $topMateri = $data
             ->groupBy('materi')
-            ->map(fn($items) => [
-                'label' => $items->first()->materiRelation->nama_materi ?? 'Materi tidak diketahui',
-                'value' => $items->count(),
-            ])
+            ->map(fn($items, $nama) => ['label' => $nama, 'value' => $items->unique('kunci')->count()])
             ->sortByDesc('value')
             ->take(3)
             ->values()
             ->toArray();
 
         return compact('totalKelas', 'totalPax', 'totalNett', 'topMateri');
+    }
+
+    private function rekapKelas()
+    {
+        return app(RekapPenjualanController::class)->ambilRkm($this->pStart, $this->pEnd);
     }
 
     private function getMaintenanceOverview($divisi): array
@@ -1214,7 +1216,7 @@ class HRController extends Controller
             'divisi' => $this->detailDivisi($divisi),
             'agenda' => $this->detailAgenda($divisi, $tahun),
             'instruktur_ol' => $this->detailInstrukturOl($divisi, $filter),
-            'penjualan' => $this->detailPenjualan($divisi, $tahun),
+            'penjualan' => $this->detailPenjualanKelas($divisi, $tahun),
             'maintenance' => $this->detailMaintenance($divisi, $tahun, $filter),
             'penjualan_kelas' => $this->detailPenjualanKelas($divisi, $tahun),
             'penjualan_peserta' => $this->detailPenjualanPeserta($divisi, $tahun),
@@ -1292,144 +1294,98 @@ class HRController extends Controller
         ];
     }
 
-    private function detailPenjualan(string $divisi, int $tahun): array
+    private function rupiah($nilai): string
     {
-        $deal = $this->peluangMerah()->get();
+        return 'Rp ' . number_format((float) $nilai, 0, ',', '.');
+    }
 
-        $bulanNama = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-        $rows = [];
-        $totalKelas = 0;
-        $totalPax = 0;
-        $totalNett = 0;
+    private function penjualanPerBulan($data)
+    {
+        return $data
+            ->groupBy(fn($d) => $d->tanggal->month)
+            ->sortKeys()
+            ->map(fn($items, $m) => [
+                'bulan' => Carbon::create($this->pTahun, $m, 1)->translatedFormat('F'),
+                'kelas' => $items->unique('kunci')->count(),
+                'pax' => $items->sum('pax'),
+                'nett' => round($items->sum('pendapatan')),
+            ])
+            ->values();
+    }
 
-        for ($m = 1; $m <= 12; $m++) {
-            $monthData = $deal->filter(fn($p) => Carbon::parse($p->periode_mulai)->month == $m);
-            $kelas = $monthData->count();
-            $pax = $monthData->sum(fn($p) => (int) $p->pax);
-            $nett = round($monthData->sum(fn($p) => $this->nilaiPeluang($p)));
-
-            if ($kelas > 0) {
-                $rows[] = [$bulanNama[$m - 1], $kelas, number_format($pax), 'Rp ' . number_format($nett, 0, ',', '.')];
-                $totalKelas += $kelas;
-                $totalPax += $pax;
-                $totalNett += $nett;
-            }
-        }
+    private function detailPenjualanKelas(string $divisi, int $tahun): array
+    {
+        $data = $this->rekapKelas();
 
         return [
-            'title' => 'Detail Rekap Penjualan Kelas ' . $this->pLabel,
-            'formula' => 'Kelas = jumlah peluang merah. Pendapatan = final, atau (harga - net sales) x pax jika final kosong.',
-            'explanation' => 'Sumber data sama dengan halaman Rekap Penjualan: peluang yang sudah merah, periode berdasarkan periode mulai.',
-            'summary' => [$this->sum('Total Kelas', $totalKelas), $this->sum('Total Pax', $totalPax), $this->sum('Total Pendapatan', 'Rp ' . number_format($totalNett, 0, ',', '.'))],
+            'title' => 'Detail Rekap Kelas ' . $this->pLabel,
+            'formula' => 'Kelas = RKM merah, baris dengan materi, tanggal, metode, dan pengajar yang sama dihitung satu.',
+            'explanation' => 'Sumber data sama dengan halaman Rekap Penjualan.',
+            'summary' => [$this->sum('Total Kelas', $data->unique('kunci')->count()), $this->sum('Total Pax', number_format($data->sum('pax'))), $this->sum('Total Pendapatan', $this->rupiah($data->sum('pendapatan')))],
             'columns' => ['Bulan', 'Jumlah Kelas', 'Total Pax', 'Total Pendapatan'],
-            'rows' => $rows,
+            'rows' => $this->penjualanPerBulan($data)->map(fn($b) => [$b['bulan'], $b['kelas'], number_format($b['pax']), $this->rupiah($b['nett'])])->all(),
         ];
     }
 
     private function detailPenjualanPeserta(string $divisi, int $tahun): array
     {
-        $deal = $this->peluangMerah()->get();
-
-        $bulanNama = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-        $rows = [];
-        $total = 0;
-
-        for ($m = 1; $m <= 12; $m++) {
-            $monthData = $deal->filter(fn($p) => Carbon::parse($p->periode_mulai)->month == $m);
-            $pax = $monthData->sum(fn($p) => (int) $p->pax);
-            $kelas = $monthData->count();
-            if ($pax > 0) {
-                $rows[] = [$bulanNama[$m - 1], number_format($pax), $kelas, round($pax / $kelas, 1)];
-                $total += $pax;
-            }
-        }
+        $data = $this->rekapKelas();
+        $kelas = $data->unique('kunci')->count();
+        $pax = $data->sum('pax');
 
         return [
             'title' => 'Detail Jumlah Peserta (Pax) per Bulan - ' . $this->pLabel,
-            'formula' => 'Total Pax = SUM(pax) peluang merah per bulan. Rata-rata = Total Pax / Jumlah Kelas.',
+            'formula' => 'Total Pax = SUM(pax) RKM merah. Rata-rata = Total Pax / Jumlah Kelas.',
             'explanation' => 'Sumber data sama dengan halaman Rekap Penjualan.',
-            'summary' => [$this->sum('Total Peserta', number_format($total)), $this->sum('Rata-rata per Kelas', round($total / max($deal->count(), 1), 1) . ' peserta')],
+            'summary' => [$this->sum('Total Peserta', number_format($pax)), $this->sum('Rata-rata per Kelas', round($pax / max($kelas, 1), 1) . ' peserta')],
             'columns' => ['Bulan', 'Total Pax', 'Jumlah Kelas', 'Rata-rata Pax/Kelas'],
-            'rows' => $rows,
+            'rows' => $this->penjualanPerBulan($data)->map(fn($b) => [$b['bulan'], number_format($b['pax']), $b['kelas'], round($b['pax'] / max($b['kelas'], 1), 1)])->all(),
         ];
     }
 
     private function detailPenjualanNett(string $divisi, int $tahun): array
     {
-        $deal = $this->peluangMerah()->get();
-
-        $bulanNama = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-        $rows = [];
-        $total = 0;
-
-        for ($m = 1; $m <= 12; $m++) {
-            $monthData = $deal->filter(fn($p) => Carbon::parse($p->periode_mulai)->month == $m);
-            $nett = round($monthData->sum(fn($p) => $this->nilaiPeluang($p)));
-            $kelas = $monthData->count();
-            if ($kelas > 0) {
-                $rows[] = [$bulanNama[$m - 1], 'Rp ' . number_format($nett, 0, ',', '.'), $kelas, 'Rp ' . number_format($nett / $kelas, 0, ',', '.')];
-                $total += $nett;
-            }
-        }
+        $data = $this->rekapKelas();
+        $kelas = $data->unique('kunci')->count();
+        $total = $data->sum('pendapatan');
 
         return [
             'title' => 'Detail Pendapatan Penjualan per Bulan - ' . $this->pLabel,
-            'formula' => 'Pendapatan = final, atau (harga - net sales) x pax jika final kosong. Rata-rata = Total / Jumlah Kelas.',
+            'formula' => 'Pendapatan = final, atau (harga - net sales) x pax jika final kosong.',
             'explanation' => 'Sumber data sama dengan halaman Rekap Penjualan.',
-            'summary' => [$this->sum('Total Pendapatan', 'Rp ' . number_format($total, 0, ',', '.')), $this->sum('Rata-rata per Kelas', 'Rp ' . number_format($total / max($deal->count(), 1), 0, ',', '.'))],
+            'summary' => [$this->sum('Total Pendapatan', $this->rupiah($total)), $this->sum('Rata-rata per Kelas', $this->rupiah($total / max($kelas, 1)))],
             'columns' => ['Bulan', 'Total Pendapatan', 'Jumlah Kelas', 'Rata-rata/Kelas'],
-            'rows' => $rows,
+            'rows' => $this->penjualanPerBulan($data)->map(fn($b) => [$b['bulan'], $this->rupiah($b['nett']), $b['kelas'], $this->rupiah($b['nett'] / max($b['kelas'], 1))])->all(),
         ];
     }
 
     private function detailPenjualanMateri(string $divisi, int $tahun, string $filter = ''): array
     {
-        $deal = $this->peluangMerah()->get();
+        $data = $this->rekapKelas();
 
-        $materiFilter = '';
-        if (str_starts_with($filter, 'materi:')) {
-            $materiFilter = substr($filter, 7);
-            $deal = $deal->filter(
-                fn($p) => stripos($p->materiRelation->nama_materi ?? 'Materi tidak diketahui', $materiFilter) !== false
-            );
+        $materiFilter = str_starts_with($filter, 'materi:') ? substr($filter, 7) : '';
+        if ($materiFilter !== '') {
+            $data = $data->filter(fn($d) => stripos($d->materi, $materiFilter) !== false);
         }
 
-        $grouped = $deal
+        $grouped = $data
             ->groupBy('materi')
-            ->map(function ($items) {
-                $kelas = $items->count();
-                $pax = $items->sum(fn($p) => (int) $p->pax);
-                $nett = round($items->sum(fn($p) => $this->nilaiPeluang($p)));
-
-                return [
-                    'label' => $items->first()->materiRelation->nama_materi ?? 'Materi tidak diketahui',
-                    'kelas' => $kelas,
-                    'pax' => $pax,
-                    'nett' => $nett,
-                    'avg_pax' => $kelas > 0 ? round($pax / $kelas, 1) : 0,
-                    'avg_nett' => $kelas > 0 ? $nett / $kelas : 0,
-                ];
-            })
+            ->map(fn($items, $nama) => [
+                'label' => $nama,
+                'kelas' => $items->unique('kunci')->count(),
+                'pax' => $items->sum('pax'),
+                'nett' => round($items->sum('pendapatan')),
+            ])
             ->sortByDesc('kelas')
             ->values();
-
-        $rows = $grouped->map(fn($m) => [
-            $m['label'], $m['kelas'], number_format($m['pax']), $m['avg_pax'],
-            'Rp ' . number_format($m['nett'], 0, ',', '.'),
-            'Rp ' . number_format($m['avg_nett'], 0, ',', '.'),
-        ])->values()->all();
 
         return [
             'title' => 'Detail Performa per Materi' . ($materiFilter ? ' - ' . $materiFilter : ''),
             'formula' => 'Pengelompokan berdasarkan materi. Avg = total materi / jumlah kelas materi.',
-            'explanation' => 'Sumber data sama dengan halaman Rekap Penjualan: peluang merah pada periode terpilih.',
-            'summary' => [
-                $this->sum('Total Materi', $grouped->count()),
-                $this->sum('Total Kelas', $grouped->sum('kelas')),
-                $this->sum('Total Pendapatan', 'Rp ' . number_format($grouped->sum('nett'), 0, ',', '.')),
-            ],
+            'explanation' => 'Sumber data sama dengan halaman Rekap Penjualan.',
+            'summary' => [$this->sum('Total Materi', $grouped->count()), $this->sum('Total Kelas', $grouped->sum('kelas')), $this->sum('Total Pendapatan', $this->rupiah($grouped->sum('nett')))],
             'columns' => ['Nama Materi', 'Jumlah Kelas', 'Total Pax', 'Avg Pax', 'Total Pendapatan', 'Avg/Kelas'],
-            'rows' => $rows,
+            'rows' => $grouped->map(fn($m) => [$m['label'], $m['kelas'], number_format($m['pax']), round($m['pax'] / max($m['kelas'], 1), 1), $this->rupiah($m['nett']), $this->rupiah($m['nett'] / max($m['kelas'], 1))])->all(),
         ];
     }
 
