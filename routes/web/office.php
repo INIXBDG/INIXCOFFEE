@@ -401,6 +401,7 @@ Route::prefix('office')->name('office.')->group(function () {
     Route::prefix('certificate')->name('certificate.')->group(function () {
         Route::get('/', [CertificateController::class, 'index'])->name('index');
         Route::get('/data', [CertificateController::class, 'getData'])->name('getData');
+        Route::get('/data/participants', [CertificateController::class, 'getParticipants'])->name('getParticipants');
         Route::get('/detail/{rkm_id}', [CertificateController::class, 'detail'])->name('detail');
         Route::get('/create/{rkm_id}/{peserta_id}', [CertificateController::class, 'create'])->name('create');
         Route::post('/store', [CertificateController::class, 'store'])->name('store');

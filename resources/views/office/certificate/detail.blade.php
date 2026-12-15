@@ -120,12 +120,14 @@
                             <tbody>
                             @forelse($peserta as $index => $p)
                                 @php
-                                    $hasCertificate = in_array($p->id_peserta, $certificateIds);
-                                    $kategoriSaatIni = isset($certificates[$p->id_peserta])
-                                        ? ($certificates[$p->id_peserta]->kategori_exam ?? '')
-                                        : '';
+                                    $key = $p->id_rkm . ':' . $p->id_peserta;
+                                    $participantCertificates = $certificates->get($key, collect());
+                                    $hasCertificate = in_array($key, $certificateIds, true);
+                                    $kategoriSaatIni = $participantCertificates->firstWhere('kategori_exam', '!=', null)?->kategori_exam ?? '';
+                                    $focused = (string) request('peserta_id') === (string) $p->id_peserta
+                                        && (string) $rkm->id === (string) $p->id_rkm;
                                 @endphp
-                                <tr class="border-bottom hover-bg">
+                                <tr id="peserta-{{ $p->id_rkm }}-{{ $p->id_peserta }}" class="border-bottom hover-bg {{ $focused ? 'table-info' : '' }}">
                                     <td class="ps-4">
                                         <span class="fw-medium text-muted">{{ $index + 1 }}</span>
                                     </td>
@@ -139,6 +141,9 @@
                                             <div>
                                                 <div class="fw-semibold text-dark">{{ $p->nama }}</div>
                                                 <small class="text-muted">{{ $p->email ?? '-' }}</small>
+                                                @foreach($participantCertificates->pluck('nomor_sertifikat')->filter()->unique() as $number)
+                                                    <div><small class="text-muted">{{ $number }}</small></div>
+                                                @endforeach
                                             </div>
                                         </div>
                                     </td>
@@ -210,7 +215,7 @@
                 <!-- Footer -->
                 <div class="card-footer border-top py-3">
                     <div class="d-flex justify-content-between align-items-center">
-                        <a href="{{ route('office.certificate.index') }}" class="btn btn-light shadow-sm">
+                        <a href="{{ route('office.certificate.index', request('from') === 'participants' ? ['tab' => 'participants'] : []) }}" class="btn btn-light shadow-sm">
                             <i class="bx bx-arrow-back me-1"></i>Kembali
                         </a>
                         <div class="text-muted small">
@@ -294,6 +299,7 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelector('tr.table-info[id^="peserta-"]')?.scrollIntoView({block: 'center'});
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content
         ?? '{{ csrf_token() }}';
 
