@@ -24,7 +24,7 @@ class CertificateController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View Inixcert', ['only' => ['index', 'getData', 'detail', 'certificateSummary', 'certificateSummaryJson']]);
+        $this->middleware('permission:View Inixcert', ['only' => ['index', 'getData', 'getParticipants', 'detail', 'certificateSummary', 'certificateSummaryJson']]);
         $this->middleware('permission:Store Inixcert', ['only' => ['create', 'store', 'storeSummary', 'updateSummary']]);
         $this->middleware('permission:Delete Inixcert', ['only' => ['delete', 'deleteSummary']]);
     }
@@ -115,6 +115,92 @@ class CertificateController extends Controller
         ]);
     }
 
+
+    public function getParticipants(Request $request)
+    {
+        $validated = $request->validate([
+            'search' => 'nullable|string|max:255',
+            'per_page' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        $search = trim($validated['search'] ?? '');
+        $rkmQuery = RKM::query()
+            ->whereNotNull('tanggal_awal')
+            ->whereNotNull('tanggal_akhir')
+            ->where('status', '0')
+            ->whereDoesntHave('peluang', fn ($q) => $q->where('tentatif', 1));
+
+        $certTable = (new Certificate)->getTable();
+
+        $registrations = Registrasi::query()
+            ->join('pesertas', 'pesertas.id', '=', 'registrasis.id_peserta')
+            ->whereIn('registrasis.id_rkm', (clone $rkmQuery)->select('id'))
+            ->select('registrasis.id_rkm', 'registrasis.id_peserta',
+                'pesertas.nama', 'pesertas.email')
+            ->distinct();
+
+        if ($search !== '') {
+            $like = "%{$search}%";
+            $registrations->where(function ($q) use ($like, $rkmQuery, $certTable) {
+                $q->where('pesertas.nama', 'like', $like)
+                    ->orWhereIn('registrasis.id_rkm', (clone $rkmQuery)
+                        ->whereHas('materi', fn ($m) => $m->where('nama_materi', 'like', $like))
+                        ->select('id'))
+                    ->orWhereExists(function ($cert) use ($like, $certTable) {
+                        $cert->selectRaw('1')->from($certTable)
+                            ->whereColumn("$certTable.rkm_id", 'registrasis.id_rkm')
+                            ->whereColumn("$certTable.id_peserta", 'registrasis.id_peserta')
+                            ->where(function ($q) use ($like, $certTable) {
+                                $q->where("$certTable.nomor_sertifikat", 'like', $like)
+                                    ->orWhere("$certTable.nama_materi", 'like', $like)
+                                    ->orWhere("$certTable.nama_peserta", 'like', $like);
+                            });
+                    });
+            });
+        }
+
+        $page = \Illuminate\Support\Facades\DB::query()
+            ->fromSub($registrations->toBase(), 'participants')
+            ->orderBy('nama')->orderBy('id_rkm')->orderBy('id_peserta')
+            ->paginate($validated['per_page'] ?? 15);
+
+        $rows = $page->getCollection();
+        $rkms = RKM::with('materi')->whereIn('id', $rows->pluck('id_rkm'))->get()->keyBy('id');
+        $certificates = Certificate::whereIn('rkm_id', $rows->pluck('id_rkm'))
+            ->whereIn('id_peserta', $rows->pluck('id_peserta'))
+            ->get()->groupBy(fn ($cert) => $cert->rkm_id . ':' . $cert->id_peserta);
+
+        $data = $rows->map(function ($row) use ($rkms, $certificates) {
+            $rkm = $rkms->get($row->id_rkm);
+            $certs = $certificates->get($row->id_rkm . ':' . $row->id_peserta, collect());
+
+            return [
+                'nama' => $row->nama,
+                'email' => $row->email,
+                'materi' => $rkm?->materi?->nama_materi ?? '-',
+                'nomor_sertifikat' => $certs->pluck('nomor_sertifikat')->filter()->unique()->values(),
+                'generated' => $certs->contains(fn ($cert) =>
+                    !empty($cert->nomor_sertifikat) && !empty($cert->tanggal_pelatihan)),
+                'detail_url' => route('office.certificate.detail', [
+                    'rkm_id' => $row->id_rkm,
+                    'peserta_id' => $row->id_peserta,
+                    'from' => 'participants',
+                ]),
+            ];
+        });
+
+        return response()->json([
+            'data' => $data,
+            'pagination' => [
+                'total' => $page->total(),
+                'from' => $page->firstItem(),
+                'to' => $page->lastItem(),
+                'current_page' => $page->currentPage(),
+                'last_page' => $page->lastPage(),
+            ],
+        ]);
+    }
+
     public function detail($rkm_id)
     {
         $rkm = RKM::with([
@@ -162,12 +248,12 @@ class CertificateController extends Controller
             ->whereIn('id_peserta', $peserta->pluck('id_peserta'))
             ->get();
 
-        $certificates = $allCertificates->keyBy('id_peserta');
+        $certificates = $allCertificates->groupBy(fn ($cert) => $cert->rkm_id . ':' . $cert->id_peserta);
 
         // Hanya hitung sebagai "Sudah Generate" jika nomor_sertifikat dan tanggal_pelatihan sudah terisi
         $certificateIds = $allCertificates
             ->filter(fn ($cert) => !empty($cert->nomor_sertifikat) && !empty($cert->tanggal_pelatihan))
-            ->pluck('id_peserta')
+            ->map(fn ($cert) => $cert->rkm_id . ':' . $cert->id_peserta)
             ->unique()
             ->values()
             ->toArray();

@@ -25,6 +25,16 @@
             </div>
         @endif
 
+        <ul class="nav nav-tabs mb-4" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="rkm-tab" data-bs-toggle="tab" data-bs-target="#rkm-pane" type="button" role="tab">Daftar RKM</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="participants-tab" data-bs-toggle="tab" data-bs-target="#participants-pane" type="button" role="tab">Peserta Registrasi</button>
+            </li>
+        </ul>
+        <div class="tab-content">
+        <div class="tab-pane fade show active" id="rkm-pane" role="tabpanel">
         <!-- Filters (Hanya Search + Tanggal) -->
         <div class="row g-3 mb-4">
             <div class="col-md-7">
@@ -85,6 +95,44 @@
         <div id="loading" class="text-center py-5 d-none">
             <div class="spinner-border text-primary" role="status"></div>
             <p class="mt-2 text-muted">Memuat data...</p>
+        </div>
+        </div>
+        <div class="tab-pane fade" id="participants-pane" role="tabpanel">
+            <div class="input-group mb-4">
+                <span class="input-group-text"><i class="bx bx-search"></i></span>
+                <input id="participantSearch" class="form-control" type="search"
+                    placeholder="Cari nomor sertifikat, nama peserta, atau materi...">
+            </div>
+            <div class="card h-100 shadow-lg border-0 rounded-4 overflow-hidden glass-force">
+                <div class="card-header border-bottom py-3">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <h5 class="card-title mb-0 fw-semibold">
+                            <i class="bx bx-user-check text-primary me-2" style="font-size: 1.5rem;"></i>
+                            Daftar Peserta Registrasi
+                        </h5>
+                        <span class="badge bg-primary-subtle text-primary" id="participantTotal">0 Data</span>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 600px; overflow-y: auto;">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="sticky-top">
+                                <tr>
+                                    <th class="border-0 ps-4" style="min-width: 60px;">No</th>
+                                    <th class="border-0" style="min-width: 250px;">Nama Peserta</th>
+                                    <th class="border-0" style="min-width: 250px;">Materi</th>
+                                    <th class="border-0" style="min-width: 180px;">Nomor Sertifikat</th>
+                                    <th class="border-0 text-center" style="min-width: 150px;">Status</th>
+                                    <th class="border-0 text-center pe-4" style="min-width: 180px;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="participantBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-footer border-top py-3" id="participantPagination"></div>
+            </div>
+        </div>
         </div>
     </div>
 
@@ -280,6 +328,149 @@
             document.getElementById('paginationContainer').innerHTML = html;
         }
 
+
+
+        let participantRequest;
+        let participantTimer;
+        let participantsLoaded = false;
+
+        async function loadParticipants(page = 1) {
+            participantRequest?.abort();
+            const controller = new AbortController();
+            participantRequest = controller;
+            const body = document.getElementById('participantBody');
+            const footer = document.getElementById('participantPagination');
+            body.innerHTML = '<tr><td colspan="6" class="text-center py-5"><div class="spinner-border text-primary" role="status"></div><p class="mt-2 text-muted mb-0">Memuat data...</p></td></tr>';
+            footer.replaceChildren();
+            const params = new URLSearchParams({
+                page, per_page: 15,
+                search: document.getElementById('participantSearch').value.trim()
+            });
+            try {
+                const response = await fetch(`{{ route('office.certificate.getParticipants') }}?${params}`, {
+                    signal: controller.signal, headers: {'Accept': 'application/json'}
+                });
+                if (!response.ok) throw new Error('Gagal memuat data');
+                const {data, pagination: p} = await response.json();
+                if (controller.signal.aborted) return;
+                body.replaceChildren();
+                document.getElementById('participantTotal').textContent = `${p.total} Data`;
+                data.forEach((item, idx) => {
+                    const tr = body.insertRow();
+                    tr.className = 'border-bottom hover-bg';
+                    const cell = (value) => {
+                        const td = tr.insertCell();
+                        td.textContent = value;
+                        return td;
+                    };
+                    const no = cell(p.from + idx);
+                    no.className = 'ps-4 fw-medium text-muted';
+                    const name = cell('');
+                    const identity = document.createElement('div');
+                    identity.className = 'd-flex align-items-center';
+                    const avatar = document.createElement('div');
+                    avatar.className = 'avatar avatar-sm rounded-circle me-3 flex-shrink-0 text-primary';
+                    avatar.textContent = (item.nama || '?').charAt(0).toUpperCase();
+                    const profile = document.createElement('div');
+                    const fullName = document.createElement('div');
+                    fullName.className = 'fw-semibold text-dark';
+                    fullName.textContent = item.nama || '-';
+                    const email = document.createElement('small');
+                    email.className = 'd-block text-muted';
+                    email.textContent = item.email || '-';
+                    profile.append(fullName, email);
+                    identity.append(avatar, profile);
+                    name.append(identity);
+                    const material = cell('');
+                    const materialWrap = document.createElement('div');
+                    materialWrap.className = 'd-flex align-items-center';
+                    const book = document.createElement('i');
+                    book.className = 'bx bx-book-open text-primary me-3';
+                    const materialName = document.createElement('span');
+                    materialName.className = 'fw-semibold text-dark';
+                    materialName.textContent = item.materi || '-';
+                    materialWrap.append(book, materialName);
+                    material.append(materialWrap);
+                    const numbers = cell('');
+                    (item.nomor_sertifikat.length ? item.nomor_sertifikat : ['-']).forEach(number => {
+                        const line = document.createElement('div');
+                        line.className = 'text-muted small text-break';
+                        line.textContent = number;
+                        numbers.append(line);
+                    });
+                    const status = cell('');
+                    status.className = 'text-center';
+                    const badge = document.createElement('span');
+                    badge.className = item.generated ? 'badge bg-success-subtle text-success' : 'badge bg-warning-subtle text-warning';
+                    badge.classList.add('px-3', 'py-2', 'text-nowrap');
+                    const statusIcon = document.createElement('i');
+                    statusIcon.className = item.generated ? 'bx bx-check-circle me-1' : 'bx bx-time-five me-1';
+                    badge.append(statusIcon, document.createTextNode(item.generated ? 'Sudah Generate' : 'Belum Generate'));
+                    status.append(badge);
+                    const action = cell('');
+                    action.className = 'text-center pe-4';
+                    const link = document.createElement('a');
+                    link.href = item.detail_url;
+                    link.className = 'btn btn-sm btn-info shadow-sm hover-scale';
+                    link.classList.add('text-nowrap');
+                    const detailIcon = document.createElement('i');
+                    detailIcon.className = 'bx bx-detail me-1';
+                    link.append(detailIcon, document.createTextNode('Lihat Detail'));
+                    action.append(link);
+                });
+                if (!data.length) body.innerHTML = '<tr><td colspan="6" class="text-center py-5"><i class="bx bx-info-circle text-muted" style="font-size: 4rem; opacity: 0.5;"></i><p class="text-muted mt-3 mb-0">Tidak ada data yang sesuai filter</p></td></tr>';
+                const wrapper = document.createElement('div');
+                wrapper.className = 'd-flex flex-wrap gap-2 justify-content-between align-items-center';
+                const info = document.createElement('small');
+                info.className = 'text-muted small';
+                info.textContent = `Menampilkan ${p.from ?? 0} - ${p.to ?? 0} dari ${p.total} data`;
+                wrapper.append(info);
+                const nav = document.createElement('nav');
+                nav.setAttribute('aria-label', 'Pagination peserta');
+                const list = document.createElement('ul');
+                list.className = 'pagination pagination-sm mb-0';
+                nav.append(list);
+                const add = (label, target, disabled, active = false) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    const li = document.createElement('li');
+                    li.className = 'page-item' + (active ? ' active' : disabled ? ' disabled' : '');
+                    button.className = 'page-link';
+                    if (active) button.setAttribute('aria-current', 'page');
+                    button.textContent = label;
+                    button.disabled = disabled;
+                    button.addEventListener('click', () => loadParticipants(target));
+                    li.append(button);
+                    list.append(li);
+                };
+                add('‹ Prev', p.current_page - 1, p.current_page <= 1);
+                const pages = [...new Set([1, p.current_page - 2, p.current_page - 1, p.current_page, p.current_page + 1, p.current_page + 2, p.last_page])].filter(n => n >= 1 && n <= p.last_page).sort((a,b) => a-b);
+                pages.forEach(n => add(n, n, n === p.current_page, n === p.current_page));
+                add('Next ›', p.current_page + 1, p.current_page >= p.last_page);
+                wrapper.append(nav);
+                footer.append(wrapper);
+                participantsLoaded = true;
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                body.innerHTML = '<tr><td colspan="6" class="text-center text-danger py-5"><i class="bx bx-error-circle" style="font-size: 3rem;"></i><p class="mt-2 mb-0">Gagal memuat data</p></td></tr>';
+                participantsLoaded = false;
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const tab = document.getElementById('participants-tab');
+            tab.addEventListener('shown.bs.tab', () => {
+                if (!participantsLoaded) loadParticipants();
+            });
+            document.getElementById('participantSearch').addEventListener('input', () => {
+                clearTimeout(participantTimer);
+                participantRequest?.abort();
+                participantTimer = setTimeout(() => loadParticipants(), 350);
+            });
+            if (new URLSearchParams(location.search).get('tab') === 'participants') {
+                bootstrap.Tab.getOrCreateInstance(tab).show();
+            }
+        });
 
         // Event Listeners
         document.addEventListener('DOMContentLoaded', () => {
