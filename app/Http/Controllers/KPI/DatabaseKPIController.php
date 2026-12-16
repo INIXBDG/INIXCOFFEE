@@ -275,6 +275,317 @@ class DatabaseKPIController extends Controller
         return in_array(auth()->user()->jabatan, ['HRD', 'GM', 'Direktur Utama', 'Koordinator ITSM']);
     }
 
+    private function kodeKategoriSusulan($formPenilaians): array
+    {
+        if ($formPenilaians->isEmpty()) return [];
+
+        $batas = $formPenilaians->sortBy('created_at')->first()->created_at->copy()->addMinute();
+
+        return $formPenilaians
+            ->filter(fn($f) => str_starts_with($f->kode_kategori, 'SUS-') || $f->created_at->gt($batas))
+            ->pluck('nama_penilaian', 'kode_kategori')
+            ->all();
+    }
+
+    private function urutkanKriteria($formPenilaians)
+    {
+        $rank = $formPenilaians
+            ->filter(fn($f) => !str_starts_with($f->kode_kategori, 'SUS-'))
+            ->sortBy('id')
+            ->pluck('nama_penilaian')
+            ->unique()
+            ->values()
+            ->flip()
+            ->map(fn($i) => $i + 1);
+
+        $kunci = function ($f) use ($rank) {
+            if (isset($rank[$f->nama_penilaian])) {
+                return (float) $rank[$f->nama_penilaian];
+            }
+            if (preg_match('/^SUS-P(\d+)-/', $f->kode_kategori, $m)) {
+                return (int) $m[1] - 0.5;                  
+            }
+            return $rank->count() + 1.0;                   
+        };
+
+        return $formPenilaians
+            ->sort(fn($a, $b) => [$kunci($a), $a->id] <=> [$kunci($b), $b->id])
+            ->values();
+    }
+
+    public function susulanInfo(Request $request)
+    {
+        if (!$this->bolehPerbaikiPenilaian()) {
+            return response()->json(['message' => 'Tidak punya akses'], 403);
+        }
+
+        $request->validate(['kode_form' => 'required|string']);
+
+        $forms = formPenilaian::with('karyawan:id,nama_lengkap,divisi')
+            ->where('kode_form', $request->kode_form)
+            ->get();
+
+        if ($forms->isEmpty()) {
+            return response()->json(['message' => 'Form tidak ditemukan'], 404);
+        }
+
+        $shares = shareForm::where('kode_form', $request->kode_form)
+            ->get()
+            ->groupBy('id_evaluated');
+
+        $evaluated = $forms->groupBy('id_karyawan')->map(function ($rows, $id) use ($shares) {
+            $first = $rows->first();
+            $jumlahEvaluator = $shares->get($id, collect())
+                ->unique(fn($s) => $s->id_evaluator . '|' . $s->jenis_penilaian)
+                ->count();
+
+            return [
+                'id_karyawan'      => (int) $id,
+                'nama'             => optional($first->karyawan)->nama_lengkap . ' - ' . (optional($first->karyawan)->divisi ?? '-'),
+                'jumlah_evaluator' => $jumlahEvaluator,
+            ];
+        })->values();
+
+        return response()->json([
+            'evaluated' => $evaluated,
+            'kriteria'  => $forms->filter(fn($f) => !str_starts_with($f->kode_kategori, 'SUS-'))->sortBy('id')->pluck('nama_penilaian')->unique()->values(),
+        ]);
+    }
+
+    public function susulanStore(Request $request)
+    {
+        if (!$this->bolehPerbaikiPenilaian()) {
+            return response()->json(['message' => 'Tidak punya akses'], 403);
+        }
+
+        $request->validate([
+            'kode_form'                                  => 'required|string',
+            'id_evaluated'                               => 'required|array|min:1',
+            'id_evaluated.*'                             => 'integer',
+            'kriteria'                                   => 'required|array|min:1',
+            'kriteria.*.nama_penilaian'                  => 'required|string|max:250',
+            'kriteria.*.sub_kriteria'                    => 'required|array|min:1',
+            'kriteria.*.sub_kriteria.*.judul_kategori'   => 'required|string|max:250',
+            'kriteria.*.sub_kriteria.*.tipe_kategori'    => 'required|in:text,radio,checkbox,number,range,textarea,select',
+            'kriteria.*.sub_kriteria.*.level'            => 'required|in:required,null',
+            'kriteria.*.sub_kriteria.*.bobot'            => 'nullable|numeric|min:0',
+            'kriteria.*.sub_kriteria.*.ket_tipe'         => 'nullable|array',
+            'kriteria.*.sub_kriteria.*.ket_tipe.*'       => 'nullable|string|max:250',
+            'kriteria.*.sub_kriteria.*.nilai_ket_tipe'   => 'nullable|array',
+            'kriteria.*.sub_kriteria.*.nilai_ket_tipe.*' => 'nullable|string|max:250',
+            'kriteria.*.posisi' => 'nullable|integer|min:1|max:99',
+        ]);
+
+        $kodeForm       = $request->kode_form;
+        $idEvaluatedAll = collect($request->id_evaluated)->map(fn($v) => (int) $v)->unique()->values();
+        $kriteriaInput  = $request->kriteria;
+
+        $judulBaru = [];
+        foreach ($kriteriaInput as $krit) {
+            foreach ($krit['sub_kriteria'] as $sub) {
+                $judul = trim($sub['judul_kategori']);
+                $key   = mb_strtolower($judul);
+
+                if (in_array($key, $judulBaru, true)) {
+                    return response()->json(['message' => "Judul sub kriteria ganda pada input: {$judul}"], 422);
+                }
+                $judulBaru[] = $key;
+
+                if (in_array($sub['tipe_kategori'], ['radio', 'select', 'checkbox'])) {
+                    $ket   = $sub['ket_tipe'] ?? [];
+                    $nilai = $sub['nilai_ket_tipe'] ?? [];
+                    $opsiValid = 0;
+                    foreach ($ket as $i => $k) {
+                        if (trim((string) $k) !== '' && isset($nilai[$i]) && trim((string) $nilai[$i]) !== '') {
+                            $opsiValid++;
+                        }
+                    }
+                    if ($opsiValid === 0) {
+                        return response()->json(['message' => "Sub kriteria \"{$judul}\" butuh minimal 1 opsi (keterangan + nilai)."], 422);
+                    }
+                }
+            }
+        }
+
+        $formRows = formPenilaian::where('kode_form', $kodeForm)
+            ->whereIn('id_karyawan', $idEvaluatedAll)
+            ->get();
+
+        $adaForm = $formRows->pluck('id_karyawan')->map(fn($v) => (int) $v)->unique();
+        if ($idEvaluatedAll->diff($adaForm)->isNotEmpty()) {
+            return response()->json(['message' => 'Ada karyawan yang tidak terdaftar pada form ini.'], 422);
+        }
+
+        foreach ($idEvaluatedAll as $idEv) {
+            $kodeList = $formRows->where('id_karyawan', $idEv)->pluck('kode_kategori');
+            $judulAda = kategoriKPI::whereIn('kode_kategori', $kodeList)
+                ->pluck('judul_kategori')
+                ->map(fn($j) => mb_strtolower(trim($j)));
+
+            $bentrok = $judulAda->intersect($judulBaru);
+            if ($bentrok->isNotEmpty()) {
+                $nama = optional(karyawan::find($idEv))->nama_lengkap ?? $idEv;
+                return response()->json([
+                    'message' => "Sub kriteria sudah ada pada penilaian {$nama}: " . $bentrok->implode(', ') . '. Gunakan judul yang berbeda.'
+                ], 422);
+            }
+        }
+
+        $stat = ['evaluated' => 0, 'kriteria' => 0, 'sub' => 0, 'baris_nilai' => 0];
+        $notifTargets = [];
+
+        DB::beginTransaction();
+        try {
+            $nextFormId     = (int) DB::table('form_penilaians')->lockForUpdate()->max('id');
+            $nextKategoriId = (int) DB::table('kategori_k_p_i_s')->lockForUpdate()->max('id');
+            $nextTipeId     = (int) DB::table('tipe_kategori_tabels')->lockForUpdate()->max('id');
+            $nextNilaiId    = (int) DB::table('nilai_k_p_i_s')->lockForUpdate()->max('id');
+
+            foreach ($idEvaluatedAll as $idEv) {
+                $template    = $formRows->firstWhere('id_karyawan', $idEv);
+                $newKategori = [];
+
+                foreach ($kriteriaInput as $krit) {
+                    $posisi = str_pad((string) ($krit['posisi'] ?? 99), 2, '0', STR_PAD_LEFT);
+                    do {
+                        $kodeKategori = 'SUS-P' . $posisi . '-' . now('Asia/Jakarta')->format('YmdHis') . '-' . Str::upper(Str::random(5));
+                    } while (formPenilaian::where('kode_kategori', $kodeKategori)->exists());
+
+                    $nextFormId++;
+                    DB::table('form_penilaians')->insert([
+                        'id'             => $nextFormId,
+                        'id_karyawan'    => $idEv,
+                        'kode_form'      => $kodeForm,
+                        'jenis_form'     => $template->jenis_form,
+                        'kode_kategori'  => $kodeKategori,
+                        'nama_penilaian' => trim($krit['nama_penilaian']),
+                        'quartal'        => $template->quartal,
+                        'tahun'          => $template->tahun,
+                        'catatan'        => $template->catatan,
+                        'created_at'     => now(),
+                        'updated_at'     => now(),
+                    ]);
+                    $stat['kriteria']++;
+
+                    foreach ($krit['sub_kriteria'] as $sub) {
+                        $judulKategori = trim($sub['judul_kategori']);
+
+                        $nextKategoriId++;
+                        $kategoriId = $nextKategoriId;
+                        DB::table('kategori_k_p_i_s')->insert([
+                            'id'             => $kategoriId,
+                            'judul_kategori' => $judulKategori,
+                            'tipe_kategori'  => $sub['tipe_kategori'],
+                            'bobot'          => $sub['bobot'] ?? 0,
+                            'level'          => $sub['level'],
+                            'kode_kategori'  => $kodeKategori,
+                            'created_at'     => now(),
+                            'updated_at'     => now(),
+                        ]);
+                        $stat['sub']++;
+
+                        if (in_array($sub['tipe_kategori'], ['radio', 'select', 'checkbox'])) {
+                            $ket   = $sub['ket_tipe'] ?? [];
+                            $nilai = $sub['nilai_ket_tipe'] ?? [];
+                            $insertTipe = [];
+                            foreach ($ket as $i => $k) {
+                                if (trim((string) $k) !== '' && isset($nilai[$i]) && trim((string) $nilai[$i]) !== '') {
+                                    $nextTipeId++;
+                                    $insertTipe[] = [
+                                        'id'             => $nextTipeId,
+                                        'id_kategori'    => $kategoriId,
+                                        'ket_tipe'       => $k,
+                                        'nilai_ket_tipe' => $nilai[$i],
+                                        'created_at'     => now(),
+                                        'updated_at'     => now(),
+                                    ];
+                                }
+                            }
+                            if (!empty($insertTipe)) {
+                                DB::table('tipe_kategori_tabels')->insert($insertTipe);
+                            }
+                        }
+
+                        $newKategori[] = [
+                            'kode_kategori' => $kodeKategori,
+                            'judul'         => $judulKategori,
+                        ];
+                    }
+                }
+
+                $pairs = shareForm::where('kode_form', $kodeForm)
+                    ->where('id_evaluated', $idEv)
+                    ->get()
+                    ->unique(fn($s) => $s->id_evaluator . '|' . $s->jenis_penilaian);
+
+                $insertNilai = [];
+                foreach ($pairs as $p) {
+                    foreach ($newKategori as $nk) {
+                        $nextNilaiId++;
+                        $insertNilai[] = [
+                            'id'              => $nextNilaiId,
+                            'id_evaluator'    => $p->id_evaluator,
+                            'id_evaluated'    => $idEv,
+                            'kode_form'       => $kodeForm,
+                            'kode_kategori'   => $nk['kode_kategori'],
+                            'name_variabel'   => $nk['judul'],
+                            'jenis_penilaian' => $p->jenis_penilaian,
+                            'status'          => '0',
+                            'created_at'      => now(),
+                            'updated_at'      => now(),
+                        ];
+                    }
+                }
+                foreach (array_chunk($insertNilai, 500) as $chunk) {
+                    DB::table('nilai_k_p_i_s')->insert($chunk);
+                }
+
+                $stat['baris_nilai'] += count($insertNilai);
+                $stat['evaluated']++;
+                $notifTargets[$idEv] = $pairs->pluck('id_evaluator')->unique()->values()->all();
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('susulanStore gagal: ' . $e->getMessage());
+            return response()->json(['message' => 'Gagal menyimpan susulan: ' . $e->getMessage()], 500);
+        }
+
+        try {
+            $allIds = collect($notifTargets)->flatten()->merge(array_keys($notifTargets))->unique();
+            $karyawanMap = karyawan::whereIn('id', $allIds)->get()->keyBy('id');
+
+            foreach ($notifTargets as $idEv => $evaluatorIds) {
+                $evaluated = $karyawanMap->get($idEv);
+                if (!$evaluated) continue;
+                $url = url('getFormPenilaian/' . $kodeForm . '/' . $idEv);
+
+                foreach ($evaluatorIds as $idEvaluator) {
+                    $evaluator = $karyawanMap->get($idEvaluator);
+                    if (!$evaluator) continue;
+
+                    $users = User::whereHas('karyawan', fn($q) => $q->where('karyawan_id', $evaluator->id))->get();
+                    foreach ($users as $user) {
+                        $dummyComment = (object) [
+                            'karyawan_key' => $evaluator->karyawan_id,
+                            'content'      => $evaluator->nama_lengkap . ' diminta melengkapi penilaian SUSULAN PENILAIAN KINERJA 360 ' . strtoupper($evaluated->nama_lengkap),
+                        ];
+                        Notification::send($user, new penilaianExcangheNotifikasi($dummyComment, $url, $user->id));
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Notifikasi susulan gagal: ' . $e->getMessage());
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => "{$stat['kriteria']} kriteria dan {$stat['sub']} sub kriteria ditambahkan, {$stat['baris_nilai']} isian susulan dikirim ke evaluator.",
+            'stat'    => $stat,
+        ]);
+    }
+
     public function partialDetail(Request $request)
     {
         if (!$this->bolehPerbaikiPenilaian()) {
@@ -546,6 +857,7 @@ class DatabaseKPIController extends Controller
             ->get();
 
         foreach ($formPenilaians->groupBy('id_karyawan') as $id_karyawan => $forms) {
+            $forms = $this->urutkanKriteria($forms);
             $form = $forms->first();
 
             $evaluated = [
@@ -652,6 +964,9 @@ class DatabaseKPIController extends Controller
             return back()->with('error', 'Data form penilaian tidak ditemukan');
         }
 
+        $formPenilaians = $this->urutkanKriteria($formPenilaians);
+        $urutKode = $formPenilaians->pluck('kode_kategori')->values();
+
         $year = now()->year;
         $formPenilaiansTahun = formPenilaian::where('id_karyawan', $id_karyawan)
             ->where('kode_form', $kodeForm)
@@ -688,8 +1003,14 @@ class DatabaseKPIController extends Controller
         $dataAbsen = $this->getDataAbsen($form->id_karyawan, $year);
 
         $kodeKategoris = $formPenilaians->pluck('kode_kategori')->unique();
-        $allKategoriKPIs = kategoriKPI::whereIn('kode_kategori', $kodeKategoris)->orderBy('id')->get()->values();
-        $allTipeKategori = tipeKategoriTabel::whereIn('id_kategori', $allKategoriKPIs->pluck('id'))->get()->groupBy('id_kategori');
+        $allKategoriKPIs = kategoriKPI::whereIn('kode_kategori', $kodeKategoris)
+            ->orderBy('id')
+            ->get()
+            ->sortBy(fn($k) => [$urutKode->search($k->kode_kategori), $k->id])
+            ->values();
+        $allTipeKategori = tipeKategoriTabel::whereIn('id_kategori', $allKategoriKPIs->pluck('id'))
+            ->get()
+            ->groupBy('id_kategori');
 
         $allEvaluatorData = shareForm::with('evaluator:id,nama_lengkap,divisi')
             ->where('id_evaluated', $form->id_karyawan)
@@ -812,6 +1133,9 @@ class DatabaseKPIController extends Controller
                 return response()->json(['message' => 'Data tidak ditemukan'], 404);
             }
 
+            $formPenilaians = $this->urutkanKriteria($formPenilaians);
+            $urutKode = $formPenilaians->pluck('kode_kategori')->values();
+
             $form = $formPenilaians->first();
             $evaluated = [
                 'nama'        => optional($form->karyawan)->nama_lengkap . ' - ' . optional($form->karyawan)->divisi ?? '-',
@@ -824,7 +1148,12 @@ class DatabaseKPIController extends Controller
             $dataAbsen = $this->getDataAbsen($form->id_karyawan, now()->year);
 
             $kodeKategoris = $formPenilaians->pluck('kode_kategori')->unique();
-            $allKategoriKPIs = kategoriKPI::whereIn('kode_kategori', $kodeKategoris)->get()->unique('judul_kategori')->values();
+            $allKategoriKPIs = kategoriKPI::whereIn('kode_kategori', $kodeKategoris)
+                ->orderBy('id')
+                ->get()
+                ->sortBy(fn($k) => [$urutKode->search($k->kode_kategori), $k->id])
+                ->unique('judul_kategori')
+                ->values();
             $allTipeKategori = tipeKategoriTabel::whereIn('id_kategori', $allKategoriKPIs->pluck('id'))->get()->groupBy('id_kategori');
 
             $allEvaluatorData = shareForm::with('evaluator:id,nama_lengkap,divisi')
@@ -950,6 +1279,9 @@ class DatabaseKPIController extends Controller
             return response()->json(['message' => 'Data tidak ditemukan'], 404);
         }
 
+        $formPenilaians = $this->urutkanKriteria($formPenilaians);
+        $urutKode = $formPenilaians->pluck('kode_kategori')->values();
+
         $form = $formPenilaians->first();
         $evaluated = [
             'nama'        => optional($form->karyawan)->nama_lengkap . ' - ' . (optional($form->karyawan)->divisi ?? '-'),
@@ -962,7 +1294,10 @@ class DatabaseKPIController extends Controller
         $dataAbsen = $this->getDataAbsen($form->id_karyawan, $form->tahun);
 
         $kodeKategoris = $formPenilaians->pluck('kode_kategori')->unique();
-        $allKategoriKPIs = kategoriKPI::whereIn('kode_kategori', $kodeKategoris)->get()->unique('judul_kategori')->values();
+        $allKategoriKPIs = kategoriKPI::whereIn('kode_kategori', $kodeKategoris)->get()
+            ->sortBy(fn($k) => $urutKode->search($k->kode_kategori))
+            ->unique('judul_kategori')
+            ->values();
         $allTipeKategori = tipeKategoriTabel::whereIn('id_kategori', $allKategoriKPIs->pluck('id'))->get()->groupBy('id_kategori');
 
         $allEvaluatorData = shareForm::with('evaluator:id,nama_lengkap,divisi')
@@ -1198,16 +1533,18 @@ class DatabaseKPIController extends Controller
             return redirect()->back()->with('error', 'Data penilaian tidak valid.');
         }
 
-        $isAlreadyRated = nilaiKPI::where('kode_form', $kode_form)
+        $kodeKategoriPending = nilaiKPI::where('kode_form', $kode_form)
             ->where('id_evaluator', $id_evaluator)
             ->where('id_evaluated', $id_evaluated)
             ->where('jenis_penilaian', $jenis_penilaian)
-            ->where(function ($q) {
-                $q->whereNotNull('pesan')->orWhereNotNull('nilai');
-            })
-            ->exists();
+            ->where('status', '0')
+            ->whereIn('kode_kategori', $formInfo)
+            ->pluck('kode_kategori')
+            ->unique()
+            ->values()
+            ->toArray();
 
-        if ($isAlreadyRated) {
+        if (empty($kodeKategoriPending)) {
             return redirect()->back()->with('error', 'Anda sudah menilai form ini sebelumnya.');
         }
 
@@ -1221,11 +1558,11 @@ class DatabaseKPIController extends Controller
 
         DB::beginTransaction();
         try {
-            // OPTIMASI: Ambil semua record yang relevan SEKALI SAJA sebelum loop
             $existingNilaiRecords = nilaiKPI::where('kode_form', $kode_form)
                 ->where('id_evaluator', $id_evaluator)
                 ->where('id_evaluated', $id_evaluated)
-                ->whereIn('kode_kategori', $formInfo)
+                ->whereIn('kode_kategori', $kodeKategoriPending)  
+                ->where('status', '0')
                 ->where('jenis_penilaian', $jenis_penilaian)
                 ->get()
                 ->groupBy('name_variabel');
@@ -1820,6 +2157,8 @@ class DatabaseKPIController extends Controller
             return view('databasekpi.formPenilaian', ['outputData' => [], 'evaluatedEmployee' => $evaluatedEmployee, 'isEvaluator' => false]);
         }
 
+        $susKodes = $this->kodeKategoriSusulan($formPenilaians);
+
         // OPTIMASI: Ambil semua nilaiKPI yang relevan SEKALI di awal
         $allNilaiKPI = nilaiKPI::where('kode_form', $kode_form)
             ->where('id_evaluator', $id_evaluator)
@@ -1839,6 +2178,8 @@ class DatabaseKPIController extends Controller
                 if ($existingData) continue;
             }
 
+            $isSusulan = $pendingKategori->isNotEmpty() && $pendingKategori->every(fn($k) => isset($susKodes[$k]));
+
             $temp = [
                 'form_penilaian_id' => $formPenilaians->first()->id,
                 'kode_form_global'  => $kode_form,
@@ -1848,6 +2189,7 @@ class DatabaseKPIController extends Controller
                 'jenis_penilaian'   => $shared->jenis_penilaian,
                 'tahun'             => $formPenilaians->first()->tahun,
                 'detail_kategori'   => [],
+                'is_susulan'        => $isSusulan,
             ];
 
             foreach ($formPenilaians as $form) {
@@ -1944,6 +2286,10 @@ class DatabaseKPIController extends Controller
                 }
             }
 
+            $susKodes  = $this->kodeKategoriSusulan($formPenilaians);
+            $isSusulan = $pendingKategori->isNotEmpty()
+                && $pendingKategori->every(fn($k) => isset($susKodes[$k]));
+
             $key = $share->kode_form . '_' .
                 $evaluatedEmployee->id . '_' .
                 $id_evaluator . '_' .
@@ -1960,6 +2306,7 @@ class DatabaseKPIController extends Controller
                     'jenis_penilaian' => $share->jenis_penilaian,
                     'tahun' => $currentYear,
                     'detail_kategori' => [],
+                    'is_susulan' => $isSusulan,
                 ];
             }
 
@@ -2078,6 +2425,16 @@ class DatabaseKPIController extends Controller
                     ->groupBy(fn($n) => $n->id_evaluator . '|' . $n->jenis_penilaian)
                     ->contains(fn($g) => $g->contains(fn($n) => (string) $n->status === '0')
                         && $g->contains(fn($n) => (string) $n->status === '1')));
+        
+        $susulanKodeMap = [];
+        foreach ($dataFormPenilaianCollection->groupBy(fn($f) => $f->kode_form . '|' . $f->id_karyawan) as $mapKey => $rows) {
+            $pertama = $rows->sortBy('created_at')->first()->created_at;
+            foreach ($rows as $r) {
+                if ($r->created_at->gt($pertama->copy()->addMinute())) {
+                    $susulanKodeMap[$mapKey][$r->kode_kategori] = $r->nama_penilaian;
+                }
+            }
+        }
                         
         foreach ($dataFormPenilaianCollection as $formPenilaian) {
             if ($filterDivisi && $formPenilaian->karyawan->divisi !== $filterDivisi) continue;
@@ -2099,6 +2456,7 @@ class DatabaseKPIController extends Controller
                 $evaluatorId = $evaluatorRow->id_evaluator;
                 $evaluatorName = optional($evaluatorRow->evaluator)->nama_lengkap ?? '-';
                 $jenisPenilaian = $evaluatorRow->jenis_penilaian;
+                $susKodes = $susulanKodeMap[$kodeFormGlobal . '|' . $formPenilaian->id_karyawan] ?? [];
 
                 $nilai = $allNilaiKPI->first(fn($n) => 
                     $n->kode_form === $kodeFormGlobal &&
@@ -2108,7 +2466,36 @@ class DatabaseKPIController extends Controller
                 );
 
                 $isRed = $nilai && ($nilai->finished_at == null || $nilai->status == 0);
-                $evaluatorData = ['id' => $evaluatorId, 'name' => $evaluatorName, 'is_red' => $isRed];
+                $susulan = null;
+                if (!empty($susKodes)) {
+                    $susRows = $allNilaiKPI->filter(fn($n) =>
+                        $n->kode_form === $kodeFormGlobal &&
+                        $n->id_evaluated === $formPenilaian->id_karyawan &&
+                        $n->id_evaluator === $evaluatorId &&
+                        $n->jenis_penilaian === $jenisPenilaian &&
+                        isset($susKodes[$n->kode_kategori])
+                    );
+
+                    if ($susRows->isNotEmpty()) {
+                        $susulan = [
+                            'total'    => $susRows->count(),
+                            'selesai'  => $susRows->filter(fn($n) => (string) $n->status === '1')->count(),
+                            'kriteria' => $susRows->pluck('kode_kategori')
+                                ->unique()
+                                ->map(fn($k) => $susKodes[$k])
+                                ->unique()
+                                ->values()
+                                ->all(),
+                        ];
+                    }
+                }
+
+                $evaluatorData = [
+                    'id'       => $evaluatorId,
+                    'name'     => $evaluatorName,
+                    'is_red'   => $isRed,
+                    'susulan'  => $susulan,
+                ];
 
                 $evaluatorNamesList[] = $evaluatorData;
                 $evaluatorIds[] = $evaluatorId;
@@ -2218,7 +2605,7 @@ class DatabaseKPIController extends Controller
             $selectedTahun = $groupedByTahun->keys()->first();
         }
 
-        $formPenilaian = $groupedByTahun[$selectedTahun];
+        $formPenilaian = $this->urutkanKriteria($groupedByTahun[$selectedTahun]);
         $catatan = $formPenilaian->pluck('catatan')->unique();
         $dataAbsen = $this->getDataAbsen($id_karyawan, $selectedTahun);
 
@@ -2243,9 +2630,9 @@ class DatabaseKPIController extends Controller
             $dataEvaluators = [];
             foreach ($evaluators as $evaluator) {
                 $dataKriteriaArray = [];
-                $groupedKriteriaForForm = $dataKriteria->filter(fn($k, $kk) => 
-                    $formPenilaian->contains('kode_kategori', $kk)
-                );
+                $groupedKriteriaForForm = $formPenilaian->pluck('kode_kategori')->unique()
+                    ->mapWithKeys(fn($kk) => [$kk => $dataKriteria->get($kk, collect())])
+                    ->filter(fn($subs) => $subs->isNotEmpty());
 
                 foreach ($groupedKriteriaForForm as $kode_kategori => $subKriterias) {
                     $kriteriaNama = $formPenilaian->firstWhere('kode_kategori', $kode_kategori)?->nama_penilaian ?? '-';
