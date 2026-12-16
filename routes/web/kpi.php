@@ -16,6 +16,8 @@ Route::get('project/table-data', [KPIDatabaseKPIController::class, 'indexProject
 Route::get('project/control-project', [KPIDatabaseKPIController::class, 'controlProject'])->name('project.control');
 Route::get('/penilaian/partial/detail', [KPIDatabaseKPIController::class, 'partialDetail'])->name('penilaian.partial.detail');
 Route::post('/penilaian/partial/fix', [KPIDatabaseKPIController::class, 'fixPartial'])->name('penilaian.partial.fix');
+Route::get('/penilaian/susulan/info', [KPIDatabaseKPIController::class, 'susulanInfo'])->name('penilaian.susulan.info');
+Route::post('/penilaian/susulan/store', [KPIDatabaseKPIController::class, 'susulanStore'])->name('penilaian.susulan.store');
 
 Route::prefix('kpi-data')->name('kpi.')->group(function () {
     Route::prefix('data-target')->name('dataTarget.')->group(function () {

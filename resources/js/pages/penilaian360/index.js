@@ -82,12 +82,28 @@
 
                 evaluatorByJenis[jenis].forEach(function(ev, index) {
                     const cardClass = ev.is_red ? 'danger' : 'success';
+
+                    let susulanHtml = '';
+                    if (ev.susulan) {
+                        const s = ev.susulan;
+                        const selesai = s.selesai >= s.total;
+                        susulanHtml = `
+                            <div class="mt-1">
+                                <span class="badge ${selesai ? 'bg-success' : 'bg-warning text-dark'}">
+                                    <i class="fa-solid ${selesai ? 'fa-circle-check' : 'fa-clock'} me-1"></i>
+                                    Susulan ${selesai ? 'selesai' : 'belum diisi'} (${s.selesai}/${s.total})
+                                </span>
+                                <small class="text-muted ms-1">${(s.kriteria || []).map(escHtml).join(', ')}</small>
+                            </div>`;
+                    }
+
                     html += `
                         <div class="col-12 mb-2">
                             <div class="evaluator-card ${cardClass}">
                                 <div>
                                     <span class="badge badge-modern badge-jangka me-2">${index + 1}</span> 
-                                    <strong>${ev.name}</strong>
+                                    <strong>${escHtml(ev.name)}</strong>
+                                    ${susulanHtml}
                                 </div>
                                 <button class="btn-table-action delete btn-action-hapus-evaluator"
                                     data-jenis-penilaian="${kodeJenis}"
@@ -100,6 +116,20 @@
                 });
                 html += `</div></div>`;
             });
+
+            let totalSus = 0, belumSus = 0;
+            Object.values(evaluatorByJenis).flat().forEach(ev => {
+                if (ev.susulan) {
+                    totalSus++;
+                    if (ev.susulan.selesai < ev.susulan.total) belumSus++;
+                }
+            });
+            if (totalSus > 0) {
+                html = `<div class="alert ${belumSus ? 'alert-warning' : 'alert-success'} small mb-3">
+                    <i class="fa-solid fa-circle-plus me-1"></i>
+                    Penilaian susulan: ${totalSus - belumSus} dari ${totalSus} evaluator sudah mengisi${belumSus ? `, <strong>${belumSus} belum</strong>` : ''}.
+                </div>` + html;
+            }
 
             $('#evaluatorModalContent').html(html);
             $('#evaluatorModal').modal('show');

@@ -432,16 +432,33 @@
     <input type="hidden" name="jenis_penilaian" value="{{ $data['jenis_penilaian'] }}">
     <input type="hidden" name="tahun" value="{{ $data['tahun'] }}">
 
-    {{-- Form Header --}}
+    @php
+        $isSusulan = !empty($data['is_susulan']);
+        $namaKriteriaSusulan = collect($data['detail_kategori'])
+            ->pluck('kriteria_utama')
+            ->unique()
+            ->implode(', ');
+    @endphp
+
     <div class="form-header">
         <h4>
             <i class="fa-solid fa-user-tie text-primary me-2"></i>
             PENILAIAN KINERJA {{ strtoupper($data['evaluated']) }}
+            @if ($isSusulan)
+                <span class="text-warning"> - SUSULAN: {{ strtoupper($namaKriteriaSusulan) }}</span>
+            @endif
         </h4>
         <span class="type-badge">
             <i class="fa-solid fa-clipboard-list me-1"></i>
             {{ $data['jenis_penilaian'] }}
         </span>
+        @if ($isSusulan)
+            <div class="alert alert-warning small mt-3 mb-0 text-start">
+                <i class="fa-solid fa-circle-plus me-1"></i>
+                Ini penilaian <strong>susulan</strong>. Penilaian Anda sebelumnya sudah tersimpan dan tidak berubah.
+                Mohon isi hanya kriteria tambahan di bawah ini.
+            </div>
+        @endif
     </div>
 
     @foreach ($data['detail_kategori'] as $index => $kategori)
