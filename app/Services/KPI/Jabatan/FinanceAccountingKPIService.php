@@ -68,20 +68,29 @@ class FinanceAccountingKPIService
             ->whereNotNull('tanggal_pencairan')
             ->whereNotNull('tanggal_terima_finance')
             ->get()
-            ->map(fn ($p) => [
-                'date'   => Carbon::parse($p->created_at),
-                'status' => $this->slaPencairan($p),
-            ])
+            ->map(function ($p) {
+                $status = $this->slaPencairan($p);
+                $cair = Carbon::parse($p->tanggal_pencairan);
+                $finance = Carbon::parse($p->tanggal_terima_finance);
+                $selisih = (int) (($cair->getTimestamp() - $finance->getTimestamp()) / 86400);
+
+                return [
+                    'id'              => $p->id,
+                    'no_kk'           => $p->no_kk,
+                    'date'            => Carbon::parse($p->created_at),
+                    'tanggal_terima'  => $finance->format('Y-m-d'),
+                    'tanggal_cair'    => $cair->format('Y-m-d'),
+                    'selisih_hari'    => $selisih,
+                    'status'          => $status,
+                ];
+            })
             ->filter(fn ($r) => $r['status'] !== null)
             ->values();
     }
 
     private function tagihanSelesai($row): bool
     {
-        $status = strtolower(trim($row->status ?? ''));
-        $tracking = strtolower(trim($row->tracking ?? ''));
-
-        return $status === 'on_time' || ($status === 'selesai' && $tracking === 'selesai');
+        return in_array(strtolower(trim($row->status ?? '')), ['selesai', 'on_time'], true);
     }
 
     public function calculateOutstanding($item, $personId)
@@ -138,12 +147,33 @@ class FinanceAccountingKPIService
         $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
-        $rows = outstanding::whereBetween('created_at', [$start, $end])
-            ->get()
-            ->map(fn($d) => [
-                'date'   => Carbon::parse($d->created_at),
-                'status' => $this->getStatus($d),
-            ])
+        $rawAll = outstanding::whereBetween('created_at', [$start, $end])
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        $allMapped = $rawAll->map(function ($d) {
+            $status = $this->getStatus($d);
+            $created = Carbon::parse($d->created_at);
+            $selisihHari = null;
+            if (!empty($d->tanggal_bayar) && !empty($d->due_date)) {
+                $selisihHari = Carbon::parse($d->due_date)->startOfDay()->diffInDays(Carbon::parse($d->tanggal_bayar)->startOfDay(), false);
+            }
+
+            return [
+                'id'            => $d->id,
+                'date'          => $created,
+                'dibuat'        => $created->format('Y-m-d'),
+                'bulan'         => $created->format('Y-m'),
+                'due_date'      => !empty($d->due_date) ? Carbon::parse($d->due_date)->format('Y-m-d') : '-',
+                'tanggal_bayar' => !empty($d->tanggal_bayar) ? Carbon::parse($d->tanggal_bayar)->format('Y-m-d') : '-',
+                'lunas'         => (int) $d->status_pembayaran === 1,
+                'selisih_hari'  => $selisihHari,
+                'status'        => $status,
+            ];
+        });
+
+        $onTrackRows = $allMapped->where('status', 'on_track')->values();
+        $rows = $allMapped
             ->reject(fn($r) => $r['status'] === 'on_track')
             ->map(fn($r) => $r + ['pct' => $r['status'] === 'tepat' ? 100 : 0])
             ->values();
@@ -180,6 +210,44 @@ class FinanceAccountingKPIService
             ->sortKeys()
             ->all();
 
+        $perBulanRows = [];
+        foreach ($byMonth->sortKeys() as $bk => $g) {
+            $t = $g->count();
+            $tp = $g->where('status', 'tepat')->count();
+            $perBulanRows[] = [
+                'bulan'     => $bk,
+                'total'     => $t,
+                'tepat'     => $tp,
+                'terlambat' => $t - $tp,
+                'pct'       => $t > 0 ? round(($tp / $t) * 100, 1) : 0,
+            ];
+        }
+
+        $tanpaDueDate = $rawAll->filter(fn($d) => empty($d->due_date))->count();
+        $lunasTanpaTgl = $rawAll->filter(fn($d) => (int) $d->status_pembayaran === 1 && empty($d->tanggal_bayar))->count();
+
+        $kontrol = [
+            ['kunci' => 'total_dihitung', 'a' => $totalData, 'b' => array_sum(array_column($perBulanRows, 'total'))],
+            ['kunci' => 'tepat_bulan', 'a' => $above, 'b' => array_sum(array_column($perBulanRows, 'tepat'))],
+            ['kunci' => 'persen', 'a' => $progress, 'b' => round(($above / $totalData) * 100, 1)],
+        ];
+        $cek = [
+            ['kunci' => 'terlambat', 'jumlah' => $below],
+            ['kunci' => 'on_track', 'jumlah' => $onTrackRows->count()],
+            ['kunci' => 'tanpa_due_date', 'jumlah' => $tanpaDueDate],
+            ['kunci' => 'lunas_tanpa_tgl_bayar', 'jumlah' => $lunasTanpaTgl],
+        ];
+
+        $daftarSemua = $allMapped->map(fn($r) => [
+            'id'            => $r['id'],
+            'dibuat'        => $r['dibuat'],
+            'due_date'      => $r['due_date'],
+            'tanggal_bayar' => $r['tanggal_bayar'],
+            'lunas'         => $r['lunas'],
+            'selisih_hari'  => $r['selisih_hari'],
+            'status'        => $r['status'],
+        ])->values()->all();
+
         return [
             'progress'                  => $progress,
             'gap'                       => $gap,
@@ -188,6 +256,23 @@ class FinanceAccountingKPIService
             'daily_breakdown_per_month' => $dailyPerMonth,
             'monthly_progress'          => $monthlyAverages,
             'daily_progress_per_month'  => $dailyPerMonth,
+            'analisis'                  => [
+                'tipe' => 'fin_outstanding',
+                'data' => [
+                    'tahun'        => $tahun,
+                    'target'       => $nilaiTarget,
+                    'progress'     => $progress,
+                    'total_semua'  => $rawAll->count(),
+                    'total'        => $totalData,
+                    'tepat'        => $above,
+                    'terlambat'    => $below,
+                    'on_track'     => $onTrackRows->count(),
+                    'per_bulan'    => $perBulanRows,
+                    'daftar'       => $daftarSemua,
+                    'kontrol'      => $kontrol,
+                    'cek'          => $cek,
+                ],
+            ],
         ];
     }
 
@@ -232,20 +317,56 @@ class FinanceAccountingKPIService
             ]);
         }
 
-        $diterapkan = AnalysisFinanceInitiative::where('tahun', $tahun)
-            ->where('is_implemented', true)
-            ->count();
+        $semuaInisiatif = AnalysisFinanceInitiative::where('tahun', $tahun)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        $diterapkan = $semuaInisiatif->where('is_implemented', true)->count();
+        $belumDiterapkan = $semuaInisiatif->count() - $diterapkan;
 
         $progress = round((float) $diterapkan, 1);
 
         $gap = $progress < $nilaiTarget ? rtrim(rtrim(sprintf('%.1f', abs($progress - $nilaiTarget)), '0'), '.') : 0;
         if ($gap === '') $gap = '0';
 
+        $daftarInisiatif = $semuaInisiatif->map(fn($r) => [
+            'id'             => $r->id,
+            'tanggal'        => $r->created_at ? Carbon::parse($r->created_at)->format('Y-m-d') : '-',
+            'is_implemented' => (bool) $r->is_implemented,
+        ])->values()->all();
+
+        $manualDoc = $detail->manual_document ?? null;
+        $kontrol = [
+            ['kunci' => 'diterapkan', 'a' => $diterapkan, 'b' => count(array_filter($daftarInisiatif, fn($x) => $x['is_implemented']))],
+            ['kunci' => 'total_inisiatif', 'a' => $semuaInisiatif->count(), 'b' => $diterapkan + $belumDiterapkan],
+        ];
+        $cek = [
+            ['kunci' => 'belum_diterapkan', 'jumlah' => $belumDiterapkan],
+            ['kunci' => 'tanpa_dokumen_manual', 'jumlah' => empty($manualDoc) ? 1 : 0],
+        ];
+
         return array_merge($this->getDefaultDetailResponse(), [
             'progress' => $progress,
             'gap' => $gap,
-            'dataManual' => ['manual_document' => $detail->manual_document ?? null],
+            'dataManual' => ['manual_document' => $manualDoc],
             'pie_chart' => ['above' => $diterapkan, 'below' => max(0, $nilaiTarget - $diterapkan)],
+            'analisis' => [
+                'tipe' => 'fin_inisiatif',
+                'data' => [
+                    'tahun'             => $tahun,
+                    'target'            => $nilaiTarget,
+                    'progress'          => $progress,
+                    'total_inisiatif'   => $semuaInisiatif->count(),
+                    'diterapkan'        => $diterapkan,
+                    'belum_diterapkan'  => $belumDiterapkan,
+                    'sisa_target'       => max(0, $nilaiTarget - $diterapkan),
+                    'ada_dokumen'       => !empty($manualDoc),
+                    'nama_dokumen'      => $manualDoc ? basename((string) $manualDoc) : '-',
+                    'daftar_inisiatif'  => $daftarInisiatif,
+                    'kontrol'           => $kontrol,
+                    'cek'               => $cek,
+                ],
+            ],
         ]);
     }
 
@@ -287,10 +408,24 @@ class FinanceAccountingKPIService
         $gap = $progress < $nilaiTarget ? rtrim(rtrim(sprintf('%.1f', abs($progress - $nilaiTarget)), '0'), '.') : 0;
         if ($gap === '') $gap = '0';
 
+        $manualDoc = $detail->manual_document ?? null;
+
         return array_merge($this->getDefaultDetailResponse(), [
             'progress' => $progress,
             'gap' => $gap,
-            'dataManual' => ['manual_document' => $detail->manual_document ?? null],
+            'dataManual' => ['manual_document' => $manualDoc],
+            'analisis' => [
+                'tipe' => 'fin_manual_work',
+                'data' => [
+                    'tahun'        => $tahun,
+                    'target'       => $nilaiTarget,
+                    'progress'     => $progress,
+                    'kurang'       => max(0, $nilaiTarget - $progress),
+                    'ada_nilai'    => $manualValue > 0,
+                    'ada_dokumen'  => !empty($manualDoc),
+                    'nama_dokumen' => $manualDoc ? basename((string) $manualDoc) : '-',
+                ],
+            ],
         ]);
     }
 
@@ -328,7 +463,7 @@ class FinanceAccountingKPIService
             return $emptyResponse;
         }
 
-        $analisaData = AnalysisReport::where('year', $tahun)->get();
+        $analisaData = AnalysisReport::where('year', $tahun)->orderBy('created_at', 'desc')->get();
         $analisisData = $analisaData->count();
 
         $above = $analisisData;
@@ -338,12 +473,63 @@ class FinanceAccountingKPIService
         $gap = $progress < $nilaiTarget ? rtrim(rtrim(sprintf('%.1f', abs($progress - $nilaiTarget)), '0'), '.') : 0;
         if ($gap === '') $gap = '0';
 
+        $perBulan = [];
+        $daftarLaporan = [];
+        $tanpaTanggal = 0;
+
+        foreach ($analisaData as $rep) {
+            $tgl = $rep->created_at ? Carbon::parse($rep->created_at) : null;
+            if (!$tgl) {
+                $tanpaTanggal++;
+            } else {
+                $mk = $tgl->format('Y-m');
+                $perBulan[$mk] = ($perBulan[$mk] ?? 0) + 1;
+            }
+            $daftarLaporan[] = [
+                'id'      => $rep->id,
+                'tahun'   => $rep->year,
+                'tanggal' => $tgl ? $tgl->format('Y-m-d') : '-',
+                'bulan'   => $tgl ? $tgl->format('Y-m') : '-',
+            ];
+        }
+        ksort($perBulan);
+
+        $perBulanRows = [];
+        foreach ($perBulan as $mk => $jml) {
+            $perBulanRows[] = ['bulan' => $mk, 'jumlah' => $jml];
+        }
+
+        $manualDoc = $detail->manual_document ?? null;
+        $kontrol = [
+            ['kunci' => 'total_laporan', 'a' => $analisisData, 'b' => count($daftarLaporan)],
+            ['kunci' => 'laporan_bulan', 'a' => $analisisData, 'b' => array_sum($perBulan) + $tanpaTanggal],
+        ];
+        $cek = [
+            ['kunci' => 'tanpa_tanggal', 'jumlah' => $tanpaTanggal],
+            ['kunci' => 'sisa_target', 'jumlah' => max(0, $nilaiTarget - $analisisData)],
+        ];
+
         return array_merge($this->getDefaultDetailResponse(), [
             'progress' => $progress,
             'gap' => $gap,
-            'dataManual' => ['manual_document' => $detail->manual_document ?? null],
+            'dataManual' => ['manual_document' => $manualDoc],
             'pie_chart' => ['above' => $above, 'below' => $below],
             'analisa_data' => $analisaData,
+            'analisis' => [
+                'tipe' => 'fin_laporan_analisis',
+                'data' => [
+                    'tahun'          => $tahun,
+                    'target'         => $nilaiTarget,
+                    'progress'       => $progress,
+                    'total_laporan'  => $analisisData,
+                    'sisa_target'    => max(0, $nilaiTarget - $analisisData),
+                    'ada_dokumen'    => !empty($manualDoc),
+                    'per_bulan'      => $perBulanRows,
+                    'daftar_laporan' => $daftarLaporan,
+                    'kontrol'        => $kontrol,
+                    'cek'            => $cek,
+                ],
+            ],
         ]);
     }
 
@@ -391,6 +577,10 @@ class FinanceAccountingKPIService
         $rows = $this->evaluasiPencairan($tahun);
         $total = $rows->count();
 
+        $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
+        $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
+        $totalPengajuanDb = PengajuanBarang::whereBetween('created_at', [$start, $end])->count();
+
         if ($total === 0) {
             $gapKosong = $nilaiTarget > 0 ? rtrim(rtrim(sprintf('%.1f', $nilaiTarget), '0'), '.') : 0;
             if ($gapKosong === '') $gapKosong = '0';
@@ -425,6 +615,60 @@ class FinanceAccountingKPIService
             ->sortKeys()
             ->all();
 
+        $sebaranHari = ['≤ 3 hari' => 0, '4 - 7 hari' => 0, '8 - 14 hari' => 0, '> 14 hari' => 0];
+        $sumHari = 0;
+        $maxHari = 0;
+        foreach ($rows as $r) {
+            $h = $r['selisih_hari'];
+            $sumHari += $h;
+            if ($h > $maxHari) {
+                $maxHari = $h;
+            }
+            if ($h <= 3) {
+                $sebaranHari['≤ 3 hari']++;
+            } elseif ($h <= 7) {
+                $sebaranHari['4 - 7 hari']++;
+            } elseif ($h <= 14) {
+                $sebaranHari['8 - 14 hari']++;
+            } else {
+                $sebaranHari['> 14 hari']++;
+            }
+        }
+
+        $perBulanRows = [];
+        foreach ($byMonth->sortKeys() as $bk => $g) {
+            $t = $g->count();
+            $b = $g->where('status', 'berhasil')->count();
+            $perBulanRows[] = [
+                'bulan'     => $bk,
+                'total'     => $t,
+                'berhasil'  => $b,
+                'gagal'     => $t - $b,
+                'rata_hari' => round($g->avg('selisih_hari'), 1),
+                'pct'       => round(($b / $t) * 100, 1),
+            ];
+        }
+
+        $daftarPencairan = $rows->sortByDesc('selisih_hari')->map(fn($r) => [
+            'id'             => $r['id'],
+            'no_kk'          => $r['no_kk'],
+            'dibuat'         => $r['date']->format('Y-m-d'),
+            'tanggal_terima' => $r['tanggal_terima'],
+            'tanggal_cair'   => $r['tanggal_cair'],
+            'selisih_hari'   => $r['selisih_hari'],
+            'berhasil'       => $r['status'] === 'berhasil',
+        ])->values()->all();
+
+        $kontrol = [
+            ['kunci' => 'total_sla', 'a' => $total, 'b' => array_sum(array_column($perBulanRows, 'total'))],
+            ['kunci' => 'berhasil_sla', 'a' => $above, 'b' => array_sum(array_column($perBulanRows, 'berhasil'))],
+            ['kunci' => 'persen', 'a' => $progress, 'b' => round(($above / $total) * 100, 1)],
+        ];
+        $cek = [
+            ['kunci' => 'gagal_sla', 'jumlah' => $below],
+            ['kunci' => 'tidak_masuk_sla', 'jumlah' => max(0, $totalPengajuanDb - $total)],
+        ];
+
         return [
             'progress' => $progress,
             'gap' => $gap,
@@ -433,6 +677,27 @@ class FinanceAccountingKPIService
             'daily_breakdown_per_month' => $dailyPerMonth,
             'monthly_progress' => $monthlyAverages,
             'daily_progress_per_month' => $dailyPerMonth,
+            'analisis' => [
+                'tipe' => 'fin_pencairan_sla',
+                'data' => [
+                    'tahun'           => $tahun,
+                    'target'          => $nilaiTarget,
+                    'sla_hari'        => self::SLA_PENCAIRAN_HARI,
+                    'sla_mulai'       => self::SLA_PENCAIRAN_MULAI,
+                    'progress'        => $progress,
+                    'total_pengajuan' => $totalPengajuanDb,
+                    'total'           => $total,
+                    'berhasil'        => $above,
+                    'gagal'           => $below,
+                    'rata_hari'       => round($sumHari / $total, 1),
+                    'maks_hari'       => $maxHari,
+                    'sebaran_hari'    => $sebaranHari,
+                    'per_bulan'       => $perBulanRows,
+                    'daftar'          => $daftarPencairan,
+                    'kontrol'         => $kontrol,
+                    'cek'             => $cek,
+                ],
+            ],
         ];
     }
 
@@ -449,13 +714,7 @@ class FinanceAccountingKPIService
             return 0;
         }
 
-        $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
-        $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
-
-        $latestTagihan = trackingTagihanPerusahaan::whereBetween('tanggal_perkiraan_mulai', [$start, $end])
-            ->orderBy('id', 'desc')
-            ->get()
-            ->unique('id_tagihan_perusahaan');
+        $latestTagihan = trackingTagihanPerusahaan::whereYear('tanggal_perkiraan_mulai', $tahun)->get();
 
         $totalTagihan = $latestTagihan->count();
         if ($totalTagihan <= 0) {
@@ -485,13 +744,12 @@ class FinanceAccountingKPIService
             return $emptyResponse;
         }
 
-        $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
-        $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
-
-        $latestTagihan = trackingTagihanPerusahaan::whereBetween('tanggal_perkiraan_mulai', [$start, $end])
+        $latestTagihan = trackingTagihanPerusahaan::with('tagihanPerusahaan')
+            ->whereYear('tanggal_perkiraan_mulai', $tahun)
             ->orderBy('id', 'desc')
-            ->get()
-            ->unique('id_tagihan_perusahaan');
+            ->get();
+
+        $tanpaTglMulai = trackingTagihanPerusahaan::whereNull('tanggal_perkiraan_mulai')->count();
 
         $totalTagihan = $latestTagihan->count();
 
@@ -511,36 +769,63 @@ class FinanceAccountingKPIService
 
         $monthlyDataRaw = [];
         $dailyDataRaw = [];
+        $perStatus = [];
+        $daftarTagihan = [];
 
         foreach ($latestTagihan as $tagihan) {
-            if (!$tagihan->tanggal_perkiraan_mulai) {
+            $isSelesai = $this->tagihanSelesai($tagihan);
+            $st = trim((string) ($tagihan->status ?? '')) ?: '-';
+            $tr = trim((string) ($tagihan->tracking ?? '')) ?: '-';
+            $kombinasi = $st;
+            $perStatus[$kombinasi] = ($perStatus[$kombinasi] ?? 0) + 1;
+
+            $date = $tagihan->tanggal_perkiraan_mulai ? Carbon::parse($tagihan->tanggal_perkiraan_mulai) : null;
+            $daftarTagihan[] = [
+                'kegiatan'        => $tagihan->tagihanPerusahaan?->kegiatan ?? $tagihan->kegiatan,
+                'tipe'            => $tagihan->tagihanPerusahaan?->tipe ?? $tagihan->tipe,
+                'nominal'         => $tagihan->nominal,
+                'due_date'        => Carbon::parse($tagihan->tanggal_perkiraan_selesai ?: $tagihan->tanggal_perkiraan_mulai)->format('Y-m-d'),
+                'tracking'        => $tr,
+                'keterangan'      => $tagihan->keterangan,
+                'tanggal_selesai' => $tagihan->tanggal_selesai,
+                'status'          => $st,
+                'selesai'         => $isSelesai,
+            ];
+
+            if (!$date) {
                 continue;
             }
 
-            $date = Carbon::parse($tagihan->tanggal_perkiraan_mulai);
             $monthKey = $date->format('Y-m');
             $dayKey = $date->format('Y-m-d');
 
-            $isSelesai = $this->tagihanSelesai($tagihan) ? 1 : 0;
-
             $monthlyDataRaw[$monthKey]['total'] = ($monthlyDataRaw[$monthKey]['total'] ?? 0) + 1;
-            $monthlyDataRaw[$monthKey]['selesai'] = ($monthlyDataRaw[$monthKey]['selesai'] ?? 0) + $isSelesai;
+            $monthlyDataRaw[$monthKey]['selesai'] = ($monthlyDataRaw[$monthKey]['selesai'] ?? 0) + ($isSelesai ? 1 : 0);
 
             $dailyDataRaw[$monthKey][$dayKey]['total'] = ($dailyDataRaw[$monthKey][$dayKey]['total'] ?? 0) + 1;
-            $dailyDataRaw[$monthKey][$dayKey]['selesai'] = ($dailyDataRaw[$monthKey][$dayKey]['selesai'] ?? 0) + $isSelesai;
+            $dailyDataRaw[$monthKey][$dayKey]['selesai'] = ($dailyDataRaw[$monthKey][$dayKey]['selesai'] ?? 0) + ($isSelesai ? 1 : 0);
         }
 
         $monthlyAverages = [];
         $monthlyProgress = [];
         $dailyBreakdownPerMonth = [];
         $dailyProgressPerMonth = [];
+        $perBulanRows = [];
 
+        ksort($monthlyDataRaw);
         foreach ($monthlyDataRaw as $month => $data) {
             $total = $data['total'];
             $selesai = $data['selesai'];
             $rate = $total > 0 ? round(($selesai / $total) * 100, 1) : 0;
             $monthlyAverages[$month] = $rate;
             $monthlyProgress[$month] = $rate;
+            $perBulanRows[] = [
+                'bulan'   => $month,
+                'total'   => $total,
+                'selesai' => $selesai,
+                'belum'   => $total - $selesai,
+                'pct'     => $rate,
+            ];
         }
 
         foreach ($dailyDataRaw as $month => $days) {
@@ -559,6 +844,26 @@ class FinanceAccountingKPIService
         ksort($dailyBreakdownPerMonth);
         ksort($monthlyProgress);
         ksort($dailyProgressPerMonth);
+        arsort($perStatus);
+
+        $perStatusRows = [];
+        foreach ($perStatus as $komb => $jml) {
+            $perStatusRows[] = [
+                'kombinasi' => $komb,
+                'jumlah'    => $jml,
+                'persen'    => round(($jml / $totalTagihan) * 100, 1),
+            ];
+        }
+
+        $kontrol = [
+            ['kunci' => 'total_tagihan', 'a' => $totalTagihan, 'b' => array_sum(array_column($perBulanRows, 'total'))],
+            ['kunci' => 'selesai_bulan', 'a' => $tagihanSelesai, 'b' => array_sum(array_column($perBulanRows, 'selesai'))],
+            ['kunci' => 'persen', 'a' => $progress, 'b' => round(($tagihanSelesai / $totalTagihan) * 100, 1)],
+        ];
+        $cek = [
+            ['kunci' => 'belum_selesai', 'jumlah' => $below],
+            ['kunci' => 'tanpa_tgl_mulai', 'jumlah' => $tanpaTglMulai],
+        ];
 
         return [
             'progress' => $progress,
@@ -568,6 +873,23 @@ class FinanceAccountingKPIService
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress' => $monthlyProgress,
             'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'fin_tagihan',
+                'data' => [
+                    'tahun'          => $tahun,
+                    'target'         => $nilaiTarget,
+                    'progress'       => $progress,
+                    'total_riwayat'  => $latestTagihan->count(),
+                    'total'          => $totalTagihan,
+                    'selesai'        => $above,
+                    'belum'          => $below,
+                    'per_bulan'      => $perBulanRows,
+                    'per_status'     => $perStatusRows,
+                    'daftar_tagihan' => $daftarTagihan,
+                    'kontrol'        => $kontrol,
+                    'cek'            => $cek,
+                ],
+            ],
         ];
     }
 
@@ -634,7 +956,9 @@ class FinanceAccountingKPIService
             ? now()->endOfMonth()
             : Carbon::create($tahun, 12, 31)->endOfDay();
 
-        $data = ApprovalPendapatan::whereBetween('tanggal_mulai', [$startOfYear, $endDate])->get();
+        $data = ApprovalPendapatan::whereBetween('tanggal_mulai', [$startOfYear, $endDate])
+            ->orderBy('tanggal_mulai', 'desc')
+            ->get();
 
         $total = $data->count();
         if ($total === 0) {
@@ -644,6 +968,13 @@ class FinanceAccountingKPIService
         $accurateCount = 0;
         $notAccurateCount = 0;
         $dailyResult = [];
+        $perBulanRaw = [];
+        $daftarTransaksi = [];
+        $pembayaranNol = 0;
+        $kotorNull = 0;
+        $sumKotor = 0.0;
+        $sumPpn = 0.0;
+        $sumPph = 0.0;
 
         foreach ($data as $row) {
             $pembayaran = (float) ($row->jumlah_pembayaran ?? 0);
@@ -651,7 +982,12 @@ class FinanceAccountingKPIService
             $pph        = (float) ($row->PPH ?? 0);
             $kotor      = (float) ($row->total_pemasukan_kotor ?? 0);
 
+            if ($row->total_pemasukan_kotor === null) {
+                $kotorNull++;
+            }
+
             if ($pembayaran === 0.0) {
+                $pembayaranNol++;
                 $totalDenganPajak = $pembayaran + $ppn + $pph;
 
                 $isAkurat = abs($totalDenganPajak - $kotor) < 0.01
@@ -660,14 +996,34 @@ class FinanceAccountingKPIService
                 $isAkurat = optional($row->total_pemasukan_kotor) !== null;
             }
 
-            $tanggalKey = Carbon::parse($row->tanggal_mulai)->format('Y-m-d');
+            $sumKotor += $kotor;
+            $sumPpn += $ppn;
+            $sumPph += $pph;
+
+            $tgl = Carbon::parse($row->tanggal_mulai);
+            $tanggalKey = $tgl->format('Y-m-d');
+            $monthKey = $tgl->format('Y-m');
             $dailyResult[$tanggalKey][] = $isAkurat ? 1 : 0;
 
+            $perBulanRaw[$monthKey] ??= ['total' => 0, 'akurat' => 0, 'kotor' => 0.0];
+            $perBulanRaw[$monthKey]['total']++;
             if ($isAkurat) {
                 $accurateCount++;
+                $perBulanRaw[$monthKey]['akurat']++;
             } else {
                 $notAccurateCount++;
             }
+            $perBulanRaw[$monthKey]['kotor'] += $kotor;
+
+            $daftarTransaksi[] = [
+                'id'            => $row->id,
+                'tanggal'       => $tanggalKey,
+                'pembayaran'    => $pembayaran,
+                'ppn'           => $ppn,
+                'pph'           => $pph,
+                'kotor'         => $row->total_pemasukan_kotor !== null ? $kotor : null,
+                'akurat'        => $isAkurat,
+            ];
         }
 
         $progress = round(($accurateCount / $total) * 100, 1);
@@ -699,6 +1055,7 @@ class FinanceAccountingKPIService
         ksort($monthlyAverages);
         ksort($dailyBreakdownPerMonth);
         ksort($dailyProgressPerMonth);
+        ksort($perBulanRaw);
 
         foreach ($dailyBreakdownPerMonth as $month => $days) {
             ksort($dailyBreakdownPerMonth[$month]);
@@ -706,6 +1063,29 @@ class FinanceAccountingKPIService
         foreach ($dailyProgressPerMonth as $month => $days) {
             ksort($dailyProgressPerMonth[$month]);
         }
+
+        $perBulanRows = [];
+        foreach ($perBulanRaw as $mk => $v) {
+            $perBulanRows[] = [
+                'bulan'  => $mk,
+                'total'  => $v['total'],
+                'akurat' => $v['akurat'],
+                'tidak'  => $v['total'] - $v['akurat'],
+                'kotor'  => $v['kotor'],
+                'pct'    => $v['total'] > 0 ? round(($v['akurat'] / $v['total']) * 100, 1) : 0,
+            ];
+        }
+
+        $kontrol = [
+            ['kunci' => 'total_transaksi', 'a' => $total, 'b' => array_sum(array_column($perBulanRows, 'total'))],
+            ['kunci' => 'akurat_bulan', 'a' => $accurateCount, 'b' => array_sum(array_column($perBulanRows, 'akurat'))],
+            ['kunci' => 'persen', 'a' => $progress, 'b' => round(($accurateCount / $total) * 100, 1)],
+        ];
+        $cek = [
+            ['kunci' => 'tidak_akurat', 'jumlah' => $notAccurateCount],
+            ['kunci' => 'pembayaran_nol', 'jumlah' => $pembayaranNol],
+            ['kunci' => 'kotor_kosong', 'jumlah' => $kotorNull],
+        ];
 
         return [
             'progress'                  => $progress,
@@ -715,6 +1095,24 @@ class FinanceAccountingKPIService
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress'          => $monthlyAverages,
             'daily_progress_per_month'  => $dailyProgressPerMonth,
+            'analisis'                  => [
+                'tipe' => 'fin_akurasi_masuk',
+                'data' => [
+                    'tahun'           => $tahun,
+                    'target'          => $nilaiTarget,
+                    'progress'        => $progress,
+                    'total'           => $total,
+                    'akurat'          => $accurateCount,
+                    'tidak_akurat'    => $notAccurateCount,
+                    'total_kotor'     => $sumKotor,
+                    'total_ppn'       => $sumPpn,
+                    'total_pph'       => $sumPph,
+                    'per_bulan'       => $perBulanRows,
+                    'daftar'          => $daftarTransaksi,
+                    'kontrol'         => $kontrol,
+                    'cek'             => $cek,
+                ],
+            ],
         ];
     }
 }

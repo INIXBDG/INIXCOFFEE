@@ -32,6 +32,7 @@ Route::prefix('kpi-data')->name('kpi.')->group(function () {
     Route::get('/get-routes-by-jabatan', [TargetKPIController::class, 'getAssistantRoutesByJabatan'])->name('getRoutesByJabatan');
     Route::get('/get-target-by-route', [TargetKPIController::class, 'getDataTargetByRoute'])->name('getTargetByRoute');
     Route::get('/divisi-drilldown', [TargetKPIController::class, 'divisiDrilldown'])->name('divisiDrilldown');
+    Route::get('/target-bermasalah', [TargetKPIController::class, 'getTargetBermasalah'])->name('targetBermasalah');
 
     Route::prefix('overview')->name('overview.')->group(function () {
         Route::get('/index', [TargetKPIController::class, 'kpiOverview'])->name('index');

@@ -17,6 +17,16 @@
 
     <div class="container content-wrapper mt-4">
         <div class="plain-card">
+            @if (in_array(auth()->user()->jabatan, ['GM', 'HRD', 'Direktur Utama', 'Direktur'], true))
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item"><a href="#" class="nav-link active" id="tabDaftar">Daftar Target</a></li>
+                    <li class="nav-item">
+                        <a href="#" class="nav-link" id="tabBermasalah">
+                            Target Bermasalah <span class="badge bg-danger ms-1" id="badgeBermasalah">0</span>
+                        </a>
+                    </li>
+                </ul>
+            @endif
             <div class="card-body">
                 <div id="kpi-skeleton-view">
                     <div class="d-flex gap-3 mb-4 flex-wrap">
@@ -101,67 +111,102 @@
                     </div>
                 </div>
 
+                <div id="paneDaftar">
 
-                <div id="kpi-real-view" class="d-none">
-                    <div class="action-bar">
-                        <button type="button" class="btn-action primary" data-bs-toggle="modal"
-                            data-bs-target="#modalBuatTarget">
-                            <i class="fa-solid fa-plus"></i> <span>Buat Target Baru</span>
-                        </button>
-                        @can('Akses Development')
-                            <form method="POST" action="{{ route('kpi.cleaningDatabase') }}" class="d-inline"
-                                onsubmit="return confirm('Apakah Anda BENAR-BENAR yakin ingin menghapus SELURUH data dari tabel database? Tindakan ini permanen dan tidak dapat dibatalkan!');">
-                                @csrf
-                                <button type="submit" class="btn-action warning">
-                                    <i class="fa-solid fa-broom"></i> <span>Database Cleaning</span>
-                                </button>
-                            </form>
-                        @endcan
-                        <button type="button" class="btn-action success" data-bs-toggle="modal"
-                            data-bs-target="#ModalImport">
-                            <i class="fa-solid fa-file-import"></i> <span>Import Data</span>
-                        </button>
-                        <button type="button" class="btn-action"
-                            style="background: #fff; border: 1px solid #e2e8f0; color: #475569;" data-bs-toggle="modal"
-                            data-bs-target="#modalPanduanPdf">
-                            <i class="fa-solid fa-file-pdf"></i> <span>Download Panduan</span>
-                        </button>
-                        <div class="ms-auto" style="min-width: 260px;">
-                            <div class="position-relative">
-                                <i class="fa-solid fa-magnifying-glass position-absolute"
-                                    style="left: 1rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: .85rem;"></i>
-                                <input type="text" id="searchTarget" class="form-control"
-                                    placeholder="Cari judul, pembuat, divisi..." style="padding-left: 2.5rem;">
+                    <div id="kpi-real-view" class="d-none">
+                        <div class="action-bar">
+                            <button type="button" class="btn-action primary" data-bs-toggle="modal"
+                                data-bs-target="#modalBuatTarget">
+                                <i class="fa-solid fa-plus"></i> <span>Buat Target Baru</span>
+                            </button>
+                            @can('Akses Development')
+                                <form method="POST" action="{{ route('kpi.cleaningDatabase') }}" class="d-inline"
+                                    onsubmit="return confirm('Apakah Anda BENAR-BENAR yakin ingin menghapus SELURUH data dari tabel database? Tindakan ini permanen dan tidak dapat dibatalkan!');">
+                                    @csrf
+                                    <button type="submit" class="btn-action warning">
+                                        <i class="fa-solid fa-broom"></i> <span>Database Cleaning</span>
+                                    </button>
+                                </form>
+                            @endcan
+                            <button type="button" class="btn-action success" data-bs-toggle="modal"
+                                data-bs-target="#ModalImport">
+                                <i class="fa-solid fa-file-import"></i> <span>Import Data</span>
+                            </button>
+                            <button type="button" class="btn-action"
+                                style="background: #fff; border: 1px solid #e2e8f0; color: #475569;"
+                                data-bs-toggle="modal" data-bs-target="#modalPanduanPdf">
+                                <i class="fa-solid fa-file-pdf"></i> <span>Download Panduan</span>
+                            </button>
+                            <div class="ms-auto" style="min-width: 260px;">
+                                <div class="position-relative">
+                                    <i class="fa-solid fa-magnifying-glass position-absolute"
+                                        style="left: 1rem; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: .85rem;"></i>
+                                    <input type="text" id="searchTarget" class="form-control"
+                                        placeholder="Cari judul, pembuat, divisi..." style="padding-left: 2.5rem;">
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <div id="dt-space-reserver" class="table-responsive" style="position: relative;">
+                        <div id="dt-space-reserver" class="table-responsive" style="position: relative;">
+                            <table class="table modern-table align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Judul</th>
+                                        <th>Jangka</th>
+                                        <th>Status</th>
+                                        <th>Target</th>
+                                        <th>Jabatan</th>
+                                        <th>Divisi</th>
+                                        <th>Pembuat</th>
+                                        <th>Progress</th>
+                                        <th>Tenggat</th>
+                                        <th style="width: 120px;">Aksi</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="content_target">
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div class="d-flex justify-content-end">
+                            <div id="paginationContainer"></div>
+                        </div>
+                    </div>
+                </div>
+                <div id="paneBermasalah" class="d-none">
+                    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+                        <select id="filterJenisBermasalah" class="form-select" style="width:auto;min-width:230px;">
+                            <option value="">Semua jenis</option>
+                            <option value="route_tidak_terdaftar">Route belum terdaftar</option>
+                            <option value="belum_dibuat">Belum ditambahkan</option>
+                            <option value="double">Double</option>
+                            <option value="data_rusak">Data rusak</option>
+                            <option value="tanpa_perhitungan">Perhitungan tidak ada</option>
+                            <option value="function_tidak_tersedia">
+                                Fungsi Perhitungan Tidak Tersedia
+                            </option>
+                        </select>
+                        <button type="button" class="btn btn-light" id="btnMuatUlangBermasalah">
+                            <i class="fa-solid fa-rotate me-1"></i> Muat ulang
+                        </button>
+                        <small class="text-muted ms-auto" id="infoBermasalah"></small>
+                    </div>
+                    <div class="table-responsive">
                         <table class="table modern-table align-middle mb-0">
                             <thead>
                                 <tr>
+                                    <th>Jenis</th>
                                     <th>Judul</th>
-                                    <th>Jangka</th>
-                                    <th>Status</th>
-                                    <th>Target</th>
+                                    <th>Route</th>
                                     <th>Jabatan</th>
-                                    <th>Divisi</th>
-                                    <th>Pembuat</th>
-                                    <th>Progress</th>
-                                    <th>Tenggat</th>
-                                    <th style="width: 120px;">Aksi</th>
+                                    <th>Keterangan</th>
+                                    <th style="width:110px;">Aksi</th>
                                 </tr>
                             </thead>
-                            <tbody id="content_target">
-                            </tbody>
+                            <tbody id="bodyBermasalah"></tbody>
                         </table>
                     </div>
-
-                    <div class="d-flex justify-content-end">
-                        <div id="paginationContainer"></div>
-                    </div>
                 </div>
-
             </div>
         </div>
     </div>
@@ -657,6 +702,7 @@
             assistantRoutes: "{{ route('kpi.assistantRoutes') }}",
             hapusTarget: "{{ route('kpi.hapus', ['id' => 'REPLACE_ID']) }}",
             updateTarget: "{{ route('kpi.updateTarget', ['id' => 'REPLACE_ID']) }}",
+            targetBermasalah: "{{ route('kpi.targetBermasalah') }}",
 
             // Tokens & Dates
             csrfToken: "{{ csrf_token() }}",

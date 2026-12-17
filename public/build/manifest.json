@@ -48,10 +48,9 @@
     ]
   },
   "resources/js/pages/dashboard.js": {
-    "file": "assets/dashboard-CnDD7Xgh.js",
+    "file": "assets/dashboard-BCfhmBZf.js",
     "name": "dashboard",
     "src": "resources/js/pages/dashboard.js",
-    "isEntry": true,
     "isDynamicEntry": true
   },
   "resources/js/pages/itsm-sla.js": {
@@ -67,7 +66,7 @@
     "isEntry": true
   },
   "resources/js/pages/kpi/kpi-detail-content.js": {
-    "file": "assets/kpi-detail-content-SNpHlywI.js",
+    "file": "assets/kpi-detail-content-hLxeW_l4.js",
     "name": "kpi-detail-content",
     "src": "resources/js/pages/kpi/kpi-detail-content.js",
     "isEntry": true
@@ -79,7 +78,7 @@
     "isEntry": true
   },
   "resources/js/pages/kpi/kpiIndex.js": {
-    "file": "assets/kpiIndex-BMpM2ltQ.js",
+    "file": "assets/kpiIndex-CiaPRF5F.js",
     "name": "kpiIndex",
     "src": "resources/js/pages/kpi/kpiIndex.js",
     "isEntry": true
@@ -124,7 +123,7 @@
     "isEntry": true
   },
   "resources/js/pages/penilaian360/dataFormPenilaian.js": {
-    "file": "assets/dataFormPenilaian-D4vM7I9O.js",
+    "file": "assets/dataFormPenilaian-B5t4n1RU.js",
     "name": "dataFormPenilaian",
     "src": "resources/js/pages/penilaian360/dataFormPenilaian.js",
     "isEntry": true
@@ -148,7 +147,7 @@
     "isEntry": true
   },
   "resources/js/pages/penilaian360/index.js": {
-    "file": "assets/index-WJ2ZoDiX.js",
+    "file": "assets/index-qSe0x9V6.js",
     "name": "index",
     "src": "resources/js/pages/penilaian360/index.js",
     "isEntry": true
