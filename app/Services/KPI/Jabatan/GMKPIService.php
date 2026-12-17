@@ -11,6 +11,7 @@ use App\Models\karyawan;
 use App\Models\LeadProject;
 use App\Models\Nilaifeedback;
 use App\Models\targetKPI;
+use App\Models\Cost;
 use App\Traits\KPIDefaultResponseTrait;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -1455,9 +1456,22 @@ class GMKPIService
             ->whereIn('item_code', $fixedCostCodes)
             ->get(['item_code', 'month', 'amount']);
 
+        $namaBiayaMap = [];
+        foreach (Cost::where('status', 'fixed')->get(['id', 'item_code', 'name']) as $cost) {
+            if (!empty($cost->item_code)) {
+                $namaBiayaMap[$cost->item_code] = $cost->name;
+            }
+            $namaBiayaMap['fc_' . $cost->id] = $cost->name;
+        }
+
         $perKode = [];
         foreach ($fixedCostCodes as $kode) {
-            $perKode[$kode] = ['kode' => $kode, 'transaksi' => 0, 'total' => 0.0];
+            $perKode[$kode] = [
+                'kode' => $kode,
+                'nama' => $namaBiayaMap[$kode] ?? $kode,
+                'transaksi' => 0,
+                'total' => 0.0,
+            ];
         }
         foreach ($transaksiBiaya as $t) {
             if (!isset($perKode[$t->item_code])) {
@@ -1535,6 +1549,233 @@ class GMKPIService
         ];
     }
 
+private function getGeneralRoutesPerforma(): array
+    {
+        return [
+            'pemasukan kotor',
+            'pemasukan bersih',
+            'target penjualan project tahunan',
+            'target penjualan tahunan',
+            'rasio biaya operasional terhadap revenue',
+            'meningkatkan revenue perusahaan',
+            'customer acquisition cost',
+            'biaya akuisisi perclient',
+            'performa kpi departemen',
+            'kepuasan pelanggan',
+            'peserta puas dengan pelayanan dan fasilitas training',
+            'penanganan komplain perseta',
+            'penanganan komplain peserta',
+            'outstanding',
+            'laporan analisis keuangan',
+            'pencairan biaya operasional',
+            'penyelesaian tagihan perusahaan',
+            'akurasi pencatatan masuk',
+            'pelaksanaan kegiatan karyawan',
+            'pengeluaran biaya karyawan',
+            'perbaikan kendaraan',
+            'kontrol pengeluaran transportasi',
+            'report kondisi kendaraan',
+            'feedback kenyamanan berkendaran',
+            'feedback kebersihan dan kenyamanan',
+            'kepuasan client itsm',
+            'inovation adaption rate',
+            'availability sistem internal kritis',
+            'meningkatkan kepuasan dan loyalitas peserta/client',
+            'persentase gap kompetensi tim terhadap standar skill',
+            'ketepatan waktu penyelesaian fitur',
+            'mengukur kualitas aplikasi agar minim bug',
+            'konsistensi campaign digital',
+            'efektifitas digital marketing',
+            'timeline webinar',
+            'keberhasilan support memenuhi sla',
+            'kualitas layanan exam',
+            'kepuasan peserta pelatihan',
+            'upseling lanjutan materi',
+            'presentase kinerja instruktur',
+            'pengembangan kurikulum pelatihan',
+            'peningkatan knowledge sharing',
+            'peningkatan kontribusi pelatihan',
+            'evaluasi kinerja instruktur',
+            'evaluasi kinerja sales',
+            'laporan mom',
+            'akurasi kelengkapan data penjualan',
+            'ketepatan waktu po',
+            'kualitas dokumentasi support dan proctor',
+            'pendapatan penjualan project',
+        ];
+    }
+
+    private function prepareTargetForCalculation($target, $currentDetail)
+    {
+        $targetClone = clone $target;
+        $details = $target->detailTargetKPI->values()->all();
+        $currentIndex = -1;
+
+        foreach ($details as $index => $detail) {
+            if ($detail->id === $currentDetail->id) {
+                $currentIndex = $index;
+                break;
+            }
+        }
+
+        if ($currentIndex > 0) {
+            $temp = $details[0];
+            $details[0] = $details[$currentIndex];
+            $details[$currentIndex] = $temp;
+        }
+
+        $targetClone->setRelation('detailTargetKPI', collect($details));
+
+        return $targetClone;
+    }
+
+    private function hitungDataPerformaDepartemen(int $tahun): array
+    {
+        $divisions = karyawan::whereNotNull('divisi')
+            ->where('divisi', '!=', '')
+            ->where('divisi', '!=', 'Direksi')
+            ->distinct()
+            ->pluck('divisi')
+            ->values();
+
+        $divisionAverages = [];
+        $kpiRows = [];
+        $dilewati = [];
+        $semuaDivisi = [];
+        $allProgress = [];
+        $totalTargets = 0;
+
+        foreach ($divisions as $divisi) {
+            $karyawanList = karyawan::query()
+                ->where('divisi', $divisi)
+                ->where('status_aktif', '1')
+                ->whereNot('jabatan', 'Outsource')
+                ->whereNot('jabatan', 'Pilih Jabatan')
+                ->whereNot('divisi', 'Direksi')
+                ->whereNotNull('nip')
+                ->where('kode_karyawan', 'NOT LIKE', 'OL%')
+                ->select(['id', 'nama_lengkap', 'jabatan'])
+                ->get();
+
+            if ($karyawanList->isEmpty()) {
+                continue;
+            }
+
+            $personIds = $karyawanList->pluck('id')->all();
+
+            $allDetails = \App\Models\DetailTargetKPI::query()
+                ->with(['targetKPI.detailTargetKPI.dataTarget', 'dataTarget'])
+                ->whereYear('created_at', $tahun)
+                ->whereHas('detailPersonKPI', fn ($q) => $q->whereIn('id_karyawan', $personIds))
+                ->get();
+
+            if ($allDetails->isEmpty()) {
+                continue;
+            }
+
+            $semuaDivisi[$divisi] = true;
+            $employeeProgressMap = [];
+            $processedTargets = [];
+            $uniqueTargetTitles = [];
+
+            foreach ($allDetails as $detail) {
+                $target = $detail->targetKPI;
+                if (!$target) {
+                    continue;
+                }
+
+                $routeName = strtolower(trim($detail->dataTarget?->asistant_route ?? ''));
+                if ($routeName === '' || $routeName === 'performa kpi departemen') {
+                    continue;
+                }
+
+                $nilaiTarget = (float) ($detail->dataTarget?->nilai_target ?? $detail->nilai_target ?? 0);
+                $tipeTarget = $detail->tipe_target;
+
+                $assignedPersonIds = $detail->detailPersonKPI()
+                    ->whereIn('id_karyawan', $personIds)
+                    ->pluck('id_karyawan')
+                    ->all();
+
+                if (empty($assignedPersonIds)) {
+                    $dilewati[] = ['divisi' => $divisi, 'judul' => $target->judul ?? '-', 'route' => $routeName];
+                    continue;
+                }
+
+                $targetProgressPercentagesRaw = [];
+
+                foreach ($assignedPersonIds as $personId) {
+                    if ($routeName === 'persentase gap kompetensi tim terhadap standar skill') {
+                        $personJabatan = strtolower(optional($karyawanList->firstWhere('id', $personId))->jabatan ?? '');
+                        if (!str_contains($personJabatan, 'koordinator itsm') && !str_contains($personJabatan, 'koordinator')) {
+                            continue;
+                        }
+                    }
+
+                    $uniqueKey = $detail->id . '_' . $personId;
+                    if (isset($processedTargets[$uniqueKey])) {
+                        continue;
+                    }
+                    $processedTargets[$uniqueKey] = true;
+
+                    $result = $this->getCalculationByRouteCached($target, $personId);
+                    $rawProgress = (float) ($result['progress'] ?? 0);
+                    $hasData = isset($result['jumlah_dinilai']) ? ((float) $result['jumlah_dinilai'] > 0) : null;
+                    $achievement = AchievementCalculator::toAchievement($rawProgress, $tipeTarget, $nilaiTarget, $routeName, $hasData);
+
+                    $employeeProgressMap[$personId][] = $achievement;
+                    $targetProgressPercentagesRaw[] = $achievement;
+                }
+
+                $avgTarget = !empty($targetProgressPercentagesRaw)
+                    ? round(array_sum($targetProgressPercentagesRaw) / count($targetProgressPercentagesRaw), 1)
+                    : 0.0;
+
+                if (!isset($uniqueTargetTitles[$target->judul])) {
+                    $uniqueTargetTitles[$target->judul] = true;
+                    $allProgress[] = $avgTarget;
+                    $kpiRows[] = [
+                        'divisi' => $divisi,
+                        'judul' => $target->judul ?? '-',
+                        'route' => $routeName,
+                        'progress' => $avgTarget,
+                    ];
+                }
+            }
+
+            $totalProgressSum = 0.0;
+            $totalEmployeeWithProgress = 0;
+
+            foreach ($karyawanList as $karyawan) {
+                $rawProgressList = $employeeProgressMap[$karyawan->id] ?? [];
+                if (!empty($rawProgressList)) {
+                    $rataRataKaryawan = round(array_sum($rawProgressList) / count($rawProgressList), 1);
+                    $totalProgressSum += $rataRataKaryawan;
+                    $totalEmployeeWithProgress++;
+                }
+            }
+
+            if ($totalEmployeeWithProgress > 0) {
+                $divisionAverages[$divisi] = round($totalProgressSum / $totalEmployeeWithProgress, 1);
+                $totalTargets += count($uniqueTargetTitles);
+            }
+        }
+
+        $progress = empty($divisionAverages)
+            ? 0
+            : round(array_sum($divisionAverages) / count($divisionAverages), 1);
+
+        return [
+            'progress' => $progress,
+            'division_averages' => $divisionAverages,
+            'kpi_rows' => $kpiRows,
+            'dilewati' => $dilewati,
+            'semua_divisi' => $semuaDivisi,
+            'all_progress' => $allProgress,
+            'total_targets' => $totalTargets,
+        ];
+    }
+
     public function calculatePerformaKPIDepartemen($item, $personId)
     {
         $detail = $item->detailTargetKPI->first();
@@ -1544,64 +1785,9 @@ class GMKPIService
             return 0;
         }
 
-        // Route khusus: mengembalikan nilai mentah (rupiah), dihitung level target
-        $routeCalculators = [
-            'pemasukan kotor' => fn ($t) => $this->calculatePemasukanKotor($t, null),
-            'target penjualan project tahunan' => fn ($t) => $this->calculateTargetPenjualanProjectTahunan($t, null),
-            'meningkatkan revenue perusahaan' => fn ($t) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, null),
-            'pendapatan penjualan project' => fn ($t) => app(ProjectKPIService::class)->calculatePendapatanPenjualanProject($t, null),
-        ];
+        $hasil = $this->hitungDataPerformaDepartemen($tahun);
 
-        $allTargets = targetKPI::with(['detailTargetKPI.dataTarget', 'detailTargetKPI.detailPersonKPI'])
-            ->whereYear('created_at', $tahun)
-            ->get();
-
-        $perDivisi = [];
-
-        foreach ($allTargets as $target) {
-            foreach ($target->detailTargetKPI->groupBy('divisi') as $divisi => $details) {
-                if (!$divisi) {
-                    continue;
-                }
-
-                $d = $details->first();
-                $route = strtolower(trim($d->dataTarget?->asistant_route ?? ''));
-                if ($route === '' || $route === 'performa kpi departemen') {
-                    continue;
-                }
-
-                $tipe = $d->tipe_target ?? ($d->dataTarget?->tipe_target ?? 'persen');
-                $nilai = (float) ($d->nilai_target ?? ($d->dataTarget?->nilai_target ?? 0));
-
-                if (isset($routeCalculators[$route])) {
-                    $raw = (float) $routeCalculators[$route]($target);
-                    $achievement = AchievementCalculator::toAchievement($raw, $tipe, $nilai, $route, null);
-                } else {
-                    $personIds = $details->flatMap(fn ($x) => $x->detailPersonKPI)->pluck('id_karyawan')->unique()->values();
-                    if ($personIds->isEmpty()) {
-                        continue;
-                    }
-
-                    $perOrang = [];
-                    foreach ($personIds as $pid) {
-                        $calc = $this->getCalculationByRouteCached($target, $pid);
-                        $raw = (float) ($calc['progress'] ?? 0);
-                        $hasData = $this->inverseHasData($route, $calc);
-                        $perOrang[] = AchievementCalculator::toAchievement($raw, $tipe, $nilai, $route, $hasData);
-                    }
-                    $achievement = array_sum($perOrang) / count($perOrang);
-                }
-
-                $perDivisi[$divisi][] = max(0, min(100, (float) $achievement));
-            }
-        }
-
-        $averages = [];
-        foreach ($perDivisi as $divisi => $list) {
-            $averages[$divisi] = round(array_sum($list) / count($list), 1);
-        }
-
-        return empty($averages) ? 0 : round(array_sum($averages) / count($averages), 1);
+        return $hasil['progress'];
     }
 
     public function calculatePerformaKPIDepartemenDetail($itemDetail, $personId = null)
@@ -1613,86 +1799,18 @@ class GMKPIService
             return $this->getDefaultDetailResponse();
         }
 
-        // === BLOK PERHITUNGAN (identik dengan calculatePerformaKPIDepartemen) ===
-        $routeCalculators = [
-            'pemasukan kotor' => fn ($t) => $this->calculatePemasukanKotor($t, null),
-            'target penjualan project tahunan' => fn ($t) => $this->calculateTargetPenjualanProjectTahunan($t, null),
-            'meningkatkan revenue perusahaan' => fn ($t) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, null),
-            'pendapatan penjualan project' => fn ($t) => app(ProjectKPIService::class)->calculatePendapatanPenjualanProject($t, null),
-        ];
-
-        $allTargets = targetKPI::with(['detailTargetKPI.dataTarget', 'detailTargetKPI.detailPersonKPI'])
-            ->whereYear('created_at', $tahun)
-            ->get();
-
-        $perDivisi = [];
-        $kpiRows = [];
-        $dilewati = [];
-        $semuaDivisi = [];
-        $allProgress = [];
-
-        foreach ($allTargets as $target) {
-            foreach ($target->detailTargetKPI->groupBy('divisi') as $divisi => $details) {
-                if (!$divisi) {
-                    continue;
-                }
-
-                $d = $details->first();
-                $route = strtolower(trim($d->dataTarget?->asistant_route ?? ''));
-                if ($route === '' || $route === 'performa kpi departemen') {
-                    continue;
-                }
-
-                $semuaDivisi[$divisi] = true;
-
-                $tipe = $d->tipe_target ?? ($d->dataTarget?->tipe_target ?? 'persen');
-                $nilai = (float) ($d->nilai_target ?? ($d->dataTarget?->nilai_target ?? 0));
-
-                if (isset($routeCalculators[$route])) {
-                    $raw = (float) $routeCalculators[$route]($target);
-                    $achievement = AchievementCalculator::toAchievement($raw, $tipe, $nilai, $route, null);
-                } else {
-                    $personIds = $details->flatMap(fn ($x) => $x->detailPersonKPI)->pluck('id_karyawan')->unique()->values();
-                    if ($personIds->isEmpty()) {
-                        $dilewati[] = ['divisi' => $divisi, 'judul' => $target->judul ?? '-', 'route' => $route];
-                        continue;
-                    }
-
-                    $perOrang = [];
-                    foreach ($personIds as $pid) {
-                        $calc = $this->getCalculationByRouteCached($target, $pid);
-                        $raw = (float) ($calc['progress'] ?? 0);
-                        $hasData = $this->inverseHasData($route, $calc);
-                        $perOrang[] = AchievementCalculator::toAchievement($raw, $tipe, $nilai, $route, $hasData);
-                    }
-                    $achievement = array_sum($perOrang) / count($perOrang);
-                }
-
-                $achievement = max(0, min(100, (float) $achievement));
-
-                $perDivisi[$divisi][] = $achievement;
-                $allProgress[] = $achievement;
-                $kpiRows[] = [
-                    'divisi' => $divisi,
-                    'judul' => $target->judul ?? '-',
-                    'route' => $route,
-                    'progress' => round($achievement, 1),
-                ];
-            }
-        }
-
-        $divisionAverages = [];
-        foreach ($perDivisi as $divisi => $list) {
-            $divisionAverages[$divisi] = round(array_sum($list) / count($list), 1);
-        }
+        $hasil = $this->hitungDataPerformaDepartemen($tahun);
+        $divisionAverages = $hasil['division_averages'];
 
         if (empty($divisionAverages)) {
             return $this->getDefaultDetailResponse();
         }
 
-        $progress = round(array_sum($divisionAverages) / count($divisionAverages), 1);
-        // === AKHIR BLOK PERHITUNGAN ===
-
+        $progress = $hasil['progress'];
+        $kpiRows = $hasil['kpi_rows'];
+        $dilewati = $hasil['dilewati'];
+        $semuaDivisi = $hasil['semua_divisi'];
+        $allProgress = $hasil['all_progress'];
         $divisionBreakdown = $divisionAverages;
 
         $nilaiTarget = (float) ($detail?->nilai_target ?? $detail?->dataTarget?->nilai_target ?? 100);
@@ -1760,7 +1878,7 @@ class GMKPIService
                 'tahun' => $tahun,
                 'target' => $nilaiTarget,
                 'progress' => $progress,
-                'total_target' => $allTargets->count(),
+                'total_target' => $hasil['total_targets'],
                 'divisi' => $divisiAnalisis,
                 'kpi' => $kpiRows,
                 'dilewati' => $dilewati,
@@ -1787,7 +1905,7 @@ class GMKPIService
             'trend_value' => 0,
             'consistency' => $consistency,
             'target_status' => $targetStatus,
-            'total_kpi' => $allTargets->count(),
+            'total_kpi' => $hasil['total_targets'],
             'total_division' => count($divisionBreakdown),
             'risk_divisions' => $riskDivisions,
             'insight' => $insight,

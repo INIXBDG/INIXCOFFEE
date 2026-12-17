@@ -1469,3 +1469,124 @@ $(document).on('hidden.bs.modal', '#modalPanduan, #modalPanduanPdf', function ()
         $('body').removeClass('modal-open').css({ overflow: '', 'padding-right': '' });
     }
 });
+
+let dataBermasalah = [];
+
+const JENIS_BERMASALAH = {
+    route_tidak_terdaftar: ['Route belum terdaftar', 'danger'],
+    belum_dibuat: ['Belum ditambahkan', 'warning'],
+    double: ['Double', 'danger'],
+    data_rusak: ['Data rusak', 'danger'],
+    tanpa_perhitungan: ['Perhitungan tidak ada', 'danger'],
+    function_tidak_tersedia: ['Fungsi Perhitungan Tidak Tersedia', 'danger'],
+};
+
+const labelJenisBermasalah = {
+    route_tidak_terdaftar: 'Route Tidak Terdaftar',
+    function_tidak_tersedia: 'Fungsi Perhitungan Tidak Tersedia',
+    belum_dibuat: 'Target Belum Dibuat',
+    double: 'Target Duplikat',
+    data_rusak: 'Data Rusak',
+    tanpa_perhitungan: 'Tanpa Perhitungan'
+};
+
+function renderBermasalah() {
+    const filter = $('#filterJenisBermasalah').val();
+    const list = filter ? dataBermasalah.filter(r => r.jenis === filter) : dataBermasalah;
+
+    $('#badgeBermasalah').text(dataBermasalah.length);
+    $('#infoBermasalah').text(list.length + ' dari ' + dataBermasalah.length + ' temuan');
+
+    if (!list.length) {
+        $('#bodyBermasalah').html('<tr><td colspan="6" class="text-center py-4 text-success"><i class="fa-solid fa-circle-check me-2"></i>Tidak ada target bermasalah.</td></tr>');
+        return;
+    }
+
+    const html = list.map(r => {
+        const j = JENIS_BERMASALAH[r.jenis] || [r.jenis, 'secondary'];
+        const jenisLabel = labelJenisBermasalah[r.jenis] || r.jenis;
+
+        const tombol = r.bisa_hapus
+            ? `<button type="button" class="btn btn-sm btn-outline-danger buttonHapusBermasalah" data-id="${r.id}"><i class="fa-solid fa-trash-can me-1"></i>Hapus</button>`
+            : '<span class="text-muted small">-</span>';
+
+        const idTeks = r.id ? ` <small class="text-muted">#${r.id}</small>` : '';
+
+        return `<tr>
+            <td><span class="badge bg-${j[1]} bg-opacity-10 text-${j[1]} border border-${j[1]}">${escHtml(jenisLabel)}</span></td>
+            <td class="fw-semibold">${escHtml(r.judul)}${idTeks}</td>
+            <td>${escHtml(r.route)}</td>
+            <td>${escHtml(r.jabatan)}</td>
+            <td class="small">${escHtml(r.keterangan)}</td>
+            <td>${tombol}</td>
+        </tr>`;
+    }).join('');
+
+    $('#bodyBermasalah').html(html);
+}
+
+function loadTargetBermasalah() {
+    $('#bodyBermasalah').html('<tr><td colspan="6" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memeriksa target...</td></tr>');
+
+    $.ajax({
+        url: window.KPI_CONFIG.targetBermasalah,
+        type: 'GET',
+        dataType: 'json',
+        success: function (res) {
+            dataBermasalah = res.rows || [];
+            renderBermasalah();
+        },
+        error: function (xhr) {
+            const pesan = xhr.status === 403 ? 'Anda tidak memiliki akses ke halaman ini.' : 'Gagal memeriksa target. Silakan coba lagi.';
+            $('#bodyBermasalah').html(`<tr><td colspan="6" class="text-center py-4 text-danger">${pesan}</td></tr>`);
+        }
+    });
+}
+
+$(document).on('click', '#tabDaftar, #tabBermasalah', function (e) {
+    e.preventDefault();
+    const bermasalah = this.id === 'tabBermasalah';
+    $('#paneDaftar').toggleClass('d-none', bermasalah);
+    $('#paneBermasalah').toggleClass('d-none', !bermasalah);
+    $('#tabDaftar').toggleClass('active', !bermasalah);
+    $('#tabBermasalah').toggleClass('active', bermasalah);
+    if (bermasalah) loadTargetBermasalah();
+});
+
+$(document).on('change', '#filterJenisBermasalah', renderBermasalah);
+$(document).on('click', '#btnMuatUlangBermasalah', loadTargetBermasalah);
+
+$(document).on('click', '.buttonHapusBermasalah', function (e) {
+    e.stopPropagation();
+    const id = $(this).data('id');
+
+    Swal.fire({
+        title: 'Hapus target ini?',
+        text: 'Target #' + id + ' beserta daftar karyawannya akan dihapus permanen.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, hapus',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#d33'
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+
+        $.ajax({
+            url: window.KPI_CONFIG.hapusTarget.replace('REPLACE_ID', id),
+            type: 'DELETE',
+            data: { _token: window.KPI_CONFIG.csrfToken },
+            success: function () {
+                Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Target dihapus.', timer: 1500, showConfirmButton: false });
+                loadTargetBermasalah();
+                loadContentForm(currentPage, $('#searchTarget').val().trim(), true);
+            },
+            error: function (xhr) {
+                Swal.fire({ icon: 'error', title: 'Gagal!', text: xhr.responseJSON?.message || 'Terjadi kesalahan saat menghapus data.' });
+            }
+        });
+    });
+});
+
+$(function () {
+    if ($('#tabBermasalah').length) loadTargetBermasalah();
+});

@@ -38,6 +38,28 @@ class ADMSalesKPIService
         'bersih' => ['Total penjualan bersih', 'total_penjualan_sales', 'total_penjualan_bersih', 'uang'],
     ];
 
+    private const KELOMPOK_FIELD = [
+        'materi' => 'Identitas & Jadwal',
+        'perusahaan' => 'Identitas & Jadwal',
+        'tanggal_mulai' => 'Identitas & Jadwal',
+        'tanggal_selesai' => 'Identitas & Jadwal',
+        'harga_net' => 'Harga & Peserta (Pax)',
+        'pax' => 'Harga & Peserta (Pax)',
+        'total_kotor' => 'Total Penjualan',
+        'bersih' => 'Total Penjualan',
+        'diskon' => 'Komponen Biaya & Diskon',
+        'total_diskon' => 'Komponen Biaya & Diskon',
+        'total_pa' => 'Komponen Biaya & Diskon',
+        'total_cashback' => 'Komponen Biaya & Diskon',
+        'total_uang_saku' => 'Komponen Biaya & Diskon',
+        'total_akomodasi' => 'Komponen Biaya & Diskon',
+        'oleh_oleh' => 'Komponen Biaya & Diskon',
+        'biaya_lain_lain' => 'Komponen Biaya & Diskon',
+        'entertainment' => 'Komponen Biaya & Diskon',
+        'jenis_transport' => 'Komponen Biaya & Diskon',
+        'biaya_transport' => 'Komponen Biaya & Diskon',
+    ];
+
     public function calculateLaporanMOM($item, $personId)
     {
         $hasil = $this->calculateLaporanMOMDetail($item, $personId);
@@ -84,6 +106,7 @@ class ADMSalesKPIService
         $slotLangsung = 0;
         $slotBackup = 0;
         $clientSisa = 0;
+        $clientSisaList = [];
         $slotPerBulan = [];
         $slotDetail = [];
 
@@ -154,6 +177,14 @@ class ADMSalesKPIService
                 }
 
                 $clientSisa += count($pool);
+                foreach ($pool as $sisa) {
+                    $clientSisaList[] = [
+                        'tanggal' => Carbon::parse($sisa->tanggal_pelaksanaan)->toDateString(),
+                        'jenis' => $sisa->jenis_meeting,
+                        'klien' => $sisa->catatanClient->pluck('nama_perusahaan')->filter()->implode(', '),
+                        'topic' => $sisa->topic,
+                    ];
+                }
                 $minggu->addWeek();
             }
         }
@@ -162,6 +193,24 @@ class ADMSalesKPIService
         $slotKosong = $slotWajib - $slotTerpenuhi;
 
         $progress = $slotWajib > 0 ? round(($slotTerpenuhi / $slotWajib) * 100, 1) : 0;
+
+        $perHariWajib = [
+            'Senin' => ['hari' => 'Senin', 'wajib' => 0, 'langsung' => 0, 'backup' => 0, 'kosong' => 0, 'skor' => 0],
+            'Rabu' => ['hari' => 'Rabu', 'wajib' => 0, 'langsung' => 0, 'backup' => 0, 'kosong' => 0, 'skor' => 0],
+            'Jumat' => ['hari' => 'Jumat', 'wajib' => 0, 'langsung' => 0, 'backup' => 0, 'kosong' => 0, 'skor' => 0],
+        ];
+        foreach ($slotDetail as $sl) {
+            $h = $sl['hari'];
+            if (!isset($perHariWajib[$h])) {
+                continue;
+            }
+            $perHariWajib[$h]['wajib']++;
+            $perHariWajib[$h][$sl['status']]++;
+        }
+        foreach ($perHariWajib as $h => $v) {
+            $terpenuhiH = $v['langsung'] + $v['backup'];
+            $perHariWajib[$h]['skor'] = $v['wajib'] > 0 ? round(($terpenuhiH / $v['wajib']) * 100, 1) : 0;
+        }
 
         $monthlyData = [];
         $monthlyProgress = [];
@@ -203,7 +252,10 @@ class ADMSalesKPIService
         $gap = $progress > $nilaiTarget ? 0 : rtrim(rtrim(sprintf('%.1f', $progress - $nilaiTarget), '0'), '.');
 
         $draftDiSlotKosong = count(array_filter($slotDetail, fn($x) => $x['status'] === 'kosong' && $x['draft']));
+        $potensiSetelahDraft = $slotWajib > 0 ? round((($slotTerpenuhi + $draftDiSlotKosong) / $slotWajib) * 100, 1) : $progress;
         $hariGanda = $laporanTgl->filter(fn($g) => $g->count() > 1)->count();
+
+        usort($clientSisaList, fn($a, $b) => strcmp($b['tanggal'], $a['tanggal']));
 
         return [
             'progress' => $progress,
@@ -236,12 +288,14 @@ class ADMSalesKPIService
                         'kosong' => $slotKosong,
                         'client_sisa' => $clientSisa,
                     ],
+                    'per_hari' => array_values($perHariWajib),
+                    'draft_di_slot_kosong' => $draftDiSlotKosong,
+                    'potensi_setelah_draft' => $potensiSetelahDraft,
                     'slots' => $slotDetail,
                     'per_bulan' => $perBulan,
                     'per_jenis' => $laporans->groupBy(fn($l) => trim((string) $l->jenis_meeting) ?: '-')->map->count()->sortDesc()->all(),
                     'drafts' => $drafts
                         ->sortByDesc('tanggal_pelaksanaan')
-                        ->take(30)
                         ->map(
                             fn($l) => [
                                 'tanggal' => Carbon::parse($l->tanggal_pelaksanaan)->toDateString(),
@@ -251,6 +305,7 @@ class ADMSalesKPIService
                         )
                         ->values()
                         ->all(),
+                    'client_sisa_list' => $clientSisaList,
                     'sumber' => [
                         'final' => $laporans->count(),
                         'draft' => $drafts->count(),
@@ -331,6 +386,12 @@ class ADMSalesKPIService
 
         $daftar = [];
         $selisihField = [];
+        $selisihKelompok = [
+            'Identitas & Jadwal' => 0,
+            'Harga & Peserta (Pax)' => 0,
+            'Komponen Biaya & Diskon' => 0,
+            'Total Penjualan' => 0,
+        ];
         $selisihBanyak = 0;
         $rkmTanpaData = 0;
 
@@ -364,6 +425,7 @@ class ADMSalesKPIService
                 if ($f && $s) {
                     $nilaiS = $nilaiSisi($s, 1);
                     $nilaiF = $nilaiSisi($f, 2);
+                    $kelompokHit = [];
 
                     foreach (self::FIELD_SINKRON as $kunci => $def) {
                         $a = $nilaiS[$kunci];
@@ -372,7 +434,13 @@ class ADMSalesKPIService
                         if (!$cocok) {
                             $bedaField[] = ['kolom' => $def[0], 'tipe' => $def[3], 'sales' => $a, 'finance' => $b];
                             $selisihField[$def[0]] = ($selisihField[$def[0]] ?? 0) + 1;
+                            $kel = self::KELOMPOK_FIELD[$kunci] ?? 'Lainnya';
+                            $kelompokHit[$kel] = true;
                         }
+                    }
+
+                    foreach (array_keys($kelompokHit) as $kel) {
+                        $selisihKelompok[$kel] = ($selisihKelompok[$kel] ?? 0) + 1;
                     }
 
                     $status = count($bedaField) > 0 ? 'selisih' : 'sama';
@@ -408,8 +476,8 @@ class ADMSalesKPIService
 
         usort($daftar, fn($x, $y) => strcmp($y['tanggal'], $x['tanggal']));
         $totalBermasalah = count($daftar);
-        $daftar = array_slice($daftar, 0, 300);
         arsort($selisihField);
+        arsort($selisihKelompok);
 
         $progress = $hasil['total'] > 0 ? round(($hasil['sama'] / $hasil['total']) * 100, 1) : 0;
 
@@ -465,6 +533,8 @@ class ADMSalesKPIService
                     'jumlah_rkm' => $rkm->count(),
                     'rkm_tanpa_data' => $rkmTanpaData,
                     'jumlah_kolom' => count(self::FIELD_SINKRON),
+                    'selisih_banyak' => $selisihBanyak,
+                    'selisih_kelompok' => $selisihKelompok,
                     'ringkasan' => [
                         'total' => $hasil['total'],
                         'sama' => $hasil['sama'],
@@ -580,26 +650,37 @@ class ADMSalesKPIService
 
         $monthlyData = [];
         $monthlyProgress = [];
+        $perBulan = [];
         for ($m = 1; $m <= $berjalan; $m++) {
             $key = sprintf('%d-%02d', $tahun, $m);
             $st = $statusPerBulan[$m] ?? null;
 
-            $lengkap = $st && $st['total'] > 0 && $st['terisi'] === $st['total'];
+            $totM = (int) ($st['total'] ?? 0);
+            $isiM = (int) ($st['terisi'] ?? 0);
+            $lengkap = $totM > 0 && $isiM === $totM;
 
             $monthlyData[$key] = $lengkap ? 1 : 0;
-            $monthlyProgress[$key] = $st && $st['total'] > 0 ? round(($st['terisi'] / $st['total']) * 100, 1) : 0;
+            $monthlyProgress[$key] = $totM > 0 ? round(($isiM / $totM) * 100, 1) : 0;
+            $perBulan[$key] = [
+                'total' => $totM,
+                'terisi' => $isiM,
+                'kosong' => max(0, $totM - $isiM),
+                'peserta' => (int) ($pesertaPerBulan[$m] ?? 0),
+                'pct' => $totM > 0 ? round(($isiM / $totM) * 100, 1) : 0,
+            ];
         }
 
         $gap = $progress > $nilaiTarget ? 0 : rtrim(rtrim(sprintf('%.1f', $progress - $nilaiTarget), '0'), '.');
 
         $kosongList = array_filter($webinarList, fn($w) => $w['status'] === 'kosong');
+        $kosongLewat = count(array_filter($kosongList, fn($w) => $w['hari_lewat'] !== null));$kosongBelumLewat = count($kosongList) -$kosongLewat;
 
         return [
             'progress' => $progress,
             'gap' => $gap,
             'pie_chart' => [
                 'above' => $terisi,
-                'below' => max(0, $totalWebinar - $terisi),
+                'below' => max(0, $totalWebinar -$terisi),
             ],
             'bulan_berjalan' => $berjalan,
             'total_webinar' => $totalWebinar,
@@ -620,6 +701,11 @@ class ADMSalesKPIService
                     'total_webinar' => $totalWebinar,
                     'terisi' => $terisi,
                     'total_peserta' => $semua->count(),
+                    'per_bulan' => $perBulan,
+                    'ringkasan_kosong' => [
+                        'lewat' => $kosongLewat,
+                        'belum_jatuh_tempo' => $kosongBelumLewat,
+                    ],
                     'webinar' => $webinarList,
                     'kelengkapan' => [
                         'tanpa_hp' => $semua->filter(fn($r) => blank($r->no_hp))->count(),
@@ -627,12 +713,12 @@ class ADMSalesKPIService
                         'tanpa_sales' => $semua->filter(fn($r) => blank($r->id_sales))->count(),
                         'email_ganda' => array_sum(array_column($webinarList, 'email_ganda')),
                     ],
-                    'per_sales' => $semua->filter(fn($r) => !blank($r->id_sales))->countBy(fn($r) => (string) $r->id_sales)->sortDesc()->all(),
+                    'per_sales' => $semua->filter(fn($r) => !blank($r->id_sales))->countBy(fn($r) => (string)$r->id_sales)->sortDesc()->all(),
                     'per_info' => $semua->countBy(fn($r) => blank($r->info) ? '(kosong)' : mb_strtolower(trim($r->info)))->sortDesc()->all(),
                     'per_paket' => $semua->countBy(fn($r) => blank($r->paket) ? '(kosong)' : mb_strtolower(trim($r->paket)))->sortDesc()->all(),
                     'bulan_tanpa_jadwal' => $bulanTanpaJadwal,
                     'kontrol' => [['kunci' => 'total_webinar', 'a' => $totalWebinar, 'b' => count($webinarList)], ['kunci' => 'terisi', 'a' => $terisi, 'b' => array_sum(array_column($statusPerBulan, 'terisi'))], ['kunci' => 'peserta', 'a' => $semua->count(), 'b' => array_sum($pesertaPerBulan)]],
-                    'cek' => [['kunci' => 'webinar_kosong', 'jumlah' => count($kosongList)], ['kunci' => 'kosong_sudah_lewat', 'jumlah' => count(array_filter($kosongList, fn($w) => $w['hari_lewat'] !== null))], ['kunci' => 'bulan_tanpa_jadwal', 'jumlah' => $bulanTanpaJadwal], ['kunci' => 'tanpa_judul', 'jumlah' => count(array_filter($webinarList, fn($w) => blank($w['judul'])))], ['kunci' => 'tanpa_hp', 'jumlah' => $semua->filter(fn($r) => blank($r->no_hp))->count()], ['kunci' => 'tanpa_perusahaan', 'jumlah' => $semua->filter(fn($r) => blank($r->id_perusahaan))->count()], ['kunci' => 'tanpa_sales', 'jumlah' => $semua->filter(fn($r) => blank($r->id_sales))->count()], ['kunci' => 'email_ganda', 'jumlah' => array_sum(array_column($webinarList, 'email_ganda'))]],
+                    'cek' => [['kunci' => 'webinar_kosong', 'jumlah' => count($kosongList)], ['kunci' => 'kosong_sudah_lewat', 'jumlah' =>$kosongLewat], ['kunci' => 'bulan_tanpa_jadwal', 'jumlah' => $bulanTanpaJadwal], ['kunci' => 'tanpa_judul', 'jumlah' => count(array_filter($webinarList, fn($w) => blank($w['judul'])))], ['kunci' => 'tanpa_hp', 'jumlah' => $semua->filter(fn($r) => blank($r->no_hp))->count()], ['kunci' => 'tanpa_perusahaan', 'jumlah' =>$semua->filter(fn($r) => blank($r->id_perusahaan))->count()], ['kunci' => 'tanpa_sales', 'jumlah' => $semua->filter(fn($r) => blank($r->id_sales))->count()], ['kunci' => 'email_ganda', 'jumlah' => array_sum(array_column($webinarList, 'email_ganda'))]],
                 ],
             ],
         ];

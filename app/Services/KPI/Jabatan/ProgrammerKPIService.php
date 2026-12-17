@@ -61,7 +61,7 @@ class ProgrammerKPIService
         }, $picNames))->flatten()->toArray();
 
         $picFilter = $personId !== null
-            ? (function() use ($personId) {
+            ? (function () use ($personId) {
                 $karyawanData = karyawan::find($personId);
                 if (!$karyawanData) return null;
                 $firstName = explode(' ', trim($karyawanData->nama_lengkap))[0] ?? '';
@@ -113,12 +113,10 @@ class ProgrammerKPIService
 
                     $durasiJam = $this->hitungJamKerja($startAt, $endAt);
 
-                    // PENYESUAIAN: Cek jika kategori Error (Aplikasi) dan tingkat kesulitan Major
                     if (strtolower($ticket->tingkat_kesulitan) === 'major') {
-                        // Batas seminggu. (Asumsi 40 jam kerja = 1 minggu. Ubah ke 168 jika pakai jam kalender 7x24 jam)
                         $skorDurasi = match (true) {
                             $durasiJam <= 40 => 100,
-                            $durasiJam <= 56 => 80,  // Toleransi tambahan waktu
+                            $durasiJam <= 56 => 80,
                             $durasiJam <= 72 => 60,
                             default => 30,
                         };
@@ -193,6 +191,8 @@ class ProgrammerKPIService
         }, $picNames))->flatten()->toArray();
 
         $ticketsError = Tickets::select(
+                'id',
+                'pic',
                 'created_at',
                 'tanggal_selesai',
                 'jam_selesai',
@@ -205,6 +205,13 @@ class ProgrammerKPIService
             ->whereIn('pic', $normalizedPicNames)
             ->whereNotNull('tanggal_selesai')
             ->get();
+
+        $jumlahErrorTerbuka = Tickets::whereBetween('created_at', [$start, $end])
+            ->where('kategori', 'Error (Aplikasi)')
+            ->where('keperluan', 'Programming')
+            ->whereIn('pic', $normalizedPicNames)
+            ->whereNull('tanggal_selesai')
+            ->count();
 
         $jumlahRequest = Tickets::whereBetween('created_at', [$start, $end])
             ->where('kategori', 'Request')
@@ -227,6 +234,14 @@ class ProgrammerKPIService
         $monthlyProgressAvg = [];
         $dailyProgressPerMonth = [];
 
+        $perKesulitan = [];
+        $perPic = [];
+        $perBulan = [];
+        $sebaranSkor = ['100' => 0, '80 - 99' => 0, '60 - 79' => 0, '30 - 59' => 0];
+        $daftarError = [];
+        $gagalParse = 0;
+        $totalJamError = 0;
+
         if ($jumlahError > 0) {
             $totalSkorError = 0;
             $ticketScores = [];
@@ -240,10 +255,9 @@ class ProgrammerKPIService
 
                     $durasiJam = $this->hitungJamKerja($startAt, $endAt);
 
-                    // PENYESUAIAN: Cek jika kategori Error (Aplikasi) dan tingkat kesulitan Major
                     if (strtolower($ticket->tingkat_kesulitan) === 'major') {
                         $skorDurasi = match (true) {
-                            $durasiJam <= 40 => 100, // 40 jam kerja = 1 minggu
+                            $durasiJam <= 40 => 100,
                             $durasiJam <= 56 => 80,
                             $durasiJam <= 72 => 60,
                             default => 30,
@@ -265,10 +279,55 @@ class ProgrammerKPIService
 
                     $skorError = min(100, $skorDurasi * $bobot);
                     $totalSkorError += $skorError;
+                    $totalJamError += $durasiJam;
 
                     $dateKey = $endAt->format('Y-m-d');
+                    $monthKey = $endAt->format('Y-m');
                     $ticketScores[$dateKey] = $skorError;
+
+                    $kesulitan = trim((string) $ticket->tingkat_kesulitan) ?: 'Lainnya';
+                    $pic = trim((string) $ticket->pic) ?: '-';
+
+                    $perKesulitan[$kesulitan] ??= ['kesulitan' => $kesulitan, 'jumlah' => 0, 'sum_jam' => 0, 'sum_skor' => 0, 'cepat' => 0];
+                    $perKesulitan[$kesulitan]['jumlah']++;
+                    $perKesulitan[$kesulitan]['sum_jam'] += $durasiJam;
+                    $perKesulitan[$kesulitan]['sum_skor'] += $skorError;
+                    if ($skorError >= 100) {
+                        $perKesulitan[$kesulitan]['cepat']++;
+                    }
+
+                    $perPic[$pic] ??= ['pic' => $pic, 'jumlah' => 0, 'sum_jam' => 0, 'sum_skor' => 0, 'cepat' => 0];
+                    $perPic[$pic]['jumlah']++;
+                    $perPic[$pic]['sum_jam'] += $durasiJam;
+                    $perPic[$pic]['sum_skor'] += $skorError;
+                    if ($skorError >= 100) {
+                        $perPic[$pic]['cepat']++;
+                    }
+
+                    $perBulan[$monthKey] ??= ['bulan' => $monthKey, 'jumlah' => 0, 'sum_jam' => 0, 'sum_skor' => 0, 'cepat' => 0];
+                    $perBulan[$monthKey]['jumlah']++;
+                    $perBulan[$monthKey]['sum_jam'] += $durasiJam;
+                    $perBulan[$monthKey]['sum_skor'] += $skorError;
+                    if ($skorError >= 100) {
+                        $perBulan[$monthKey]['cepat']++;
+                    }
+
+                    $grupSkor = $skorError >= 100 ? '100' : ($skorError >= 80 ? '80 - 99' : ($skorError >= 60 ? '60 - 79' : '30 - 59'));
+                    $sebaranSkor[$grupSkor]++;
+
+                    $daftarError[] = [
+                        'id' => $ticket->id,
+                        'pic' => $pic,
+                        'kesulitan' => $kesulitan,
+                        'dibuat' => $startAt->format('Y-m-d'),
+                        'selesai' => $dateKey,
+                        'durasi_jam' => round($durasiJam, 1),
+                        'skor_durasi' => $skorDurasi,
+                        'bobot' => $bobot,
+                        'skor_akhir' => round($skorError, 1),
+                    ];
                 } catch (\Exception $e) {
+                    $gagalParse++;
                     continue;
                 }
             }
@@ -311,6 +370,37 @@ class ProgrammerKPIService
         $gap = $gapRaw < 0 ? abs($gapRaw) : 0;
         $gap = rtrim(rtrim(sprintf('%.1f', $gap), '0'), '.');
 
+        ksort($perBulan);
+        $perBulanRows = array_values(array_map(fn($v) => [
+            'bulan' => $v['bulan'],
+            'jumlah' => $v['jumlah'],
+            'cepat' => $v['cepat'],
+            'rata_jam' => $v['jumlah'] > 0 ? round($v['sum_jam'] / $v['jumlah'], 1) : 0,
+            'rata_skor' => $v['jumlah'] > 0 ? round($v['sum_skor'] / $v['jumlah'], 1) : 0,
+        ], $perBulan));
+
+        $perKesulitanRows = array_values(array_map(fn($v) => [
+            'kesulitan' => $v['kesulitan'],
+            'jumlah' => $v['jumlah'],
+            'cepat' => $v['cepat'],
+            'rata_jam' => $v['jumlah'] > 0 ? round($v['sum_jam'] / $v['jumlah'], 1) : 0,
+            'rata_skor' => $v['jumlah'] > 0 ? round($v['sum_skor'] / $v['jumlah'], 1) : 0,
+        ], $perKesulitan));
+        usort($perKesulitanRows, fn($a, $b) => $b['jumlah'] <=> $a['jumlah']);
+
+        $perPicRows = array_values(array_map(fn($v) => [
+            'pic' => $v['pic'],
+            'jumlah' => $v['jumlah'],
+            'cepat' => $v['cepat'],
+            'rata_jam' => $v['jumlah'] > 0 ? round($v['sum_jam'] / $v['jumlah'], 1) : 0,
+            'rata_skor' => $v['jumlah'] > 0 ? round($v['sum_skor'] / $v['jumlah'], 1) : 0,
+        ], $perPic));
+        usort($perPicRows, fn($a, $b) => $a['rata_skor'] <=> $b['rata_skor'] ?: $b['jumlah'] <=> $a['jumlah']);
+
+        usort($daftarError, fn($a, $b) => $a['skor_akhir'] <=> $b['skor_akhir'] ?: $b['durasi_jam'] <=> $a['durasi_jam']);
+
+        $errorLambat = count(array_filter($daftarError, fn($r) => $r['skor_akhir'] < 60));
+
         return [
             'progress' => $progress,
             'gap' => $gap,
@@ -319,6 +409,38 @@ class ProgrammerKPIService
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress' => $monthlyProgressAvg,
             'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'prog_kualitas_aplikasi',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'progress' => $progress,
+                    'skor_kualitas' => round($skorKualitas, 1),
+                    'skor_rasio' => round($skorRasio, 1),
+                    'rata_skor_error' => round($rataSkorError, 1),
+                    'jumlah_request' => $jumlahRequest,
+                    'jumlah_error' => $jumlahError,
+                    'jumlah_error_terbuka' => $jumlahErrorTerbuka,
+                    'total_ticket' => $totalTicket,
+                    'rata_jam_error' => $jumlahError > 0 ? round($totalJamError / $jumlahError, 1) : 0,
+                    'sebaran_skor' => $sebaranSkor,
+                    'per_kesulitan' => $perKesulitanRows,
+                    'per_pic' => $perPicRows,
+                    'per_bulan' => $perBulanRows,
+                    'daftar_error' => $daftarError,
+                    'kontrol' => [
+                        ['kunci' => 'total_tiket', 'a' => $totalTicket, 'b' => $jumlahRequest + $jumlahError],
+                        ['kunci' => 'error_bulan', 'a' => $jumlahError - $gagalParse, 'b' => array_sum(array_column($perBulanRows, 'jumlah'))],
+                        ['kunci' => 'error_pic', 'a' => $jumlahError - $gagalParse, 'b' => array_sum(array_column($perPicRows, 'jumlah'))],
+                        ['kunci' => 'skor_kualitas', 'a' => round($skorKualitas, 1), 'b' => round(($skorRasio * 0.5) + ($rataSkorError * 0.5), 1)],
+                    ],
+                    'cek' => [
+                        ['kunci' => 'error_terbuka', 'jumlah' => $jumlahErrorTerbuka],
+                        ['kunci' => 'error_lambat', 'jumlah' => $errorLambat],
+                        ['kunci' => 'gagal_parse', 'jumlah' => $gagalParse],
+                    ],
+                ],
+            ],
         ];
     }
 
@@ -383,7 +505,7 @@ class ProgrammerKPIService
         }
 
         $picFilter = $personId !== null
-            ? (function() use ($personId) {
+            ? (function () use ($personId) {
                 $karyawanData = karyawan::find($personId);
                 if (!$karyawanData) return null;
                 $firstName = explode(' ', trim($karyawanData->nama_lengkap))[0] ?? '';
@@ -415,7 +537,6 @@ class ProgrammerKPIService
 
         foreach ($tickets as $ticket) {
             try {
-                // PENYESUAIAN: Prioritas khusus Error & Major
                 $priority = 'Low';
                 if ($ticket->kategori === 'Error (Aplikasi)' && strtolower($ticket->tingkat_kesulitan) === 'major') {
                     $priority = 'Error_Major';
@@ -433,7 +554,7 @@ class ProgrammerKPIService
                 $actualHours = $this->hitungJamKerja($startAt, $endAt);
 
                 $slaMet = match ($priority) {
-                    'Error_Major' => $actualHours <= 40, // 40 jam = seminggu jam kerja
+                    'Error_Major' => $actualHours <= 40,
                     'High' => $actualHours <= 24,
                     'Medium' => $actualHours <= 40,
                     default => true,
@@ -513,12 +634,18 @@ class ProgrammerKPIService
             default => $j
         }, $picJabatan)));
 
-        $tickets = Tickets::select('created_at', 'tanggal_selesai', 'jam_selesai', 'tingkat_kesulitan', 'kategori')
+        $tickets = Tickets::select('id', 'pic', 'created_at', 'tanggal_selesai', 'jam_selesai', 'tingkat_kesulitan', 'kategori')
             ->whereIn('keperluan', $jabatanFilter)
             ->whereBetween('created_at', [$start, $end])
             ->whereIn('pic', $normalizedPicNames)
             ->whereNotNull('tanggal_selesai')
             ->get();
+
+        $tiketTerbuka = Tickets::whereIn('keperluan', $jabatanFilter)
+            ->whereBetween('created_at', [$start, $end])
+            ->whereIn('pic', $normalizedPicNames)
+            ->whereNull('tanggal_selesai')
+            ->count();
 
         if ($tickets->isEmpty()) {
             return array_merge($this->getDefaultDetailResponse(), [
@@ -538,11 +665,21 @@ class ProgrammerKPIService
         $dailyBreakdown = [];
         $monthlyProgress = [];
         $dailyProgressPerMonth = [];
+        $monthlyTicketCount = [];
+
+        $perPrioritas = [
+            'Error_Major' => ['kode' => 'Error_Major', 'label' => 'Error Major (≤ 40 jam)', 'batas_jam' => 40, 'total' => 0, 'met' => 0, 'sum_jam' => 0],
+            'High' => ['kode' => 'High', 'label' => 'High (≤ 24 jam)', 'batas_jam' => 24, 'total' => 0, 'met' => 0, 'sum_jam' => 0],
+            'Medium' => ['kode' => 'Medium', 'label' => 'Medium (≤ 40 jam)', 'batas_jam' => 40, 'total' => 0, 'met' => 0, 'sum_jam' => 0],
+            'Low' => ['kode' => 'Low', 'label' => 'Low (Otomatis Terpenuhi)', 'batas_jam' => null, 'total' => 0, 'met' => 0, 'sum_jam' => 0],
+        ];
+        $perPic = [];
+        $perBulan = [];
+        $daftarTiket = [];
 
         foreach ($tickets as $t) {
             $priority = 'Low';
 
-            // PENYESUAIAN: Filter prioritas Error + Major
             if ($t->kategori === 'Error (Aplikasi)' && strtolower($t->tingkat_kesulitan) === 'major') {
                 $priority = 'Error_Major';
             } elseif (in_array(strtolower($t->tingkat_kesulitan), ['major', 'moderate'])) {
@@ -561,7 +698,7 @@ class ProgrammerKPIService
             $hours = $this->hitungJamKerja($startAt, $endAt);
 
             $slaMet = match ($priority) {
-                'Error_Major' => $hours <= 40, // 40 jam kerja = seminggu
+                'Error_Major' => $hours <= 40,
                 'High' => $hours <= 24,
                 'Medium' => $hours <= 40,
                 default => true
@@ -581,6 +718,37 @@ class ProgrammerKPIService
             $dailyBreakdown[$month][$day] = $val;
             $monthlyProgress[$month][] = $val * 100;
             $dailyProgressPerMonth[$month][$day] = $val * 100;
+            $monthlyTicketCount[$month] = ($monthlyTicketCount[$month] ?? 0) + 1;
+
+            $perPrioritas[$priority]['total']++;
+            if ($slaMet) $perPrioritas[$priority]['met']++;
+            $perPrioritas[$priority]['sum_jam'] += $hours;
+
+            $pic = trim((string) $t->pic) ?: '-';
+            $perPic[$pic] ??= ['pic' => $pic, 'total' => 0, 'met' => 0, 'sum_jam' => 0];
+            $perPic[$pic]['total']++;
+            if ($slaMet) $perPic[$pic]['met']++;
+            $perPic[$pic]['sum_jam'] += $hours;
+
+            $perBulan[$month] ??= ['bulan' => $month, 'total' => 0, 'met' => 0, 'sum_jam' => 0];
+            $perBulan[$month]['total']++;
+            if ($slaMet) $perBulan[$month]['met']++;
+            $perBulan[$month]['sum_jam'] += $hours;
+
+            $batasJam = $perPrioritas[$priority]['batas_jam'];
+            $daftarTiket[] = [
+                'id' => $t->id,
+                'pic' => $pic,
+                'kategori' => $t->kategori ?: '-',
+                'kesulitan' => $t->tingkat_kesulitan ?: '-',
+                'prioritas' => $priority,
+                'dibuat' => $startAt->format('Y-m-d'),
+                'selesai' => $day,
+                'durasi_jam' => round($hours, 1),
+                'batas_jam' => $batasJam,
+                'lewat_jam' => $batasJam !== null && $hours > $batasJam ? round($hours - $batasJam, 1) : 0,
+                'sla_met' => $slaMet,
+            ];
         }
 
         $monthlyAvg = [];
@@ -598,9 +766,50 @@ class ProgrammerKPIService
         ksort($dailyBreakdown);
         ksort($monthlyProgressAvg);
         ksort($dailyProgressPerMonth);
+        ksort($monthlyTicketCount);
+        ksort($perBulan);
 
         $realisasi = ($metCount / $total) * 100;
         $progress = min(round(($realisasi / $nilaiTarget) * 100, 1), 100);
+        $avgHours = round($totalHours / $total, 1);
+
+        $prioritasRows = array_values(array_map(fn($v) => [
+            'kode' => $v['kode'],
+            'label' => $v['label'],
+            'batas_jam' => $v['batas_jam'],
+            'total' => $v['total'],
+            'met' => $v['met'],
+            'breach' => $v['total'] - $v['met'],
+            'pct' => $v['total'] > 0 ? round(($v['met'] / $v['total']) * 100, 1) : 0,
+            'rata_jam' => $v['total'] > 0 ? round($v['sum_jam'] / $v['total'], 1) : 0,
+        ], $perPrioritas));
+
+        $slaRatePerPriority = [];
+        foreach ($prioritasRows as $pr) {
+            $slaRatePerPriority[$pr['kode']] = $pr['pct'];
+        }
+
+        $picRows = array_values(array_map(fn($v) => [
+            'pic' => $v['pic'],
+            'total' => $v['total'],
+            'met' => $v['met'],
+            'breach' => $v['total'] - $v['met'],
+            'pct' => $v['total'] > 0 ? round(($v['met'] / $v['total']) * 100, 1) : 0,
+            'rata_jam' => $v['total'] > 0 ? round($v['sum_jam'] / $v['total'], 1) : 0,
+        ], $perPic));
+        usort($picRows, fn($a, $b) => $a['pct'] <=> $b['pct'] ?: $b['breach'] <=> $a['breach']);
+
+        $bulanRows = array_values(array_map(fn($v) => [
+            'bulan' => $v['bulan'],
+            'total' => $v['total'],
+            'met' => $v['met'],
+            'breach' => $v['total'] - $v['met'],
+            'pct' => $v['total'] > 0 ? round(($v['met'] / $v['total']) * 100, 1) : 0,
+            'rata_jam' => $v['total'] > 0 ? round($v['sum_jam'] / $v['total'], 1) : 0,
+        ], $perBulan));
+
+        usort($daftarTiket, fn($a, $b) => ($a['sla_met'] <=> $b['sla_met']) ?: ($b['lewat_jam'] <=> $a['lewat_jam']));
+        $breachCount = $total - $metCount;
 
         return [
             'progress' => $progress,
@@ -608,15 +817,47 @@ class ProgrammerKPIService
             'realisasi_persen' => round($realisasi, 1),
             'total_ticket' => $total,
             'sla_met_count' => $metCount,
-            'average_resolution_hours' => round($totalHours / $total, 1),
-            'fastest_resolution' => $fastest,
-            'slowest_resolution' => $slowest,
-            'pie_chart' => ['above' => $metCount, 'below' => $total - $metCount],
+            'average_resolution_hours' => $avgHours,
+            'fastest_resolution' => round((float) $fastest, 1),
+            'slowest_resolution' => round((float) $slowest, 1),
+            'sla_rate_per_priority' => $slaRatePerPriority,
+            'top_pic_performance' => $picRows,
+            'pie_chart' => ['above' => $metCount, 'below' => $breachCount],
             'monthly_data' => $monthlyAvg,
-            'monthly_ticket_count' => [],
+            'monthly_ticket_count' => $monthlyTicketCount,
             'daily_breakdown_per_month' => $dailyBreakdown,
             'monthly_progress' => $monthlyProgressAvg,
             'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'prog_ketepatan_fitur',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'progress' => $progress,
+                    'realisasi_persen' => round($realisasi, 1),
+                    'total_ticket' => $total,
+                    'sla_met_count' => $metCount,
+                    'breach_count' => $breachCount,
+                    'tiket_terbuka' => $tiketTerbuka,
+                    'average_resolution_hours' => $avgHours,
+                    'fastest_resolution' => round((float) $fastest, 1),
+                    'slowest_resolution' => round((float) $slowest, 1),
+                    'per_prioritas' => $prioritasRows,
+                    'per_pic' => $picRows,
+                    'per_bulan' => $bulanRows,
+                    'daftar_tiket' => $daftarTiket,
+                    'kontrol' => [
+                        ['kunci' => 'total_prioritas', 'a' => $total, 'b' => array_sum(array_column($prioritasRows, 'total'))],
+                        ['kunci' => 'total_bulan', 'a' => $total, 'b' => array_sum(array_column($bulanRows, 'total'))],
+                        ['kunci' => 'total_pic', 'a' => $total, 'b' => array_sum(array_column($picRows, 'total'))],
+                        ['kunci' => 'realisasi_sla', 'a' => round($realisasi, 1), 'b' => round(($metCount / $total) * 100, 1)],
+                    ],
+                    'cek' => [
+                        ['kunci' => 'tiket_lewat_sla', 'jumlah' => $breachCount],
+                        ['kunci' => 'tiket_terbuka', 'jumlah' => $tiketTerbuka],
+                    ],
+                ],
+            ],
         ];
     }
 }

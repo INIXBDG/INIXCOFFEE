@@ -4,9 +4,9 @@ namespace App\Services\KPI\Jabatan;
 
 use App\Models\detailPersonKPI;
 use App\Models\karyawan;
+use App\Models\LeadProject;
 use App\Traits\KPIDefaultResponseTrait;
 use Carbon\Carbon;
-use App\Models\LeadProject;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -185,13 +185,13 @@ class ProjectKPIService
                     'id_detailPerson' => $detailPerson?->id,
                     'presentase_kemampuan' => (float) number_format($presentaseKemampuan, 1, '.', ''),
                     'percentage' => (float) number_format($percentage, 1, '.', ''),
-                    'status' => $salesRevenue >= $presentaseKemampuan ? 'achieved' : 'pending'
+                    'status' => $salesRevenue >= $presentaseKemampuan ? 'achieved' : 'pending',
                 ];
             }
 
             $salesPerformance = [
                 'type' => 'all',
-                'data' => $allSalesData
+                'data' => $allSalesData,
             ];
         } else {
             $detailPerson = detailPersonKPI::where('id_target', $itemDetail->id)->where('id_karyawan', $personId)->first();
@@ -208,8 +208,8 @@ class ProjectKPIService
                     'id_detailPerson' => $detailPerson?->id,
                     'presentase_kemampuan' => (float) number_format($presentaseKemampuan, 1, '.', ''),
                     'percentage' => (float) number_format($percentage, 1, '.', ''),
-                    'status' => $totalSales >= $presentaseKemampuan ? 'achieved' : 'pending'
-                ]
+                    'status' => $totalSales >= $presentaseKemampuan ? 'achieved' : 'pending',
+                ],
             ];
         }
 
@@ -292,13 +292,17 @@ class ProjectKPIService
             }
         }
 
+        $jumlahWon = (int) $dbWon->jumlah;
+        $rataNilaiWon = $jumlahWon > 0 ? round($totalSales / $jumlahWon, 1) : 0;
+        $winValueRate = $nilaiTahun > 0 ? round(($totalSales / $nilaiTahun) * 100, 1) : 0;
+
         $kontrol = [
             ['kunci' => 'nilai_db', 'a' => $totalSales, 'b' => (float) $dbWon->nilai],
             ['kunci' => 'nilai_rows', 'a' => $totalSales, 'b' => $sumRows],
             ['kunci' => 'nilai_sales', 'a' => $totalSales, 'b' => array_sum(array_column($auditPerSales, 'nilai'))],
             ['kunci' => 'nilai_status', 'a' => $totalSales, 'b' => $nilaiWonStatus],
-            ['kunci' => 'jumlah_rows', 'a' => (int) $dbWon->jumlah, 'b' => $wonRows->count()],
-            ['kunci' => 'jumlah_sales', 'a' => (int) $dbWon->jumlah, 'b' => array_sum(array_column($auditPerSales, 'jumlah'))],
+            ['kunci' => 'jumlah_rows', 'a' => $jumlahWon, 'b' => $wonRows->count()],
+            ['kunci' => 'jumlah_sales', 'a' => $jumlahWon, 'b' => array_sum(array_column($auditPerSales, 'jumlah'))],
         ];
 
         $cek = [
@@ -328,7 +332,11 @@ class ProjectKPIService
                     'untuk_person' => $personId !== null,
                     'nama_orang' => $karyawanData?->nama_lengkap ?? '-',
                     'kode_karyawan' => $kodeKaryawan,
-                    'jumlah_won' => (int) $dbWon->jumlah,
+                    'jumlah_won' => $jumlahWon,
+                    'rata_nilai_won' => $rataNilaiWon,
+                    'win_value_rate' => $winValueRate,
+                    'bukan_won_jumlah' => $bukanWonJumlah,
+                    'bukan_won_nilai' => $bukanWonNilai,
                     'total_tahun' => $totalTahun,
                     'nilai_tahun' => $nilaiTahun,
                     'contoh_tahun_periode' => LeadProject::where('tahun_periode', $tahun)->value('tahun_periode'),
@@ -337,7 +345,8 @@ class ProjectKPIService
                     'per_bulan' => $auditPerBulan,
                     'kontrol' => $kontrol,
                     'cek' => $cek,
-                    'rows' => array_slice($auditRows, 0, 30),
+                    'rows' => $auditRows,
+                    'total_rows' => count($auditRows),
                 ],
             ],
         ];
@@ -494,12 +503,19 @@ class ProjectKPIService
             ['kunci' => 'jumlah_bulan', 'a' => $totalLead, 'b' => array_sum($auditPerBulan)],
         ];
 
+        $jumlahWon = 0;
         $bukanWon = 0;
         foreach ($perStatus as $ps) {
-            if ($ps['status'] !== 'won') {
+            if ($ps['status'] === 'won') {
+                $jumlahWon += $ps['jumlah'];
+            } else {
                 $bukanWon += $ps['jumlah'];
             }
         }
+
+        $bulanAktif = count($auditPerBulan);
+        $rataPerBulan = $bulanAktif > 0 ? round($totalLead / $bulanAktif, 1) : 0;
+        $winRate = $totalLead > 0 ? round(($jumlahWon / $totalLead) * 100, 1) : 0;
 
         $cek = [
             ['kunci' => 'lead_bukan_won', 'jumlah' => $bukanWon],
@@ -528,13 +544,19 @@ class ProjectKPIService
                     'tahun' => $tahun,
                     'target' => $targetTahunan,
                     'progress' => $totalLead,
+                    'jumlah_won' => $jumlahWon,
+                    'jumlah_non_won' => $bukanWon,
+                    'win_rate' => $winRate,
+                    'bulan_aktif' => $bulanAktif,
+                    'rata_per_bulan' => $rataPerBulan,
                     'contoh_tahun_periode' => LeadProject::where('tahun_periode', $tahun)->value('tahun_periode'),
                     'per_status' => $perStatus,
                     'per_sales' => array_values($auditPerSales),
                     'per_bulan' => $auditPerBulan,
                     'kontrol' => $kontrol,
                     'cek' => $cek,
-                    'terbaru' => array_slice($terbaru, 0, 30),
+                    'terbaru' => $terbaru,
+                    'total_terbaru' => count($terbaru),
                 ],
             ],
         ];
