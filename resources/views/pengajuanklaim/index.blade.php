@@ -110,20 +110,20 @@
                     </div>
                     <div class="modal-body text-center">
                         @if($data->bukti_gambar)
-                        <div class="frame-wrapper">
-                            <img src="{{ asset('storage/'.$data->bukti_gambar) }}" alt="Bukti Gambar" class="img-fluid rounded" width="300px" height="300px">
+                            <div class="frame-wrapper">
+                                <img src="{{ asset('storage/'.$data->bukti_gambar) }}" alt="Bukti Gambar" class="img-fluid rounded" width="300px" height="300px">
 
-                            <div class="corner tl"></div>
-                            <div class="corner tr"></div>
-                            <div class="corner bl"></div>
-                            <div class="corner br"></div>
+                                <div class="corner tl"></div>
+                                <div class="corner tr"></div>
+                                <div class="corner bl"></div>
+                                <div class="corner br"></div>
 
-                            <div class="dot tl"></div>
-                            <div class="dot tr"></div>
-                            <div class="dot bl"></div>
-                            <div class="dot br"></div>
-                        </div> @else
-                        <p class="text-muted">Tidak ada bukti gambar.</p>
+                                <div class="dot tl"></div>
+                                <div class="dot tr"></div>
+                                <div class="dot bl"></div>
+                                <div class="dot br"></div>
+                            </div> @else
+                            <p class="text-muted">Tidak ada bukti gambar.</p>
                         @endif
                     </div>
                     <div class="modal-footer">
@@ -580,9 +580,10 @@
                                     @php
                                     $no = 1;
                                     $divisi = auth()->user()->karyawan->divisi;
+                                    $isHrd = in_array($currentUserJabatan, ['GM', 'HRD']);
                                     @endphp
                                     @foreach ($cancelLeave as $data)
-                                    @if ($divisi == $data->karyawan->divisi)
+                                    @if ($isHrd || $divisi == $data->karyawan->divisi)
                                         <tr>
                                             <td>{{ $no++ }}</td>
                                             <td>{{ $data->karyawan->nama_lengkap }}</td>
