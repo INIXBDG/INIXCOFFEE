@@ -6,6 +6,12 @@ use App\Models\PengajuanBarang;
 use App\Models\karyawan;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class RekapPembelianItsmController extends Controller
 {
@@ -260,6 +266,142 @@ class RekapPembelianItsmController extends Controller
             'monthlyTrendPribadi',
             'monthlyTrendDivisi'
         ));
+    }
+
+    public function exportData(Request $request, string $type): StreamedResponse
+    {
+        $this->authorizeKoordinatorItsm();
+
+        if (!in_array($type, ['pribadi', 'divisi'], true)) {
+            abort(404);
+        }
+
+        $selectedYear = (int) $request->get('year', now()->year);
+        $selectedMonth = $request->get('month', 'Semua');
+        $user = auth()->user();
+        $karyawanId = $user->karyawan_id ?? ($user->karyawan ? $user->karyawan->id : $user->id);
+
+        $query = PengajuanBarang::with(['karyawan', 'detail', 'tracking'])
+            ->whereYear('created_at', $selectedYear);
+
+        if ($selectedMonth !== 'Semua' && is_numeric($selectedMonth)) {
+            $query->whereMonth('created_at', (int) $selectedMonth);
+        }
+
+        if ($type === 'pribadi') {
+            $query->where(function ($q) use ($karyawanId, $user) {
+                $q->where('id_karyawan', $karyawanId);
+                if ($user->karyawan) {
+                    $q->orWhere('id_karyawan', $user->karyawan->id);
+                }
+            })->where(function ($q) {
+                $q->where('tipe', 'Operasional')
+                    ->orWhere('tipe', 'operasional')
+                    ->orWhere('tipe', 'oprasional');
+            });
+        } else {
+            $query->whereHas('karyawan', function ($q) {
+                $q->where('divisi', 'IT Service Management')
+                    ->orWhere('divisi', 'like', '%ITSM%');
+            })->where(function ($q) {
+                $q->where('tipe', 'Elektronik')
+                    ->orWhere('tipe', 'elektronik');
+            });
+        }
+
+        $pengajuan = $query->latest('created_at')->get();
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle($type === 'pribadi' ? 'Operasional Pribadi' : 'Elektronik Divisi ITSM');
+
+        $headers = $type === 'divisi'
+            ? ['Tanggal Pengajuan', 'Nama Karyawan', 'Tipe', 'Status', 'Nama Barang', 'Total Item', 'Total Pengajuan']
+            : ['Tanggal Pengajuan', 'Tipe', 'Status', 'Nama Barang', 'Total Item', 'Total Pengajuan'];
+        $sheet->fromArray($headers, null, 'A1');
+
+        $totalNominal = 0;
+        $rowNumber = 2;
+        foreach ($pengajuan as $item) {
+            $nominal = $item->detail->sum(function ($detail) {
+                return (float) ($detail->qty ?? 0) * (float) ($detail->harga ?? 0);
+            });
+            $totalItem = $item->detail->sum(fn($detail) => (int) ($detail->qty ?? 0));
+            $namaBarang = $item->detail->pluck('nama_barang')->filter()->implode(', ');
+            $status = $item->tracking ? $item->tracking->tracking : 'Menunggu Approval';
+            $totalNominal += $nominal;
+
+            if ($type === 'divisi') {
+                $sheet->setCellValue("A{$rowNumber}", optional($item->created_at)->format('d/m/Y H:i') ?: '-');
+                $sheet->setCellValue("B{$rowNumber}", $item->karyawan->nama_lengkap ?? '-');
+                $sheet->setCellValue("C{$rowNumber}", $item->tipe);
+                $sheet->setCellValue("D{$rowNumber}", $status);
+                $sheet->setCellValue("E{$rowNumber}", $namaBarang ?: '-');
+                $sheet->setCellValue("F{$rowNumber}", $totalItem);
+                $sheet->setCellValue("G{$rowNumber}", $nominal);
+                $sheet->getStyle("G{$rowNumber}")->getNumberFormat()->setFormatCode('[$Rp-421] #,##0');
+            } else {
+                $sheet->setCellValue("A{$rowNumber}", optional($item->created_at)->format('d/m/Y H:i') ?: '-');
+                $sheet->setCellValue("B{$rowNumber}", $item->tipe);
+                $sheet->setCellValue("C{$rowNumber}", $status);
+                $sheet->setCellValue("D{$rowNumber}", $namaBarang ?: '-');
+                $sheet->setCellValue("E{$rowNumber}", $totalItem);
+                $sheet->setCellValue("F{$rowNumber}", $nominal);
+                $sheet->getStyle("F{$rowNumber}")->getNumberFormat()->setFormatCode('[$Rp-421] #,##0');
+            }
+            $rowNumber++;
+        }
+
+        $lastColumn = $type === 'divisi' ? 'G' : 'F';
+        $totalLabelColumn = $type === 'divisi' ? 'F' : 'E';
+        $totalValueColumn = $type === 'divisi' ? 'G' : 'F';
+        $sheet->setCellValue("{$totalLabelColumn}{$rowNumber}", 'Total Nominal:');
+        $sheet->setCellValue("{$totalValueColumn}{$rowNumber}", $totalNominal);
+        $sheet->getStyle("{$totalLabelColumn}{$rowNumber}:{$totalValueColumn}{$rowNumber}")->getFont()->setBold(true);
+        $sheet->getStyle("{$totalValueColumn}{$rowNumber}")->getNumberFormat()->setFormatCode('[$Rp-421] #,##0');
+        $sheet->getStyle("{$totalLabelColumn}{$rowNumber}:{$totalValueColumn}{$rowNumber}")
+            ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('DDEBF7');
+
+        $sheet->getStyle("A1:{$lastColumn}1")->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle("A1:{$lastColumn}1")
+            ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('4472C4');
+        $sheet->getStyle("A1:{$lastColumn}1")->getAlignment()
+            ->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getRowDimension(1)->setRowHeight(24);
+
+        $dataLastRow = $rowNumber - 1;
+        if ($dataLastRow >= 2) {
+            $sheet->getStyle("A2:{$lastColumn}{$dataLastRow}")
+                ->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('D9E2F3');
+
+            for ($r = 2; $r <= $dataLastRow; $r++) {
+                if ($r % 2 === 0) {
+                    $sheet->getStyle("A{$r}:{$lastColumn}{$r}")
+                        ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F4F8FC');
+                }
+            }
+        }
+        $sheet->getStyle("A1:{$lastColumn}{$rowNumber}")
+            ->getAlignment()->setVertical(Alignment::VERTICAL_TOP);
+        $sheet->setAutoFilter("A1:{$lastColumn}{$dataLastRow}");
+        $sheet->freezePane('A2');
+
+        foreach (range('A', $lastColumn) as $column) {
+            $sheet->getColumnDimension($column)->setAutoSize(true);
+        }
+
+        $filenameType = $type === 'pribadi' ? 'operasional_pribadi' : 'elektronik_divisi_itsm';
+        $period = $selectedMonth === 'Semua' ? 'semua_bulan' : 'bulan_' . $selectedMonth;
+        $filename = "data_{$filenameType}_{$selectedYear}_{$period}.xlsx";
+
+        $response = new StreamedResponse(function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        });
+        $response->headers->set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
+        $response->headers->set('Cache-Control', 'max-age=0');
+
+        return $response;
     }
 
     /**

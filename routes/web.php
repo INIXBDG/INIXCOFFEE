@@ -2099,6 +2099,7 @@ Route::middleware(['auth'])->group(function () {
     // Rekap Pembelian ITSM (Khusus Koordinator ITSM / Ardhan)
     Route::prefix('itsm/rekap-pembelian')->name('itsm.rekap-pembelian.')->group(function () {
         Route::get('/', [RekapPembelianItsmController::class, 'index'])->name('index');
+        Route::get('/export/{type}', [RekapPembelianItsmController::class, 'exportData'])->name('export');
         Route::get('/detail/{id}', [RekapPembelianItsmController::class, 'getDetail'])->name('detail');
     });
 
