@@ -88,6 +88,22 @@ class izinTigaJamController extends Controller
         $tanggalPengajuan = $request->input('tanggal_pengajuan');
         $hariIni = now()->toDateString();
 
+        $jamMulaiMenit = ((int) substr($request->jam_mulai, 0, 2) * 60) + (int) substr($request->jam_mulai, 3, 2);
+        $jamIstirahatMulai = 12 * 60;
+        $jamIstirahatSelesai = 13 * 60;
+
+        if ($jamMulaiMenit >= $jamIstirahatMulai && $jamMulaiMenit < $jamIstirahatSelesai) {
+            $jamMulaiMenit = $jamIstirahatSelesai;
+        }
+
+        $jamSelesaiMenit = $jamMulaiMenit + (3 * 60);
+        if ($jamMulaiMenit < $jamIstirahatMulai && $jamSelesaiMenit > $jamIstirahatMulai) {
+            $jamSelesaiMenit += $jamIstirahatSelesai - $jamIstirahatMulai;
+        }
+
+        $jamSelesaiMenit %= 24 * 60;
+        $jamSelesai = sprintf('%02d:%02d', intdiv($jamSelesaiMenit, 60), $jamSelesaiMenit % 60);
+
         // // Cek apakah tanggal izin adalah hari ini
         $isToday = $tanggal === $hariIni;
 
@@ -135,8 +151,8 @@ class izinTigaJamController extends Controller
             'id_karyawan'        => $request->id_karyawan,
             'tanggal'            => $request->tanggal,
             'jam_mulai'          => $request->jam_mulai,
-            'jam_selesai'        => $request->jam_selesai,
-            'durasi'             => $request->durasi,
+            'jam_selesai'        => $jamSelesai,
+            'durasi'             => 3,
             'alasan'             => $request->alasan,
             'tanggal_pengajuan'  => $tanggalPengajuan,
             'approval'           => '0',
@@ -191,8 +207,8 @@ class izinTigaJamController extends Controller
         $notificationData = [
             'tipe'         => 'Izin 3 Jam',
             'jam_mulai'    => $request->jam_mulai,
-            'jam_selesai'  => $request->jam_selesai,
-            'durasi'       => $request->durasi,
+            'jam_selesai'  => $jamSelesai,
+            'durasi'       => 3,
             'approval'     => 0,
             'alasan_approval' => null,
         ];

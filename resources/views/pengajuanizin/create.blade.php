@@ -133,7 +133,6 @@
 document.addEventListener('DOMContentLoaded', function () {
     const jamMulaiInput = document.getElementById('jam_mulai');
     const jamSelesaiInput = document.getElementById('jam_selesai');
-    const errorMessage = document.getElementById('jam_mulai-error');
     const tanggalIzinInput = document.getElementById('tanggal');
 
     // Konstanta durasi dan waktu makan siang (dalam menit dari tengah malam)
@@ -179,24 +178,18 @@ document.addEventListener('DOMContentLoaded', function () {
             s = LUNCH_END;
         }
 
-        // Hitung end tanpa memperhitungkan makan siang terlebih dahulu
+        // Tambahkan waktu makan siang penuh jika durasi kerja melewati pukul 12:00
         let e = s + DURASI_MENIT;
-
-        // Jika periode kerja (s .. e) melewati awal jam makan siang, tambahkan overlap yang terpotong
         if (s < LUNCH_START && e > LUNCH_START) {
-            // overlap antara [LUNCH_START, LUNCH_END) dan [s, e)
-            const overlap = Math.max(0, Math.min(e, LUNCH_END) - Math.max(s, LUNCH_START));
-            e += overlap;
+            e += LUNCH_END - LUNCH_START;
         }
 
         return minutesToTimeString(e);
     }
 
     function updateJamMulaiConstraint() {
-        // ❌ Hapus semua validasi waktu sekarang
         jamMulaiInput.removeAttribute('min');
         jamMulaiInput.classList.remove('is-invalid');
-        errorMessage.classList.add('d-none');
 
         // Tetap hitung jam selesai
         if (jamMulaiInput.value) {
@@ -222,29 +215,6 @@ document.addEventListener('DOMContentLoaded', function () {
     setTimeout(updateJamMulaiConstraint, 500);
 
     
-});
-
-
-document.getElementById('jam_mulai').addEventListener('change', function() {
-    const jamMulaiInput = this.value;
-    if (!jamMulaiInput) return;
-
-    const [jam, menit] = jamMulaiInput.split(':').map(Number);
-    let jamSelesai = jam + 3;
-    let menitSelesai = menit;
-
-    if (jamSelesai >= 24) {
-        jamSelesai = jamSelesai % 24;
-    }
-
-    const jamSelesaiStr = jamSelesai.toString().padStart(2, '0');
-    const menitSelesaiStr = menitSelesai.toString().padStart(2, '0');
-
-    document.getElementById('jam_selesai').value = `${jamSelesaiStr}:${menitSelesaiStr}`;
-
-    const durasiJam = 3;
-    document.getElementById('durasi').value = durasiJam;
-    document.getElementById('durasi_display').value = `${durasiJam} Jam`;
 });
 
 
