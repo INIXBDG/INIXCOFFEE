@@ -23,10 +23,10 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class TunjanganController extends Controller
 {
-    protected $AbsensiKaryawanController;
+    protected $absensiController;
     protected $overtimeController;
 
-    public function __construct(AbsensiKaryawanController $AbsensiKaryawanController, OvertimeController $overtimeController)
+    public function __construct(AbsensiController $absensiController, OvertimeController $overtimeController)
     {
         $this->middleware('auth');
         $this->middleware('permission:View Tunjangan|Create Tunjangan|Managament Gaji|View HR', [
@@ -57,7 +57,7 @@ class TunjanganController extends Controller
                 'bulkApproveTunjangan',
             ],
         ]);
-        $this->AbsensiKaryawanController = $AbsensiKaryawanController;
+        $this->absensiController = $absensiController;
         $this->overtimeController = $overtimeController;
     }
 
@@ -513,7 +513,7 @@ class TunjanganController extends Controller
 
         $totalTunjangan = 0;
         $totalPotongan = 0;
-        $dataluar = $this->AbsensiKaryawanController->jumlahAbsensi($id, $bulan, $tahun);
+        $dataluar = $this->absensiController->jumlahAbsensi($id, $bulan, $tahun);
 
         if ($dataluar instanceof \Illuminate\Http\JsonResponse) {
             $absensiData = $dataluar->getData();

@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\AbsensiKaryawanController;
+use App\Http\Controllers\AbsensiController;
 use App\Http\Controllers\ActivityInstrukturController;
 use App\Http\Controllers\Api\apiController;
 use App\Http\Controllers\Api\RKMController;
@@ -559,31 +559,31 @@ Route::middleware(['auth'])->group(function () {
     Route::get('RekapitulasiAbsenperKaryawanExport/{year}/{month}', [RekapitulasiAbsenController::class, 'exportperKaryawan'])->name('RekapitulasiAbsenperKaryawanExport');
     Route::get('RekapitulasiAbsenperBulanExport/{year}/{month}', [RekapitulasiAbsenController::class, 'exportperBulan'])->name('RekapitulasiAbsenperBulanExport');
     Route::get('RekapitulasiWaktuKeterlambatanExport/{year}', [RekapitulasiAbsenController::class, 'exportKeterlambatan'])->name('RekapitulasiWaktuKeterlambatanExport');
-    Route::get('jumlahAbsensi/{id_karyawan}/{bulan}/{tahun}', [AbsensiKaryawanController::class, 'jumlahAbsensi'])->name('jumlahAbsensi');
-    Route::get('/cekip', [AbsensiKaryawanController::class, 'cekip'])->name('cekip');
+    Route::get('jumlahAbsensi/{id_karyawan}/{bulan}/{tahun}', [AbsensiController::class, 'jumlahAbsensi'])->name('jumlahAbsensi');
+    Route::get('/cekip', [AbsensiController::class, 'cekip'])->name('cekip');
 
     Route::prefix('absensi')->name('absensi.')->group(function () {
-        Route::post('/', [AbsensiKaryawanController::class, 'storeAbsensi'])->name('masuk');
-        Route::post('/update', [AbsensiKaryawanController::class, 'storeKeluar'])->name('keluar');
-        Route::get('/create', [AbsensiKaryawanController::class, 'create'])->name('create');
-        Route::post('/manual', [AbsensiKaryawanController::class, 'absenManual'])->name('manual');
-        Route::get('/karyawan', [AbsensiKaryawanController::class, 'absensiKaryawan'])->name('karyawan');
+        Route::post('/', [AbsensiController::class, 'storeAbsensi'])->name('masuk');
+        Route::post('/update', [AbsensiController::class, 'storeKeluar'])->name('keluar');
+        Route::get('/create', [AbsensiController::class, 'create'])->name('create');
+        Route::post('/manual', [AbsensiController::class, 'absenManual'])->name('manual');
+        Route::get('/karyawan', [AbsensiController::class, 'absensiKaryawan'])->name('karyawan');
         Route::get('/{id}/edit', [RekapitulasiAbsenController::class, 'edit'])->name('edit');
 
-        Route::get('/pengajuan-klaim/no-recorded', [AbsensiKaryawanController::class, 'noRecord'])->name('noRecord');
-        Route::post('/create/pengajuan-klaim/no-recorded', [AbsensiKaryawanController::class, 'createNoRecord'])->name('createNoRecord');
-        Route::post('/approve/pengajuan-klaim/no-recorded', [AbsensiKaryawanController::class, 'ApproveNoRecord'])->name('approveNoRecord');
-        Route::post('/delete/pengajuan-klaim/no-recorded', [AbsensiKaryawanController::class, 'deleteNoRecord'])->name('deleteNoRecord');
+        Route::get('/pengajuan-klaim/no-recorded', [pengajuanKlaimController::class, 'noRecord'])->name('noRecord');
+        Route::post('/create/pengajuan-klaim/no-recorded', [pengajuanKlaimController::class, 'createNoRecord'])->name('createNoRecord');
+        Route::post('/approve/pengajuan-klaim/no-recorded', [pengajuanKlaimController::class, 'approval'])->name('approveNoRecord');
+        Route::post('/delete/pengajuan-klaim/no-recorded', [pengajuanKlaimController::class, 'deleteNoRecord'])->name('deleteNoRecord');
 
-        Route::get('/pengajuan-klaim/scheme-work', [AbsensiKaryawanController::class, 'schemeWork'])->name('schemeWork');
-        Route::post('/create/pengajuan-klaim/scheme_work', [AbsensiKaryawanController::class, 'createSchemeWork'])->name('createSchemeWork');
-        Route::post('/approve/pengajuan-klaim/scheme-work', [AbsensiKaryawanController::class, 'ApproveSchemeWork'])->name('approveSchemeWork');
-        Route::post('/delete/pengajuan-klaim/scheme-work', [AbsensiKaryawanController::class, 'deleteSchemeWork'])->name('deleteSchemeWork');
+        Route::get('/pengajuan-klaim/scheme-work', [pengajuanKlaimController::class, 'schemeWork'])->name('schemeWork');
+        Route::post('/create/pengajuan-klaim/scheme_work', [pengajuanKlaimController::class, 'createSchemeWork'])->name('createSchemeWork');
+        Route::post('/approve/pengajuan-klaim/scheme-work', [pengajuanKlaimController::class, 'approval'])->name('approveSchemeWork');
+        Route::post('/delete/pengajuan-klaim/scheme-work', [pengajuanKlaimController::class, 'deleteSchemeWork'])->name('deleteSchemeWork');
 
-        Route::get('/pengajuan-klaim/cancel-leave', [AbsensiKaryawanController::class, 'cancelLeave'])->name('cancelLeave');
-        Route::post('/create/pengajuan-klaim/cancel-leave', [AbsensiKaryawanController::class, 'createCancelLeave'])->name('createCancelLeave');
-        Route::post('/approve/pengajuan-klaim/cancel-leave', [AbsensiKaryawanController::class, 'ApproveCancelLeave'])->name('approveCancelLeave');
-        Route::post('/delete/pengajuan-klaim/cancel-leave', [AbsensiKaryawanController::class, 'deleteCancelLeave'])->name('deleteCancelLeave');
+        Route::get('/pengajuan-klaim/cancel-leave', [pengajuanKlaimController::class, 'cancelLeave'])->name('cancelLeave');
+        Route::post('/create/pengajuan-klaim/cancel-leave', [pengajuanKlaimController::class, 'createCancelLeave'])->name('createCancelLeave');
+        Route::post('/approve/pengajuan-klaim/cancel-leave', [pengajuanKlaimController::class, 'approval'])->name('approveCancelLeave');
+        Route::post('/delete/pengajuan-klaim/cancel-leave', [pengajuanKlaimController::class, 'deleteCancelLeave'])->name('deleteCancelLeave');
     });
 
     // Lembur & Overtime
