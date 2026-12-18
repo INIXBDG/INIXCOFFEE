@@ -261,7 +261,7 @@
 
                 @if ($isAdmSales)
                     <div class="modal fade" id="perluLengkapiModal" tabindex="-1" aria-hidden="true">
-                        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                        <div class="modal-dialog modal-dialog-scrollable kd-modal-lebar">
                             <div class="modal-content">
                                 <div class="modal-header">
                                     <div>
@@ -352,9 +352,8 @@
                                                             Payment Advance ke prospect tersebut.</li>
                                                         <li>Prospect dicari dari nama perusahaan, nama materi, dan tanggal
                                                             kelas. Tulis sama seperti di sistem.</li>
-                                                        <li>Jika perusahaan, materi, atau prospect tidak ditemukan, pilih
-                                                            data yang paling cocok dari database atau edit isian barisnya,
-                                                            lalu periksa ulang baris itu saja.</li>
+                                                        <li>Jika prospect tidak ditemukan, pilih prospect yang benar dari
+                                                            kotak pencarian di baris tersebut, lalu klik Terapkan.</li>
                                                         <li>Jika ada prospect kembar, ID Sales atau Nama Lengkap Sales
                                                             dipakai
                                                             untuk membedakan.</li>
@@ -400,12 +399,11 @@
                                             <table class="table kd-table w-100" id="tabelPreview">
                                                 <thead>
                                                     <tr>
-                                                        <th style="width:60px">Baris</th>
-                                                        <th>Perusahaan / materi</th>
-                                                        <th>Tgl PA</th>
-                                                        <th class="text-end">Total PA</th>
-                                                        <th style="width:140px">Status</th>
-                                                        <th style="width:42%">Keterangan dan keputusan</th>
+                                                        <th style="width:56px">Baris</th>
+                                                        <th style="width:30%">Data</th>
+                                                        <th class="text-end" style="width:130px">Total PA</th>
+                                                        <th style="width:130px">Status</th>
+                                                        <th>Keterangan dan keputusan</th>
                                                     </tr>
                                                 </thead>
                                             </table>
@@ -799,15 +797,7 @@
                 border-color: var(--kd-blue) !important;
             }
 
-            #tabelPreview tr.baris-gagal>td {
-                background: #fef2f2;
-            }
-
-            #tabelPreview tr.baris-tinjau>td {
-                background: #fffbeb;
-            }
-
-            .kd-fix>summary {
+            .kd-fix summary {
                 cursor: pointer;
                 color: var(--kd-blue);
                 font-size: .85rem;
@@ -1116,6 +1106,172 @@
                 white-space: pre-wrap;
                 word-break: break-word;
             }
+
+            .kd-modal-lebar {
+                max-width: 1500px;
+                width: 96vw;
+            }
+
+            #tabelPreview tbody td {
+                vertical-align: top;
+                padding: .85rem .75rem;
+            }
+
+            #tabelPreview tr.baris-gagal>td:first-child {
+                box-shadow: inset 4px 0 0 #dc2626;
+            }
+
+            #tabelPreview tr.baris-tinjau>td:first-child {
+                box-shadow: inset 4px 0 0 #f59e0b;
+            }
+
+            #tabelPreview tr.baris-duplikat>td:first-child {
+                box-shadow: inset 4px 0 0 #94a3b8;
+            }
+
+            #tabelPreview tr.baris-siap>td:first-child {
+                box-shadow: inset 4px 0 0 #16a34a;
+            }
+
+            .kd-sel {
+                max-width: 640px;
+            }
+
+            .kd-alasan {
+                font-size: .85rem;
+                color: #475569;
+                margin-bottom: .6rem;
+            }
+
+            .kd-alasan>div+div {
+                margin-top: .2rem;
+            }
+
+            .kd-alasan.is-gagal {
+                color: #b91c1c;
+            }
+
+            .kd-manual {
+                font-size: .8rem;
+                color: var(--kd-blue);
+                margin-bottom: .6rem;
+            }
+
+            .kd-manual summary {
+                cursor: pointer;
+            }
+
+            .kd-manual>div {
+                color: #475569;
+                margin-top: .2rem;
+            }
+
+            .kd-fix {
+                margin-top: .25rem;
+            }
+
+            .kd-lbl {
+                display: block;
+                font-size: .78rem;
+                font-weight: 600;
+                color: #475569;
+                margin-bottom: .2rem;
+            }
+
+            .kd-fix .select2-container {
+                font-size: .85rem;
+            }
+
+            .kd-lain {
+                margin-top: .6rem;
+            }
+
+            .kd-lain>summary,
+            .kd-sub {
+                cursor: pointer;
+                font-size: .82rem;
+                color: var(--kd-blue);
+                margin-bottom: .4rem;
+            }
+
+            .kd-lain>.row {
+                padding: .75rem;
+                background: var(--kd-soft);
+                border: 1px solid var(--kd-line);
+                border-radius: 8px;
+            }
+
+            .kd-sel {
+                max-width: 860px;
+            }
+
+            .kd-rek {
+                display: flex;
+                align-items: flex-start;
+                gap: .5rem;
+                padding: .35rem 0;
+                border-bottom: 1px dashed var(--kd-line);
+                font-size: .8rem;
+            }
+
+            .kd-rek:last-child {
+                border-bottom: 0;
+            }
+
+            .kd-rek-teks {
+                flex: 1;
+                color: #334155;
+            }
+
+            .kd-rek-kosong {
+                font-size: .82rem;
+                color: #991b1b;
+                background: #fef2f2;
+                border-radius: 8px;
+                padding: .5rem .65rem;
+            }
+
+            .kd-pct {
+                flex: none;
+                min-width: 46px;
+                text-align: center;
+                padding: .1rem .45rem;
+                border-radius: 999px;
+                font-size: .72rem;
+                font-weight: 700;
+            }
+
+            .kd-pct--ok {
+                background: #dcfce7;
+                color: #166534;
+            }
+
+            .kd-pct--sedang {
+                background: #fef3c7;
+                color: #92400e;
+            }
+
+            .kd-pct--rendah {
+                background: #f1f5f9;
+                color: #475569;
+            }
+            .kd-fix.kd-proses {
+                opacity: .5;
+                pointer-events: none;
+            }
+            .kd-warn {
+                font-size: .83rem;
+                color: #92400e;
+                background: #fffbeb;
+                border-left: 3px solid #f59e0b;
+                border-radius: 6px;
+                padding: .45rem .65rem;
+                margin-bottom: .6rem;
+            }
+
+            .kd-warn>div+div {
+                margin-top: .2rem;
+            }
         </style>
     @endif
 
@@ -1148,7 +1304,8 @@
                         preview: "{{ route('kelengkapan-data.pa.preview') }}",
                         commit: "{{ route('kelengkapan-data.pa.commit') }}",
                         perbaiki: "{{ route('kelengkapan-data.pa.perbaiki') }}",
-                        detailPeluang: "{{ url('/crm/peluang/detail') }}"
+                        detailPeluang: "{{ url('/crm/peluang/detail') }}",
+                        cariPeluang: "{{ route('kelengkapan-data.pa.cari-peluang') }}"
                     };
 
                     const BAHASA = {
@@ -2047,10 +2204,18 @@
                     });
 
                     function alasanHtml(b) {
-                        let h = (b.alasan || []).length ?
-                            `<ul class="mb-1 ps-3 small">${b.alasan.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : '';
+                        let h = '';
+                        const a = b.alasan || [];
+                        if (a.length) {
+                            h += `<div class="kd-alasan ${b.status === 'gagal' ? 'is-gagal' : ''}">${a.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
+                        }
+                        const w = b.peringatan || [];
+                        if (w.length) {
+                            h += `<div class="kd-warn">${w.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
+                        }
                         if ((b.manual || []).length) {
-                            h += `<div class="small text-primary mb-1">Diperbaiki manual: ${b.manual.map(esc).join('; ')}</div>`;
+                            h += `<details class="kd-manual"><summary>Diperbaiki manual (${b.manual.length})</summary>
+                                ${b.manual.map(x => `<div>${esc(x)}</div>`).join('')}</details>`;
                         }
                         return h;
                     }
@@ -2069,43 +2234,59 @@
                             `<optgroup label="Semua data">${o2}</optgroup>`;
                     }
 
+                    function rekomendasiHtml(b) {
+                        const rek = (b.saran && b.saran.peluang) || [];
+                        const kelas = s => s >= 80 ? 'ok' : (s >= 50 ? 'sedang' : 'rendah');
+
+                        const kanan = rek.length ?
+                            rek.slice(0, 3).map(p => `<div class="kd-rek">
+                                <span class="kd-pct kd-pct--${kelas(p.skor)}">${p.skor}%</span>
+                                <span class="kd-rek-teks">${esc(p.label)}</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 k-pakai" data-id="${p.id}" data-teks="${escA(p.label)}">Pakai</button>
+                            </div>`).join('') :
+                            `<div class="kd-rek-kosong">Tidak ada prospect yang mirip. Kemungkinan memang belum ada di sistem. Coba cari manual di kotak sebelah kiri.</div>`;
+
+                        return `<div class="row g-2 align-items-start">
+                            <div class="col-lg-6">
+                                <label class="kd-lbl">Pilih prospect yang benar</label>
+                                <select class="k-cari" style="width:100%"><option></option></select>
+                            </div>
+                            <div class="col-lg-6">
+                                <label class="kd-lbl">Rekomendasi sistem</label>${kanan}
+                            </div></div>`;
+                    }
+
                     function perbaikiHtml(b) {
                         const f = b.form;
                         if (!f || !(b.status === 'gagal' || b.diubah)) return '';
                         const s = b.saran;
                         const tglOk = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
-                        const blok = (judul, j, isi) => `<div class="mb-2"><label class="small fw-semibold mb-1">${judul}</label>
+                        const blok = (judul, j, isi) => `<div class="col-12"><label class="kd-lbl">${judul}</label>
                             <select class="k-fix" data-j="${j}" style="width:100%">${isi}</select></div>`;
-                        const input = (k, label, tipe) => `<div class="col-12 col-xl-6"><label class="small kd-muted mb-0">${label}</label>
+                        const input = (k, label, tipe, kolom) => `<div class="${kolom}"><label class="kd-lbl">${label}</label>
                             <input type="${tipe}" class="form-control form-control-sm k-ed" data-k="${k}"
                                 value="${escA(tipe === 'date' ? tglOk(f[k]) : f[k])}"></div>`;
 
-                        let h = `<details class="kd-fix mt-1"${b.status === 'gagal' ? ' open' : ''}>
-                            <summary>${b.status === 'gagal' ? 'Perbaiki data baris ini' : 'Ubah perbaikan'}</summary>
-                            <div class="border rounded p-2 bg-white">`;
+                        let h = '<div class="kd-fix">';
+
+                        if (b.status === 'gagal') h += rekomendasiHtml(b);
+
+                        h += `<details class="kd-lain"><summary>Edit isian lain</summary><div class="row g-2 mt-0">`;
 
                         if (s && s.butuh) {
-                            h += '<div class="small fw-semibold mb-2">Cocokkan dengan database</div>';
                             if (s.butuh.perusahaan) h += blok('Perusahaan di sistem', 'perusahaan', opsiSaran(s.perusahaan, DAFTAR_DB.perusahaan));
                             if (s.butuh.materi) h += blok('Materi di sistem', 'materi', opsiSaran(s.materi, DAFTAR_DB.materi));
-                            if (s.butuh.peluang) {
-                                const o = (s.peluang || []).map(p =>
-                                    `<option value="${p.id}">${esc(p.label)} (${p.skor}% cocok)</option>`).join('');
-                                h += blok('Prospect', 'peluang', o ?
-                                    `<option value="">Pilih prospect...</option><optgroup label="Rekomendasi paling cocok">${o}</optgroup>` :
-                                    '<option value="">Tidak ada prospect untuk perusahaan ini</option>');
-                            }
-                            h += '<hr class="my-2">';
                         }
 
-                        h += `<div class="small fw-semibold mb-1">Edit isian baris</div>
-                            <div class="row g-2 mb-2">${FORM_UTAMA.map(([k, l, t]) => input(k, l, t)).join('')}</div>
-                            <details class="mb-2"><summary class="small">Rincian biaya</summary>
-                                <div class="row g-2 mt-0">${FORM_BIAYA.map(([k, l]) => input(k, l, 'text')).join('')}</div></details>
-                            <div class="d-flex flex-wrap gap-2">
+                        h += FORM_UTAMA.map(([k, l, t]) => input(k, l, t, 'col-6')).join('');
+                        h += `<div class="col-12"><details><summary class="kd-sub">Rincian biaya</summary>
+                                <div class="row g-2 mt-0">${FORM_BIAYA.map(([k, l]) => input(k, l, 'text', 'col-6 col-md-4')).join('')}</div>
+                            </details></div>`;
+                        h += `</div></details>
+                            <div class="d-flex flex-wrap gap-2 mt-2">
                                 <button type="button" class="btn btn-sm btn-primary k-terapkan" data-no="${b.no}">Terapkan dan periksa ulang</button>
                                 ${b.diubah ? `<button type="button" class="btn btn-sm btn-outline-secondary k-reset" data-no="${b.no}">Kembalikan ke isi file</button>` : ''}
-                            </div></div></details>`;
+                            </div></div>`;
                         return h;
                     }
 
@@ -2113,9 +2294,12 @@
                         const perbaikan = perbaikiHtml(b);
                         if (b.status === 'gagal') return perbaikan;
                         if (b.status === 'siap') {
+                            const catatan = (b.peringatan || []).length ?
+                                `<input type="text" class="form-control form-control-sm k-alasan-siap mt-1" maxlength="200"
+                                    placeholder="Catatan atau alasan (opsional, boleh dikosongkan)">` : '';
                             return `<div class="form-check">
                                 <input class="form-check-input k-impor" type="checkbox" id="imp${b.no}" checked>
-                                <label class="form-check-label small" for="imp${b.no}">Impor data ini</label></div>${perbaikan}`;
+                                <label class="form-check-label small" for="imp${b.no}">Impor data ini</label></div>${catatan}${perbaikan}`;
                         }
                         if (b.status === 'duplikat') {
                             return `<select class="form-select form-select-sm k-dup">
@@ -2138,6 +2322,36 @@
                         return '';
                     }
 
+                    function initCari() {
+                        $('#tabelPreview .k-cari').not('.select2-hidden-accessible').select2({
+                            dropdownParent: $('#importPaModal'),
+                            width: '100%',
+                            placeholder: 'Pilih dari semua prospect (ketik untuk mencari)...',
+                            allowClear: true,
+                            minimumInputLength: 0,
+                            language: {
+                                noResults: () => 'Tidak ditemukan',
+                                searching: () => 'Mencari...',
+                                errorLoading: () => 'Gagal memuat prospect. Cek tab Network atau laravel.log.'
+                            },
+                            ajax: {
+                                url: URL_APP.cariPeluang,
+                                dataType: 'json',
+                                delay: 300,
+                                transport: function(params, success, failure) {
+                                    return $.ajax(params).then(success).fail(function(xhr) {
+                                        console.error('cari-peluang gagal', xhr.status, xhr.responseText);
+                                        failure();
+                                    });
+                                },
+                                data: p => ({ q: p.term || '', page: p.page || 1 }),
+                                processResults: d => ({ results: d.results, pagination: d.pagination })
+                            }
+                        }).on('select2:select', function() {
+                            terapkanOtomatis($(this));
+                        });
+                    }
+
                     function initSelect2Fix() {
                         if (!$.fn.select2) return;
                         $('#tabelPreview .k-fix').not('.select2-hidden-accessible').select2({
@@ -2148,6 +2362,7 @@
                                 noResults: () => 'Tidak ditemukan'
                             }
                         });
+                        initCari();
                     }
 
                     function siapkanTabelPreview() {
@@ -2166,21 +2381,20 @@
                                 }).addClass('baris-' + b.status);
                             },
                             columns: [{
-                                    data: 'no'
+                                    data: 'no',
+                                    className: 'text-muted'
                                 },
                                 {
                                     data: null,
                                     render: (v, t, b) => t === 'display' ?
-                                        `<div>${esc(b.perusahaan) || '-'}</div><div class="small text-muted">${esc(b.materi)} &middot; ${esc(b.periode)}</div>` :
-                                        [b.perusahaan, b.materi, b.periode].join(' ')
-                                },
-                                {
-                                    data: 'tgl_pa',
-                                    render: (v, t) => t === 'display' ? (esc(v) || '-') : (v || '')
+                                        `<div class="fw-semibold">${esc(b.perusahaan) || '-'}</div>
+                                        <div class="small">${esc(b.materi) || '-'}</div>
+                                        <div class="small text-muted">${fmtPeriode(b.periode)} &middot; PA ${esc(b.tgl_pa) || '-'}</div>` :
+                                        [b.perusahaan, b.materi, b.periode, b.tgl_pa].join(' ')
                                 },
                                 {
                                     data: 'total',
-                                    className: 'text-end',
+                                    className: 'text-end text-nowrap',
                                     searchable: false,
                                     render: (v, t) => t === 'display' ? rp(v) : v
                                 },
@@ -2193,8 +2407,9 @@
                                 {
                                     data: null,
                                     orderable: false,
-                                    render: (v, t, b) => t === 'display' ? alasanHtml(b) + kontrolHtml(b) : (b
-                                        .alasan || []).join(' ')
+                                    render: (v, t, b) => t === 'display' ?
+                                        `<div class="kd-sel">${alasanHtml(b)}${kontrolHtml(b)}</div>` :
+                                        (b.alasan || []).join(' ')
                                 }
                             ]
                         });
@@ -2238,6 +2453,63 @@
                         $(this).closest('.kd-fix').find(`.k-fix[data-j="${j}"]`).val('').trigger('change');
                     });
 
+                    $(document).on('click', '.k-pakai', function() {
+                        const sel = $(this).closest('.kd-fix').find('.k-cari');
+                        sel.append(new Option($(this).data('teks'), $(this).data('id'), true, true)).trigger('change');
+                        terapkanOtomatis(sel);
+                    });
+
+                    let antrean = Promise.resolve();
+
+                    function terapkanHasil(res) {
+                        const b = res.baris;
+                        const i = baris.findIndex(x => x.no === b.no);
+                        if (i >= 0) baris[i] = b;
+
+                        const rowApi = tabelPreview.row((idx, d) => d.no === b.no);
+                        rowApi.data(b);
+
+                        // createdRow tidak dijalankan ulang, jadi atribut baris diperbarui manual
+                        $(rowApi.node())
+                            .attr('data-status', b.status).data('status', b.status)
+                            .removeClass('baris-gagal baris-tinjau baris-siap baris-duplikat')
+                            .addClass('baris-' + b.status);
+
+                        renderFilter(res.ringkasan);
+                        tabelPreview.draw(false);
+                        hitungKesiapan();
+                    }
+
+                    function kirimPerbaikan(payload, box) {
+                        box.addClass('kd-proses');
+                        antrean = antrean.then(() => new Promise(resolve => {
+                            $.ajax({
+                                    url: URL_APP.perbaiki,
+                                    method: 'POST',
+                                    contentType: 'application/json',
+                                    data: JSON.stringify(payload)
+                                })
+                                .done(terapkanHasil)
+                                .fail(xhr => {
+                                    tampilError(pesanDariXhr(xhr));
+                                    box.removeClass('kd-proses');
+                                })
+                                .always(resolve);
+                        }));
+                    }
+
+                    function terapkanOtomatis(sel) {
+                        const box = sel.closest('.kd-fix');
+                        const v = sel.val();
+                        if (!v) return;
+                        tampilError(null);
+                        kirimPerbaikan({
+                            token,
+                            no: Number(box.find('.k-terapkan').data('no')),
+                            peluang_id: v
+                        }, box);
+                    }
+
                     $(document).on('click', '.k-terapkan, .k-reset', function() {
                         const btn = $(this),
                             no = Number(btn.data('no')),
@@ -2258,39 +2530,12 @@
                                 const v = box.find(`.k-fix[data-j="${j}"]`).val();
                                 if (v) payload[j + '_id'] = v;
                             });
+                            const cari = box.find('.k-cari').val();
+                            if (cari) payload.peluang_id = cari;
                         }
 
                         tampilError(null);
-                        box.find('button').prop('disabled', true);
-
-                        $.ajax({
-                                url: URL_APP.perbaiki,
-                                method: 'POST',
-                                contentType: 'application/json',
-                                data: JSON.stringify(payload)
-                            })
-                            .done(res => {
-                                const b = res.baris;
-                                const i = baris.findIndex(x => x.no === b.no);
-                                if (i >= 0) baris[i] = b;
-
-                                const rowApi = tabelPreview.row((idx, d) => d.no === b.no);
-                                rowApi.data(b);
-
-                                // createdRow tidak dijalankan ulang, jadi atribut baris diperbarui manual
-                                $(rowApi.node())
-                                    .attr('data-status', b.status).data('status', b.status)
-                                    .removeClass('baris-gagal baris-tinjau baris-siap baris-duplikat')
-                                    .addClass('baris-' + b.status);
-
-                                renderFilter(res.ringkasan);
-                                tabelPreview.draw(false);
-                                hitungKesiapan();
-                            })
-                            .fail(xhr => {
-                                tampilError(pesanDariXhr(xhr));
-                                box.find('button').prop('disabled', false);
-                            });
+                        kirimPerbaikan(payload, box);
                     });
 
                     $(document).on('change', '.k-tinjau', function() {
@@ -2317,7 +2562,8 @@
                                 st = tr.data('status');
                             if (st === 'siap') {
                                 k[no] = {
-                                    aksi: tr.find('.k-impor').is(':checked') ? 'impor' : 'lewati'
+                                    aksi: tr.find('.k-impor').is(':checked') ? 'impor' : 'lewati',
+                                    alasan: tr.find('.k-alasan-siap').val() || ''
                                 };
                             } else if (st === 'duplikat') {
                                 k[no] = {
@@ -2361,11 +2607,12 @@
                             }
                         });
 
-                        const info = belum > 0 ?
-                            `${belum} data perlu ditinjau belum lengkap keputusannya.` :
-                            `${simpan} data akan disimpan. Net sales berkurang ${rp(potongan)}.`;
+                        const gagal = baris.filter(b => b.status === 'gagal').length;
+                        let info = `${simpan} data akan disimpan. Net sales berkurang ${rp(potongan)}.`;
+                        if (belum > 0) info += ` ${belum} perlu ditinjau belum diputuskan (dilewati).`;
+                        if (gagal > 0) info += ` ${gagal} gagal (dilewati).`;
                         $('#infoFooter').text(info);
-                        $('#btnProses').prop('disabled', belum > 0 || simpan === 0).data({
+                        $('#btnProses').prop('disabled', simpan === 0).data({
                             simpan,
                             potongan
                         });
