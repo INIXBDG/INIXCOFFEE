@@ -32,7 +32,8 @@ class KelengkapanDataController extends Controller
 {
     private const JABATAN_AKSES = 'Adm Sales';
     private const BARIS_DATA_PERTAMA = 4;
-    private const CACHE_MENIT = 60;
+    private const CACHE_MENIT = 720;
+    private const TAHUN_DARI_RKM = [2025, 2026];
     private const BATAS_HARI_SETELAH_KELAS = 90;
     private const TAHAP_WAJIB_PA = ['merah'];
 
@@ -368,15 +369,18 @@ class KelengkapanDataController extends Controller
         }
         $baris['peringatan'] = $peringatan;
 
-        // ---- pencarian perusahaan / materi / prospect (bisa diperbaiki manual) ----
-        $peluang = null;
+        // ---- pencarian perusahaan / materi / target (RKM untuk 2025-2026, prospect untuk tahun lain) ----
+        $adaPilihan = !empty($override['rkm_id']) || !empty($override['peluang_id']);
+        $pakaiRkm = !empty($override['rkm_id'])
+            || (empty($override['peluang_id']) && $mulai !== null
+                && in_array((int) substr($mulai, 0, 4), self::TAHUN_DARI_RKM, true));
+
+        $target = null;
         $idP = [];
         $idM = [];
-        $tahapCari = empty($gagal);
+        $disaring = false;
         $butuh = ['perusahaan' => false, 'materi' => false, 'peluang' => false];
-
-        if (empty($idP) && empty($override['peluang_id'])) { $gagal[] = 'Perusahaan tidak ditemukan di sistem.'; $butuh['perusahaan'] = true; }
-        if (empty($idM) && empty($override['peluang_id'])) { $gagal[] = 'Materi tidak ditemukan di sistem.';     $butuh['materi'] = true; }
+        $tahapCari = empty($gagal);
 
         if ($tahapCari) {
             $idP = !empty($override['perusahaan_id'])
@@ -386,84 +390,113 @@ class KelengkapanDataController extends Controller
                 ? [(int) $override['materi_id']]
                 : $petaMateri->get($this->norm($namaMateri), []);
 
-            if (empty($idP) && empty($override['peluang_id'])) { $gagal[] = 'Perusahaan tidak ditemukan di sistem.'; $butuh['perusahaan'] = true; }
-            if (empty($idM) && empty($override['peluang_id'])) { $gagal[] = 'Materi tidak ditemukan di sistem.';     $butuh['materi'] = true; }
+            if (empty($idP) && !$adaPilihan) { $gagal[] = 'Perusahaan tidak ditemukan di sistem.'; $butuh['perusahaan'] = true; }
+            if (empty($idM) && !$adaPilihan) { $gagal[] = 'Materi tidak ditemukan di sistem.';     $butuh['materi'] = true; }
         }
 
         if ($tahapCari && empty($gagal)) {
-            $disaring = false;
+            if ($pakaiRkm) {
+                if (!empty($override['rkm_id'])) {
+                    $kandidat = RKM::with(['perusahaan:id,nama_perusahaan', 'materi:id,nama_materi'])
+                        ->whereKey((int) $override['rkm_id'])->get();
+                    if ($kandidat->isEmpty()) $gagal[] = 'RKM yang dipilih sudah tidak ada.';
+                } else {
+                    $kandidat = RKM::with(['perusahaan:id,nama_perusahaan', 'materi:id,nama_materi'])
+                        ->whereIn('perusahaan_key', $idP)
+                        ->whereIn('materi_key', $idM)
+                        ->whereDate('tanggal_awal', $mulai)
+                        ->whereDate('tanggal_akhir', $selesai)
+                        ->get();
+                    [$kandidat, $disaring] = $this->saringSales($kandidat, 'sales_key', $idSales, $namaSales, $gagal, 'RKM');
+                }
 
-            if (!empty($override['peluang_id'])) {
-                $kandidat = Peluang::whereKey((int) $override['peluang_id'])
-                    ->whereNull('deleted_at')
-                    ->where('tahap', '!=', 'lost')
-                    ->get();
-                if ($kandidat->isEmpty()) {
-                    $gagal[] = 'Prospect yang dipilih sudah tidak ada atau berstatus lost.';
+                if (empty($gagal)) {
+                    $rkm = $kandidat->first();
+                    $pel = Peluang::where('id_rkm', $rkm->id)
+                        ->whereNull('deleted_at')
+                        ->where(fn ($q) => $q->whereNull('tahap')->orWhere('tahap', '!=', 'lost'))
+                        ->first();
+
+                    $target = [
+                        'sumber'     => 'rkm',
+                        'id_rkm'     => $rkm->id,
+                        'id_peluang' => $pel->id ?? null,
+                        'id_sales'   => $rkm->sales_key,
+                        'tahap'      => $pel->tahap ?? null,
+                        'netsales'   => $pel ? (float) $pel->netsales : null,
+                        'perusahaan' => $rkm->perusahaan->nama_perusahaan ?? null,
+                        'materi'     => $rkm->materi->nama_materi ?? null,
+                        'periode'    => substr((string) $rkm->tanggal_awal, 0, 10) . ' s/d ' . substr((string) $rkm->tanggal_akhir, 0, 10),
+                    ];
                 }
             } else {
-                $kandidat = Peluang::whereIn('id_contact', $idP)
-                    ->whereIn('materi', $idM)
-                    ->whereDate('periode_mulai', $mulai)
-                    ->whereDate('periode_selesai', $selesai)
-                    ->whereNull('deleted_at')
-                    ->where('tahap', '!=', 'lost')
-                    ->get();
+                if (!empty($override['peluang_id'])) {
+                    $kandidat = Peluang::with(['perusahaan:id,nama_perusahaan', 'materiRelation:id,nama_materi'])
+                        ->whereKey((int) $override['peluang_id'])
+                        ->whereNull('deleted_at')
+                        ->where('tahap', '!=', 'lost')
+                        ->get();
+                    if ($kandidat->isEmpty()) $gagal[] = 'Prospect yang dipilih sudah tidak ada atau berstatus lost.';
+                } else {
+                    $kandidat = Peluang::with(['perusahaan:id,nama_perusahaan', 'materiRelation:id,nama_materi'])
+                        ->whereIn('id_contact', $idP)
+                        ->whereIn('materi', $idM)
+                        ->whereDate('periode_mulai', $mulai)
+                        ->whereDate('periode_selesai', $selesai)
+                        ->whereNull('deleted_at')
+                        ->where('tahap', '!=', 'lost')
+                        ->get();
+                    [$kandidat, $disaring] = $this->saringSales($kandidat, 'id_sales', $idSales, $namaSales, $gagal, 'Peluang');
+                }
 
-                $awal = $kandidat->count();
-
-                if ($awal > 1) {
-                    $disaring = true;
-                    $hasil = collect();
-                    if ($idSales !== '') {
-                        $hasil = $kandidat->filter(fn ($p) => $this->norm($p->id_sales) === $this->norm($idSales));
+                if (empty($gagal)) {
+                    $p = $kandidat->first();
+                    if (!$p->id_rkm) {
+                        $gagal[] = 'Prospect ini belum terhubung ke RKM, PA tidak dapat disimpan.';
+                    } else {
+                        $target = [
+                            'sumber'     => 'peluang',
+                            'id_rkm'     => $p->id_rkm,
+                            'id_peluang' => $p->id,
+                            'id_sales'   => $p->id_sales,
+                            'tahap'      => $p->tahap,
+                            'netsales'   => (float) $p->netsales,
+                            'perusahaan' => $p->perusahaan->nama_perusahaan ?? null,
+                            'materi'     => $p->materiRelation->nama_materi ?? null,
+                            'periode'    => substr((string) $p->periode_mulai, 0, 10) . ' s/d ' . substr((string) $p->periode_selesai, 0, 10),
+                        ];
                     }
-                    if ($hasil->isEmpty() && $namaSales !== '') {
-                        $ids = $this->idSalesDariNama($namaSales);
-                        $hasil = $kandidat->filter(fn ($p) => in_array($this->norm($p->id_sales), $ids, true));
-                    }
-                    if ($idSales === '' && $namaSales === '') {
-                        $gagal[] = "Ditemukan {$awal} peluang yang sama. Isi ID Sales atau Nama Lengkap Sales untuk membedakan, atau pilih prospect manual.";
-                    } elseif ($hasil->isEmpty()) {
-                        $gagal[] = "Ditemukan {$awal} peluang yang sama, tetapi ID/Nama Sales tidak cocok dengan salah satunya.";
-                    } elseif ($hasil->count() > 1) {
-                        $gagal[] = "Masih ditemukan {$hasil->count()} peluang setelah dicocokkan dengan sales. Tidak dapat ditentukan.";
-                    }
-                    $kandidat = $hasil->values();
-                } elseif ($awal === 0) {
-                    $gagal[] = 'Peluang tidak ditemukan (periksa perusahaan, materi, dan tanggal kelas; peluang lost tidak ikut dicari).';
                 }
             }
 
             if (!empty($gagal)) $butuh['peluang'] = true;
-            if (empty($gagal)) $peluang = $kandidat->first();
 
-            if (empty($gagal) && $peluang && !$peluang->id_rkm) {
-                $gagal[] = 'Prospect ini belum terhubung ke RKM, PA tidak dapat disimpan.';
-            }
-
-            if ($peluang && !$disaring && empty($override['peluang_id']) && $idSales !== '' && $this->norm($peluang->id_sales) !== $this->norm($idSales)) {
-                $tinjau[] = "ID Sales di file ({$idSales}) berbeda dengan sales pada prospect ({$peluang->id_sales}). ID Sales tidak akan diubah dari file.";
+            if ($target && !$disaring && !$adaPilihan && $idSales !== ''
+                && $this->norm($target['id_sales']) !== $this->norm($idSales)) {
+                $tinjau[] = "ID Sales di file ({$idSales}) berbeda dengan sales pada " . ($pakaiRkm ? 'RKM' : 'prospect') . " ({$target['id_sales']}). ID Sales tidak akan diubah dari file.";
                 $bedaSales = true;
             }
         }
 
         if (!empty($gagal)) {
             $baris['alasan'] = $gagal;
-                if ($namaPerusahaan !== '' && $namaMateri !== '') {
-                    $baris['saran'] = $this->susunSaran($butuh, $namaPerusahaan, $namaMateri, $idP, $idM, $mulai);
-                }
+            if ($namaPerusahaan !== '' && $namaMateri !== '') {
+                $baris['saran'] = $this->susunSaran($butuh, $namaPerusahaan, $namaMateri, $idP, $idM, $mulai, $pakaiRkm);
+            }
             return $baris;
         }
 
-        $baris['peluang_id'] = $peluang->id;
+        $baris['peluang_id'] = $target['id_peluang'];
+        $baris['rkm_id']     = $target['id_rkm'];
+        $baris['sumber']     = $target['sumber'];
 
-        if (!empty($override['peluang_id'])) {
-            $baris['perusahaan'] = $peluang->perusahaan->nama_perusahaan ?? $baris['perusahaan'];
-            $baris['materi']     = $peluang->materiRelation->nama_materi ?? $baris['materi'];
+        if ($adaPilihan) {
+            $baris['perusahaan'] = $target['perusahaan'] ?? $baris['perusahaan'];
+            $baris['materi']     = $target['materi'] ?? $baris['materi'];
+            $baris['periode']    = $target['periode'];
         }
 
-        // ---- jejak perbaikan manual (tidak menahan status; hanya dicatat) ----
+        // ---- jejak perbaikan manual ----
         $manual = $this->ringkasPerubahan($asli, $c);
         if (!empty($override['perusahaan_id'])) {
             $namaDb = Perusahaan::whereKey((int) $override['perusahaan_id'])->value('nama_perusahaan');
@@ -475,14 +508,16 @@ class KelengkapanDataController extends Controller
             $baris['materi'] = $namaDb ?: $namaMateri;
             $manual[] = "Materi dipilih dari database: \"{$namaDb}\" (di file: \"{$namaMateri}\")";
         }
+        if (!empty($override['rkm_id'])) {
+            $manual[] = 'RKM dipilih manual (ID ' . $target['id_rkm'] . ', periode ' . $target['periode'] . ')';
+        }
         if (!empty($override['peluang_id'])) {
-            $manual[] = 'Prospect dipilih manual (ID ' . $peluang->id . ', periode ' . substr((string) $peluang->periode_mulai, 0, 10)
-                . ' s/d ' . substr((string) $peluang->periode_selesai, 0, 10) . ')';
+            $manual[] = 'Prospect dipilih manual (ID ' . $target['id_peluang'] . ', periode ' . $target['periode'] . ')';
         }
         $baris['manual'] = $manual;
 
-        if ($peluang->tahap !== 'merah') {
-            $tinjau[] = "Peluang belum berstatus closed win (tahap saat ini: {$peluang->tahap}).";
+        if ($target['tahap'] !== null && $target['tahap'] !== 'merah') {
+            $tinjau[] = "Peluang belum berstatus closed win (tahap saat ini: {$target['tahap']}).";
         }
         if ($tglPaIsi && Carbon::parse($tglPa)->isFuture()) {
             $tinjau[] = 'Tanggal pengajuan PA berada di masa depan.';
@@ -491,44 +526,48 @@ class KelengkapanDataController extends Controller
             $tinjau[] = 'Tanggal pengajuan PA lebih dari ' . self::BATAS_HARI_SETELAH_KELAS . ' hari setelah kelas selesai.';
         }
 
-        $sisa = (float) $peluang->netsales - ($berjalan[$peluang->id] ?? 0);
-        if ($total > 0 && $total > $sisa) {
-            $peringatan[] = 'Total PA (Rp ' . number_format($total, 0, ',', '.') . ') melebihi sisa net sales peluang (Rp '
-                . number_format($sisa, 0, ',', '.') . '). Tetap bisa diimpor, net sales peluang menjadi Rp '
-                . number_format($sisa - $total, 0, ',', '.') . '.';
+        if ($target['netsales'] === null) {
+            $peringatan[] = 'RKM ini belum punya prospect aktif. PA tetap disimpan ke RKM, net sales prospect tidak dikurangi.';
+        } else {
+            $sisa = $target['netsales'] - ($berjalan[$target['id_rkm']] ?? 0);
+            if ($total > 0 && $total > $sisa) {
+                $peringatan[] = 'Total PA (Rp ' . number_format($total, 0, ',', '.') . ') melebihi sisa net sales (Rp '
+                    . number_format($sisa, 0, ',', '.') . '). Tetap bisa diimpor, net sales menjadi Rp '
+                    . number_format($sisa - $total, 0, ',', '.') . '.';
+            }
         }
         $baris['peringatan'] = $peringatan;
 
         $duplikat = [];
-        $kunci = $peluang->id_rkm . '|' . $tglPa . '|' . round($total, 2);
+        $kunci = $target['id_rkm'] . '|' . $tglPa . '|' . round($total, 2);
         if (isset($terlihat[$kunci])) {
             $duplikat[] = "Sama dengan baris {$terlihat[$kunci]} pada file ini.";
         }
-        $sudahAda = perhitunganNetSales::where('id_rkm', $peluang->id_rkm)
+        $sudahAda = perhitunganNetSales::where('id_rkm', $target['id_rkm'])
             ->whereDate('tgl_pa', $tglPa)
             ->whereNull('deleted_at')
             ->get()
             ->contains(fn ($x) => abs($this->hitungTotal($x) - $total) < 0.01);
         if ($sudahAda) {
-            $duplikat[] = 'Sudah ada Payment Advance dengan tanggal dan total yang sama untuk peluang ini.';
+            $duplikat[] = 'Sudah ada Payment Advance dengan tanggal dan total yang sama untuk RKM ini.';
         }
         $terlihat[$kunci] = $terlihat[$kunci] ?? $no;
 
         $baris['beda_sales'] = $bedaSales;
         $baris['ada_alasan_lain'] = count($tinjau) > ($bedaSales ? 1 : 0);
-        $baris['id_sales_prospek'] = $peluang->id_sales;
+        $baris['id_sales_prospek'] = $target['id_sales'];
 
         $baris['alasan'] = array_merge($duplikat, $tinjau);
         $baris['status'] = !empty($duplikat) ? 'duplikat' : (!empty($tinjau) ? 'tinjau' : 'siap');
 
-        $berjalan[$peluang->id] = ($berjalan[$peluang->id] ?? 0) + ($baris['status'] === 'duplikat' ? 0 : $total);
+        $berjalan[$target['id_rkm']] = ($berjalan[$target['id_rkm']] ?? 0) + ($baris['status'] === 'duplikat' ? 0 : $total);
 
         $baris['data'] = array_merge($biaya, [
-            'id_rkm'                   => $peluang->id_rkm,
-            'id_peluang'               => $peluang->id,
+            'id_rkm'                   => $target['id_rkm'],
+            'id_peluang'               => $target['id_peluang'],
             'tgl_pa'                   => $tglPa,
             'tipe_pembayaran'          => $tipe !== '' ? $tipe : null,
-            'id_sales_prospek'         => $peluang->id_sales,
+            'id_sales_prospek'         => $target['id_sales'],
             'id_sales_file'            => $idSales !== '' ? $idSales : null,
             'jenis_transportasi'       => trim((string) $c[9]) ?: null,
             'keterangan_akomodasi_tim' => trim((string) $c[12]) ?: null,
@@ -559,6 +598,7 @@ class KelengkapanDataController extends Controller
             'perusahaan_id' => 'nullable|integer|min:1',
             'materi_id'     => 'nullable|integer|min:1',
             'peluang_id'    => 'nullable|integer|min:1',
+            'rkm_id'        => 'nullable|integer|min:1',
         ]);
 
         $kunci = $this->kunciCache($request->token);
@@ -607,22 +647,24 @@ class KelengkapanDataController extends Controller
 
                 $formBaru = $this->bentukForm($mentah);
                 if ($formBaru['perusahaan'] !== $formLama['perusahaan']) {
-                    unset($override['perusahaan_id'], $override['peluang_id']);
+                    unset($override['perusahaan_id'], $override['peluang_id'], $override['rkm_id']);
                 }
                 if ($formBaru['materi'] !== $formLama['materi']) {
-                    unset($override['materi_id'], $override['peluang_id']);
+                    unset($override['materi_id'], $override['peluang_id'], $override['rkm_id']);
                 }
                 if ($formBaru['mulai'] !== $formLama['mulai'] || $formBaru['selesai'] !== $formLama['selesai']) {
-                    unset($override['peluang_id']);
+                    unset($override['peluang_id'], $override['rkm_id']);
                 }
 
-                // pilihan baru dari dropdown; memilih perusahaan/materi baru membatalkan pilihan prospek lama
-                if ($request->filled('perusahaan_id') || $request->filled('materi_id')) {
-                    if (!$request->filled('peluang_id')) unset($override['peluang_id']);
+                if (($request->filled('perusahaan_id') || $request->filled('materi_id'))
+                    && !$request->filled('peluang_id') && !$request->filled('rkm_id')) {
+                    unset($override['peluang_id'], $override['rkm_id']);
                 }
-                foreach (['perusahaan_id', 'materi_id', 'peluang_id'] as $k) {
+                foreach (['perusahaan_id', 'materi_id', 'peluang_id', 'rkm_id'] as $k) {
                     if ($request->filled($k)) $override[$k] = (int) $request->input($k);
                 }
+                if ($request->filled('rkm_id'))    unset($override['peluang_id']);
+                if ($request->filled('peluang_id')) unset($override['rkm_id']);
             }
 
             // bangun ulang state duplikat / sisa net sales dari baris lain
@@ -633,7 +675,7 @@ class KelengkapanDataController extends Controller
                 $k = $b['data']['id_rkm'] . '|' . $b['data']['tgl_pa'] . '|' . round($b['data']['total'], 2);
                 $terlihat[$k] = $terlihat[$k] ?? $b['no'];
                 if ($b['status'] !== 'duplikat') {
-                    $berjalan[$b['peluang_id']] = ($berjalan[$b['peluang_id']] ?? 0) + $b['data']['total'];
+                    $berjalan[$b['data']['id_rkm']] = ($berjalan[$b['data']['id_rkm']] ?? 0) + $b['data']['total'];
                 }
             }
 
@@ -799,7 +841,7 @@ class KelengkapanDataController extends Controller
                 $existing->final = (float) $existing->final - $d['total'];
                 $existing->save();
             }
-            $p = Peluang::find($d['id_peluang']);
+            $p = !empty($d['id_peluang']) ? Peluang::find($d['id_peluang']) : null;
             if ($p) {
                 $p->netsales = (float) $p->netsales - $d['total'];
                 $p->save();
@@ -857,23 +899,28 @@ class KelengkapanDataController extends Controller
     {
         $q = trim((string) $request->query('q', ''));
 
+        if ($q !== '' && mb_strlen($q) < 2 && !ctype_digit($q)) {
+            return response()->json(['results' => [], 'pagination' => ['more' => false]]);
+        }
+
         $query = Peluang::select('id', 'id_contact', 'materi', 'periode_mulai', 'periode_selesai', 'id_sales', 'tahap')
             ->with(['perusahaan:id,nama_perusahaan', 'materiRelation:id,nama_materi'])
             ->whereNull('deleted_at')
             ->where(fn ($w) => $w->whereNull('tahap')->orWhere('tahap', '!=', 'lost'));
 
         if ($q !== '') {
-            $query->where(function ($w) use ($q) {
-                $w->whereHas('perusahaan', fn ($x) => $x->where('nama_perusahaan', 'like', "%{$q}%"))
-                ->orWhereHas('materiRelation', fn ($x) => $x->where('nama_materi', 'like', "%{$q}%"))
-                ->orWhere('id_sales', 'like', "%{$q}%");
-                if (ctype_digit($q)) {
-                    $w->orWhere('id', (int) $q);
-                }
+            $idP = Perusahaan::where('nama_perusahaan', 'like', "%{$q}%")->limit(200)->pluck('id');
+            $idM = Materi::where('nama_materi', 'like', "%{$q}%")->limit(200)->pluck('id');
+
+            $query->where(function ($w) use ($q, $idP, $idM) {
+                $w->whereIn('id_contact', $idP)
+                  ->orWhereIn('materi', $idM)
+                  ->orWhere('id_sales', 'like', "{$q}%");
+                if (ctype_digit($q)) $w->orWhere('id', (int) $q);
             });
         }
 
-        $hal = $query->orderByDesc('periode_mulai')->orderByDesc('id')->paginate(20);
+        $hal = $query->orderByDesc('periode_mulai')->orderByDesc('id')->simplePaginate(20);
 
         return response()->json([
             'results' => $hal->getCollection()->map(fn ($p) => [
@@ -1702,16 +1749,119 @@ class KelengkapanDataController extends Controller
             ->sortByDesc('skor')->take($limit)->values()->all();
     }
 
-    private function susunSaran(array $butuh, string $namaPerusahaan, string $namaMateri, array $idP, array $idM, ?string $mulai): array
+        private function saringSales($kandidat, string $kolom, string $idSales, string $namaSales, array &$gagal, string $label): array
+    {
+        $awal = $kandidat->count();
+
+        if ($awal === 0) {
+            $gagal[] = "{$label} tidak ditemukan (periksa perusahaan, materi, dan tanggal kelas).";
+            return [$kandidat, false];
+        }
+        if ($awal === 1) {
+            return [$kandidat, false];
+        }
+
+        $hasil = collect();
+        if ($idSales !== '') {
+            $hasil = $kandidat->filter(fn ($x) => $this->norm($x->{$kolom}) === $this->norm($idSales));
+        }
+        if ($hasil->isEmpty() && $namaSales !== '') {
+            $ids = $this->idSalesDariNama($namaSales);
+            $hasil = $kandidat->filter(fn ($x) => in_array($this->norm($x->{$kolom}), $ids, true));
+        }
+
+        if ($idSales === '' && $namaSales === '') {
+            $gagal[] = "Ditemukan {$awal} data {$label} yang sama. Isi ID Sales atau Nama Lengkap Sales untuk membedakan, atau pilih manual.";
+        } elseif ($hasil->isEmpty()) {
+            $gagal[] = "Ditemukan {$awal} data {$label} yang sama, tetapi ID/Nama Sales tidak cocok dengan salah satunya.";
+        } elseif ($hasil->count() > 1) {
+            $gagal[] = "Masih ditemukan {$hasil->count()} data {$label} setelah dicocokkan dengan sales. Tidak dapat ditentukan.";
+        }
+
+        return [$hasil->values(), true];
+    }
+
+    private function saranRkm(array $kandP, array $kandM, ?string $mulai, int $limit = 5): array
+    {
+        if (empty($kandP)) return [];
+        $tm = $mulai ? Carbon::parse($mulai)->startOfDay() : null;
+
+        return RKM::with(['perusahaan:id,nama_perusahaan', 'materi:id,nama_materi'])
+            ->whereIn('perusahaan_key', array_keys($kandP))
+            ->get()
+            ->map(function ($r) use ($kandP, $kandM, $tm) {
+                $selisih = ($tm && $r->tanggal_awal)
+                    ? abs((int) Carbon::parse($r->tanggal_awal)->startOfDay()->diffInDays($tm))
+                    : 365;
+                $skor = (int) round(
+                    ($kandP[$r->perusahaan_key] ?? 0) * 0.40
+                    + ($kandM[$r->materi_key] ?? 0) * 0.35
+                    + 100 * max(0, 1 - $selisih / 365) * 0.25
+                );
+
+                return [
+                    'id'    => $r->id,
+                    'skor'  => $skor,
+                    'label' => ($r->perusahaan->nama_perusahaan ?? '-') . ' | '
+                        . ($r->materi->nama_materi ?? '-') . ' | '
+                        . substr((string) $r->tanggal_awal, 0, 10) . ' s/d ' . substr((string) $r->tanggal_akhir, 0, 10)
+                        . ' | Sales ' . ($r->sales_key ?? '-'),
+                ];
+            })
+            ->filter(fn ($x) => $x['skor'] >= 40)
+            ->sortByDesc('skor')->take($limit)->values()->all();
+    }
+
+    public function cariRkm(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+
+        if ($q !== '' && mb_strlen($q) < 2 && !ctype_digit($q)) {
+            return response()->json(['results' => [], 'pagination' => ['more' => false]]);
+        }
+
+        $query = RKM::select('id', 'perusahaan_key', 'materi_key', 'tanggal_awal', 'tanggal_akhir', 'sales_key')
+            ->with(['perusahaan:id,nama_perusahaan', 'materi:id,nama_materi']);
+
+        if ($q !== '') {
+            $idP = Perusahaan::where('nama_perusahaan', 'like', "%{$q}%")->limit(200)->pluck('id');
+            $idM = Materi::where('nama_materi', 'like', "%{$q}%")->limit(200)->pluck('id');
+
+            $query->where(function ($w) use ($q, $idP, $idM) {
+                $w->whereIn('perusahaan_key', $idP)
+                  ->orWhereIn('materi_key', $idM)
+                  ->orWhere('sales_key', 'like', "{$q}%");
+                if (ctype_digit($q)) $w->orWhere('id', (int) $q);
+            });
+        }
+
+        $hal = $query->orderByDesc('tanggal_awal')->orderByDesc('id')->simplePaginate(20);
+
+        return response()->json([
+            'results' => $hal->getCollection()->map(fn ($r) => [
+                'id'   => $r->id,
+                'text' => ($r->perusahaan->nama_perusahaan ?? '-') . ' | '
+                    . ($r->materi->nama_materi ?? '-') . ' | '
+                    . substr((string) $r->tanggal_awal, 0, 10) . ' s/d ' . substr((string) $r->tanggal_akhir, 0, 10)
+                    . ' | Sales ' . ($r->sales_key ?? '-'),
+            ])->values(),
+            'pagination' => ['more' => $hal->hasMorePages()],
+        ]);
+    }
+
+    private function susunSaran(array $butuh, string $namaPerusahaan, string $namaMateri, array $idP, array $idM, ?string $mulai, bool $pakaiRkm = false): array
     {
         $kandP = $idP ? array_fill_keys($idP, 100) : $this->kandidatSkor($this->rekomendasi($namaPerusahaan, 'perusahaan', 3));
         $kandM = $idM ? array_fill_keys($idM, 100) : $this->kandidatSkor($this->rekomendasi($namaMateri, 'materi', 3));
 
         return [
             'butuh'      => $butuh,
+            'mode'       => $pakaiRkm ? 'rkm' : 'peluang',
             'perusahaan' => $butuh['perusahaan'] ? $this->rekomendasi($namaPerusahaan, 'perusahaan') : [],
             'materi'     => $butuh['materi'] ? $this->rekomendasi($namaMateri, 'materi') : [],
-            'peluang'    => $this->saranPeluang($kandP, $kandM, $mulai),
+            'peluang'    => $pakaiRkm
+                ? $this->saranRkm($kandP, $kandM, $mulai)
+                : $this->saranPeluang($kandP, $kandM, $mulai),
         ];
     }
 }
