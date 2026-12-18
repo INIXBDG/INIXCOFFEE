@@ -773,6 +773,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/activityinstruktur-data', [ActivityInstrukturController::class, 'getActivitiesData'])->name('api.activities');
     Route::post('/activityinstruktur-store', [ActivityInstrukturController::class, 'store'])->name('api.activities.store');
     Route::post('/activityinstruktur-update', [ActivityInstrukturController::class, 'update'])->name('api.activities.proof_update');
+    Route::delete('/activityinstruktur-delete', [ActivityInstrukturController::class, 'delete'])->name('api.activities.delete');
     Route::get('/activityinstruktur', [ActivityInstrukturController::class, 'index'])->name('activities.index');
     Route::get('/activityinstruktur-data/summary', [ActivityInstrukturController::class, 'getSummaryData'])->name('api.activities.summary');
 

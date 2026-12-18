@@ -45,6 +45,7 @@
 
                     <div class="modal-body">
                         <div id="lockAlert" class="alert alert-danger d-none"></div>
+                        <div id="deleteActivityAlert" class="alert alert-danger d-none" role="alert"></div>
 
                         <input type="hidden" name="activity_date" id="formActivityDate">
                         <input type="hidden" name="activity_id" id="formActivityId">
@@ -94,6 +95,7 @@
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
                         <button type="submit" class="btn btn-primary" id="saveActivityDetailBtn">Simpan</button>
+                        <button type="button" class="btn btn-danger d-none" id="deleteActivityBtn">Delete</button>
                     </div>
                 </form>
 
@@ -112,8 +114,11 @@
     const API_SUMMARY_URL = "{{ route('api.activities.summary') }}"; // Route Baru
     const API_STORE_URL = "{{ route('api.activities.store') }}";
     const API_PROOF_UPDATE_URL = "{{ route('api.activities.proof_update') }}"; // Untuk completed_at & doc (akan dibuat)
+    const API_DELETE_URL = "{{ route('api.activities.delete') }}";
+
     $(document).ready(function() {
         var calendarEl = document.getElementById('calendar');
+        let summaryRequest = null;
         $('#rkmDetailSection').addClass('d-none');
 
         var calendar = new FullCalendar.Calendar(calendarEl, {
@@ -166,7 +171,92 @@
 
         calendar.render();
 
+        let isDeletingActivity = false;
+
+        $('#activityModal').on('hide.bs.modal', function(event) {
+            if (isDeletingActivity) {
+                event.preventDefault();
+            }
+        });
+
+        $('#deleteActivityBtn').on('click', function() {
+            const activityId = $('#formActivityId').val();
+            const $deleteBtn = $(this);
+            const $saveBtn = $('#saveActivityDetailBtn');
+            const $editSwitch = $('#enableEditMode');
+
+            if (!activityId || isDeletingActivity || $deleteBtn.hasClass('d-none')) {
+                return;
+            }
+
+            if (!window.confirm('Yakin ingin menghapus aktivitas ini?')) {
+                return;
+            }
+
+            isDeletingActivity = true;
+            $deleteBtn.prop('disabled', true).text('Menghapus...');
+            $saveBtn.prop('disabled', true);
+            $editSwitch.prop('disabled', true);
+            $('#deleteActivityAlert').addClass('d-none').text('');
+
+            function finishDelete() {
+                isDeletingActivity = false;
+                $deleteBtn.prop('disabled', false).text('Delete');
+                $saveBtn.prop('disabled', false);
+                $editSwitch.prop('disabled', false);
+            }
+
+            $.ajax({
+                url: API_DELETE_URL,
+                method: 'DELETE',
+                dataType: 'json',
+                timeout: 30000,
+                headers: {
+                    'Accept': 'application/json'
+                },
+                data: {
+                    _token: $('#activityFormDetail input[name="_token"]').val(),
+                    activity_id: activityId
+                },
+                success: function(response) {
+                    finishDelete();
+
+                    if (response.success !== true) {
+                        $('#deleteActivityAlert').removeClass('d-none')
+                            .text(response.message || 'Gagal menghapus aktivitas.');
+                        return;
+                    }
+
+                    $('#activityModal').modal('hide');
+
+                    // Muat ulang event dan summary pada periode yang sedang dibuka.
+                    calendar.refetchEvents();
+                    loadSummary(
+                        moment(calendar.view.activeStart).format('YYYY-MM-DD'),
+                        moment(calendar.view.activeEnd).format('YYYY-MM-DD')
+                    );
+                },
+                error: function(xhr) {
+                    finishDelete();
+                    $('#deleteActivityAlert').removeClass('d-none').text(
+                        xhr.responseJSON?.message || 'Gagal menghapus aktivitas. Silakan coba lagi.'
+                    );
+                }
+            });
+        });
+
+        $('#activityFormDetail').on('submit', function(event) {
+            if (isDeletingActivity) {
+                event.preventDefault();
+            }
+        });
+
         function loadSummary(start, end) {
+            // Batalkan request lama agar summary tidak tertimpa respons sebelumnya.
+            if (summaryRequest && summaryRequest.readyState !== 4) {
+                summaryRequest.abort();
+            }
+
             // Tampilkan loading state
             $('#summaryContent').html(`
                 <div class="text-center py-3">
@@ -175,7 +265,7 @@
                 </div>
             `);
 
-            $.ajax({
+            summaryRequest = $.ajax({
                 url: API_SUMMARY_URL,
                 method: 'GET',
                 data: {
@@ -185,7 +275,8 @@
                 success: function(response) {
                     renderSummary(response);
                 },
-                error: function(xhr) {
+                error: function(xhr, textStatus) {
+                    if (textStatus === 'abort') return;
                     $('#summaryContent').html('<div class="alert alert-danger p-2 small">Gagal memuat summary.</div>');
                 }
             });
@@ -351,6 +442,8 @@
 
             // Reset buttons
             $('#saveActivityDetailBtn').addClass('d-none').prop('disabled', false);
+            $('#deleteActivityBtn').addClass('d-none').prop('disabled', false).text('Delete');
+            $('#deleteActivityAlert').addClass('d-none').text('');
             $('#uploadProofBtn').prop('disabled', false).text('Selesaikan dan Unggah Bukti');
             $('#btnViewDoc').addClass('d-none').attr('href', '#');
             // Reset alert
@@ -480,6 +573,11 @@
                     // Setup Form Action ke UPDATE
                     $('#activityFormDetail').attr('action', API_PROOF_UPDATE_URL);
 
+                    // Delete hanya untuk aktivitas manual milik user yang login.
+                    if (activityData.type === 'manual' && activityData.can_delete === true) {
+                        $('#deleteActivityBtn').removeClass('d-none');
+                    }
+
                     // Setup Bagian Bukti
                     $('#proofUploadSection').removeClass('d-none');
 
@@ -504,6 +602,7 @@
                 $('#lockAlert').removeClass('d-none').html('Mohon maaf laporan minggu yang dipilih terkunci.');
                 $('#editModeContainer').addClass('d-none'); // Tidak bisa edit
                 $('.form-control, .form-select, button[type="submit"]').prop('disabled', true);
+                $('#deleteActivityBtn').addClass('d-none').prop('disabled', true);
             }
 
             $('#activityModal').modal('show');
