@@ -16,6 +16,7 @@
         "bootstrap": "^5.3.8",
         "docx-preview": "^0.3.7",
         "laravel-echo": "^1.19.0",
-        "pusher-js": "^8.4.0"
+        "pusher-js": "^8.4.0",
+        "qrcode-generator": "^2.0.4"
     }
 }

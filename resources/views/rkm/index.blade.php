@@ -553,6 +553,15 @@
                                     html += '<a class="dropdown-item" href="/rkm/' + rkm.materi_key + 'ixb' + tanggal + 'ie' + hunta + 'ie' + lanbu + 'ixb' + kelas + '" data-toggle="tooltip" data-placement="top" title="Detail RKM">';
                                     html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Detail RKM</a>';
 
+                                    // 1b. Menu QR INIXLATTE (Registrasi, Feedback, & Exam)
+                                    const qrRkmIds = rkm.id_all
+                                        ? String(rkm.id_all).split(',').map(function(i) { return i.trim(); }).filter(Boolean).join(',')
+                                        : '';
+                                    if (qrRkmIds) {
+                                        html += '<a class="dropdown-item js-open-rkm-qr d-flex align-items-center" href="#" data-rkm-ids="' + window.escapeHtml(qrRkmIds) + '">';
+                                        html += '<svg class="me-1" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#182F51" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg> QR INIXLATTE</a>';
+                                    }
+
                                     if (!webinarOnly && !isWebinar) {
                                         // Menu Ajukan Exam jika belum diajukan (hanya Adm Sales atau Sales pemilik RKM)
                                         if (!rkm.has_exam && canSeeAndSubmitExam) {
@@ -1345,7 +1354,32 @@
                     }
                 });
             }
+            $(document).on('click', '.js-open-rkm-qr', function(e) {
+                e.preventDefault();
+                var rkmIds = String($(this).data('rkm-ids') || '').trim();
+                if (!rkmIds || !window.InixlatteQr) return;
+
+                $.ajax({
+                    url: '{{ route("inixlatte.qr.rkm-group") }}',
+                    type: 'GET',
+                    data: { ids: rkmIds },
+                    success: function(res) {
+                        if (res && res.success && res.data) {
+                            window.InixlatteQr.openModal(res.data);
+                        } else {
+                            alert('Gagal memuat data QR INIXLATTE.');
+                        }
+                    },
+                    error: function(xhr) {
+                        var msg = (xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : 'Gagal memuat QR INIXLATTE. Silakan coba lagi.';
+                        alert(msg);
+                    }
+                });
+            });
         });
 </script>
 @endpush
+@include('partials.inixlatte-qr-modal')
 @endsection

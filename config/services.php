@@ -98,4 +98,8 @@ return [
         'timeout'            => (int) env('WEBSITE_INIX_TIMEOUT', 10),
         'articles_cache_ttl' => (int) env('WEBSITE_INIX_ARTICLES_CACHE_TTL', 300),
     ],
+
+    'inixlatte' => [
+        'url' => rtrim((string) env('INIXLATTE_URL', 'https://latte.inixindobdg.co.id'), '/'),
+    ],
 ];

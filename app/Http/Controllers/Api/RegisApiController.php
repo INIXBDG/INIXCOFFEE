@@ -195,7 +195,7 @@ class RegisApiController extends Controller
         $tanggal_akhir_str = $tanggal_akhir->format('Y-m-d');
 
         $cachedClass = CacheRegistry::rememberRkm(
-            'api_cek_peserta:' . md5($id),
+            'api_cek_peserta:v2:' . md5($id),
             300,
             function () use ($materi_key, $tanggal_awal_str, $tanggal_akhir_str, $metode) {
                 $query = RKM::join('materis', 'r_k_m_s.materi_key', '=', 'materis.id')
@@ -213,6 +213,8 @@ class RegisApiController extends Controller
                         'r_k_m_s.ruang',
                         'r_k_m_s.metode_kelas',
                         'r_k_m_s.event',
+                        DB::raw('DATE_FORMAT(r_k_m_s.tanggal_awal, "%Y-%m-%d") AS tanggal_awal_raw'),
+                        DB::raw('DATE_FORMAT(MAX(r_k_m_s.tanggal_akhir), "%Y-%m-%d") AS tanggal_akhir_raw'),
                         'r_k_m_s.tanggal_awal'
                     )
                     ->groupBy(
@@ -248,8 +250,13 @@ class RegisApiController extends Controller
                     ->values()
                     ->all();
 
+                $kelasArray = $data->toArray();
+                $kelasArray['tanggal_awal'] = $data->tanggal_awal_raw
+                    ?: Carbon::parse($data->getRawOriginal('tanggal_awal'))->format('Y-m-d');
+                $kelasArray['tanggal_akhir'] = $data->tanggal_akhir_raw ?: $kelasArray['tanggal_awal'];
+
                 return [
-                    'kelas'          => $data->toArray(),
+                    'kelas'          => $kelasArray,
                     'instruktur_key' => $data->instruktur_key,
                     'check_rkm'      => $checkrkm,
                 ];

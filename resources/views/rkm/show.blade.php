@@ -857,11 +857,13 @@
                 document.addEventListener('DOMContentLoaded', function() {
                     const textarea = document.getElementById('content');
                     const counter = document.getElementById('counter');
-                    const maxLength = textarea.getAttribute('maxlength');
+                    if (textarea && counter) {
+                        const maxLength = textarea.getAttribute('maxlength');
 
-                    textarea.addEventListener('input', function() {
-                        const remaining = maxLength - textarea.value.length;
-                        counter.textContent = remaining + ' karakter tersisa';
-                    });
+                        textarea.addEventListener('input', function() {
+                            const remaining = maxLength - textarea.value.length;
+                            counter.textContent = remaining + ' karakter tersisa';
+                        });
+                    }
                 });
             </script>

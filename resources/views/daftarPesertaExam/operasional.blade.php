@@ -983,7 +983,7 @@
                             <th scope="col">Peserta Exam</th>
                             <th scope="col">Jadwal Pelaksanaan</th>
                             <th scope="col" class="text-center">Feedback</th>
-                            <th scope="col" class="text-end" style="min-width: 248px;">Aksi</th>
+                            <th scope="col" class="text-end" style="min-width: 310px;">Aksi</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
@@ -992,6 +992,8 @@
         </div>
     </div>
 </div>
+
+@include('partials.inixlatte-qr-modal')
 
 @push('js')
 <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
@@ -1004,6 +1006,7 @@
     // Lucide Icons (konsisten stroke-width 1.75)
     var ICON_USERS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
     var ICON_CALENDAR = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>';
+    var ICON_QR = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>';
     var ICON_EYE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>';
 
     function escapeHtml(text) {
@@ -1215,6 +1218,9 @@
                                 <button type="button" class="ops-act-secondary btn-set-tanggal" data-exam-id="${row.id}" title="Set Tanggal Pelaksanaan Exam">
                                     ${ICON_CALENDAR}<span>Tanggal</span>
                                 </button>
+                                <button type="button" class="ops-act-secondary btn-show-qr" data-exam-id="${row.id}" title="Tampilkan QR Code INIXLATTE">
+                                    ${ICON_QR}<span>QR</span>
+                                </button>
                                 <a href="/exam/${row.id}" class="ops-act-icon" title="Lihat Detail Exam" aria-label="Lihat Detail Exam">
                                     ${ICON_EYE}
                                 </a>
@@ -1368,6 +1374,13 @@
             $('#modalExamId').val('');
             $inputMulai.val('').removeAttr('min');
             $inputSelesai.val('').removeAttr('min');
+        });
+
+        $('#operasionalExamTable tbody').on('click', '.btn-show-qr', function () {
+            var examId = $(this).data('exam-id');
+            var row = operasionalRowsMap[examId];
+            if (!row || !row.qr_payload || !window.InixlatteQr) return;
+            window.InixlatteQr.openModal(row.qr_payload, 'penilaian_exam');
         });
 
         $('#operasionalExamTable tbody').on('click', '.btn-set-tanggal', function () {

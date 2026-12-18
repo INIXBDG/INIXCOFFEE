@@ -10,6 +10,7 @@ use App\Models\Peserta;
 use App\Models\registexam;
 use App\Models\Registrasi;
 use App\Models\RKM;
+use App\Services\InixlatteQrService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,8 +36,9 @@ class DaftarPesertaExamController extends Controller
 
         $exams = eksam::with([
             'materi:id,nama_materi',
+            'kodeeksam:kode_exam,nama_exam',
             'perusahaan:id,nama_perusahaan',
-            'rkm:id,materi_key,perusahaan_key,pax,sales_key,status',
+            'rkm:id,materi_key,perusahaan_key,pax,sales_key,status,tanggal_awal,tanggal_akhir,metode_kelas,exam',
             'rkm.materi:id,nama_materi',
             'rkm.perusahaan:id,nama_perusahaan',
             'approvalexam:id,id_exam,status,spv_sales,office_manager,technical_support',
@@ -79,7 +81,9 @@ class DaftarPesertaExamController extends Controller
             'aktif_hari_ini' => 0,
         ];
 
-        $rows = $exams->map(function (eksam $exam) use ($hariIni, $legacyCountByRkm, $firstExamIdByRkm, &$summary) {
+        $qrService = app(InixlatteQrService::class);
+
+        $rows = $exams->map(function (eksam $exam) use ($hariIni, $legacyCountByRkm, $firstExamIdByRkm, $qrService, &$summary) {
             $pax = max(0, (int) $exam->pax);
             $rkmPax = (int) ($exam->rkm?->pax ?? 0);
             $assigned = (int) ($exam->registexam_count ?? 0);
@@ -152,6 +156,7 @@ class DaftarPesertaExamController extends Controller
                 'has_schedule' => $hasSchedule,
                 'is_active_today' => $isActiveToday,
                 'needs_action' => $needsAction,
+                'qr_payload' => $qrService->buildForExam($exam),
             ];
         });
 

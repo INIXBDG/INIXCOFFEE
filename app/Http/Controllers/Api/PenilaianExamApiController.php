@@ -31,6 +31,7 @@ class PenilaianExamApiController extends Controller
             'exam.rkm.materi:id,nama_materi',
             'exam.rkm.perusahaan:id,nama_perusahaan',
             'exam.materi:id,nama_materi',
+            'exam.kodeeksam:kode_exam,nama_exam',
             'dokumentasiExam:id,id_registrasi,nama_exam,tanggal_pelaksanaan,jam_pelaksanaan',
             'penilaianExam:id,id_registexam',
         ])
@@ -84,11 +85,14 @@ class PenilaianExamApiController extends Controller
                     ?? ($reg->dokumentasiExam?->nama_exam
                         ?? (is_string($exam->getRawOriginal('materi')) ? $exam->getRawOriginal('materi') : 'Materi Exam')));
 
+            $namaExam = trim((string) ($exam->kodeeksam?->nama_exam ?? '')) ?: $namaMateri;
+
             $eligible[] = [
                 'id_registexam' => (int) $reg->id,
                 'id_exam' => (int) $exam->id,
                 'id_rkm' => (int) $rkm->id,
                 'kode_exam' => $exam->kode_exam ?: '-',
+                'nama_exam' => $namaExam,
                 'nama_materi' => $namaMateri,
                 'nama_perusahaan' => $rkm->perusahaan?->nama_perusahaan ?? '-',
                 'tanggal_mulai' => $exam->tanggal_mulai?->format('Y-m-d'),

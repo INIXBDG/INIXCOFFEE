@@ -22,6 +22,7 @@ use App\Http\Controllers\ForumSSOController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\IdeInovasiController;
 use App\Http\Controllers\IncomeStatementController;
+use App\Http\Controllers\InixlatteQrController;
 use App\Http\Controllers\InstructorDevelopmentController;
 use App\Http\Controllers\InvoiceRKMController;
 use App\Http\Controllers\izinTigaJamController;
@@ -398,6 +399,16 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/rekap-penilaian-exam', [RekapPenilaianExamController::class, 'indexRekap'])->name('exam.rekap-penilaian');
         Route::get('/rekap-penilaian-exam/data', [RekapPenilaianExamController::class, 'getRekapPenilaian'])->name('exam.rekap-penilaian.data');
     });
+
+    // QR Code INIXLATTE (Modal Index RKM & Mode Proyektor / Cetak untuk RKM & Exam)
+    Route::get('/inixlatte-qr/rkm-group', [InixlatteQrController::class, 'rkmGroupData'])
+        ->name('inixlatte.qr.rkm-group');
+    Route::get('/inixlatte-qr/rkm/{rkm}/{type?}', [InixlatteQrController::class, 'showRkm'])
+        ->whereNumber('rkm')
+        ->name('inixlatte.qr.rkm');
+    Route::get('/inixlatte-qr/exam/{exam}/{type?}', [InixlatteQrController::class, 'showExam'])
+        ->whereNumber('exam')
+        ->name('inixlatte.qr.exam');
 
     // =========================================================================
     // 7. FEEDBACK, KOMPLAIN & SURVEY KEPUASAN
