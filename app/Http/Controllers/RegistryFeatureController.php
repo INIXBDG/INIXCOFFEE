@@ -11,6 +11,8 @@ use Spatie\Permission\Models\Permission;
 use App\Models\Tickets;
 use App\Models\karyawan;
 use App\Notifications\RegistryFeatureNotification;
+use App\Services\TicketPicResolver;
+use App\Services\TicketTelegramService;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
 
 class RegistryFeatureController extends Controller
@@ -389,27 +391,72 @@ class RegistryFeatureController extends Controller
             }
         }
 
-        // Logika Pembaruan Status Ticket
+        // Logika Pembaruan Status Ticket & Sinkronisasi Telegram
         if ($tugas->ticket_id) {
-            $ticket = Tickets::where('id', $tugas->ticket_id)
-                                         ->orWhere('ticket_id', $tugas->ticket_id)
-                                         ->first();
-            if ($ticket) {
+            $ticket = $this->findLinkedTicket($tugas->ticket_id);
+            if ($ticket && !in_array($ticket->status, ['Selesai', 'Terkendala'], true)) {
                 $waktuMulai = \Carbon\Carbon::parse($request->tanggal_mulai);
-                $picName = auth()->user()->karyawan->nama_lengkap ?? auth()->user()->name;
+                $wasAlreadyInProgress = $ticket->status === 'Di Proses';
+                $picName = $this->resolveRegistryTicketPic($tugas, $ticket->pic);
 
-                $ticket->update([
-                    'penanganan' => 'Sedang Diperbaiki',
-                    'status' => 'Di Proses',
-                    'tanggal_response' => $waktuMulai->toDateString(),
-                    'jam_response' => $waktuMulai->toTimeString(),
-                    'pic' => $picName,
-                ]);
+                $updatePayload = [
+                    'penanganan' => $ticket->penanganan ?: 'Sedang Diperbaiki',
+                    'status'     => 'Di Proses',
+                    'pic'        => $picName,
+                ];
+
+                // Pertahankan waktu respons awal jika tiket sudah diterima sebelumnya (mis. via Telegram/Web)
+                if (empty($ticket->tanggal_response)) {
+                    $updatePayload['tanggal_response'] = $waktuMulai->toDateString();
+                }
+                if (empty($ticket->jam_response)) {
+                    $updatePayload['jam_response'] = $waktuMulai->toTimeString();
+                }
+
+                $ticket->update($updatePayload);
+
+                if (!$wasAlreadyInProgress) {
+                    $telegram = app(TicketTelegramService::class);
+                    $telegram->syncTicketMessage($ticket);
+                    $telegram->sendTicketStatusUpdate('accepted', $ticket, $picName);
+                }
             }
         }
 
         return redirect()->route('registry.index')
                          ->with('success', 'Tugas "' . $tugas->tugas . '" telah dimulai dan tiket diterima.');
+    }
+
+    private function findLinkedTicket(string|int $ticketRef): ?Tickets
+    {
+        $ref = trim((string) $ticketRef);
+        if ($ref === '') {
+            return null;
+        }
+
+        if (ctype_digit($ref)) {
+            return Tickets::where('id', (int) $ref)->orWhere('ticket_id', $ref)->first();
+        }
+
+        return Tickets::where('ticket_id', $ref)->first();
+    }
+
+    private function resolveRegistryTicketPic(RegistryFeature $tugas, ?string $existingPic = null): ?string
+    {
+        if ($existingPic !== null && trim($existingPic) !== '') {
+            return trim($existingPic);
+        }
+
+        $resolver = app(TicketPicResolver::class);
+        $pengerja = $tugas->relationLoaded('pengerja') ? $tugas->pengerja : $tugas->pengerja()->with('karyawan')->first();
+        if ($pengerja) {
+            $fromPengerja = $resolver->canonicalNameForUser($pengerja);
+            if ($fromPengerja !== null && trim($fromPengerja) !== '') {
+                return trim($fromPengerja);
+            }
+        }
+
+        return $resolver->canonicalNameForUser(auth()->user());
     }
 
     public function finishTask(Request $request, RegistryFeature $tugas)
@@ -454,31 +501,41 @@ class RegistryFeatureController extends Controller
 
         // Logika Pembaruan Ticket dan Webhook Telegram
         if ($tugas->ticket_id) {
-            $ticket = Tickets::where('id', $tugas->ticket_id)
-                                         ->orWhere('ticket_id', $tugas->ticket_id)
-                                         ->first();
-            if ($ticket) {
+            $ticket = $this->findLinkedTicket($tugas->ticket_id);
+            if ($ticket && !in_array($ticket->status, ['Selesai', 'Terkendala'], true)) {
                 $waktuAkhir = \Carbon\Carbon::parse($request->tanggal_akhir);
+                $picName = $this->resolveRegistryTicketPic($tugas, $ticket->pic);
 
-                $ticket->update([
-                    'status' => 'Selesai',
-                    'tanggal_selesai' => $waktuAkhir->toDateString(),
-                    'jam_selesai' => $waktuAkhir->toTimeString(),
+                $updatePayload = [
+                    'status'            => 'Selesai',
+                    'tanggal_selesai'   => $waktuAkhir->toDateString(),
+                    'jam_selesai'       => $waktuAkhir->toTimeString(),
                     'tingkat_kesulitan' => $request->kesulitan,
-                    'keterangan' => $request->keterangan,
-                    'penanganan' => $request->penanganan,
-                ]);
+                    'keterangan'        => $request->keterangan,
+                    'penanganan'        => $request->penanganan,
+                    'pic'               => $picName,
+                ];
+
+                if (empty($ticket->tanggal_response)) {
+                    $updatePayload['tanggal_response'] = $waktuAkhir->toDateString();
+                }
+                if (empty($ticket->jam_response)) {
+                    $updatePayload['jam_response'] = $waktuAkhir->toTimeString();
+                }
+
+                $ticket->update($updatePayload);
 
                 $pembuatTiket = User::whereHas('karyawan', function ($query) use ($ticket) {
-                    $query->where('nama_lengkap', $ticket->nama_karyawan);
+                    $query->whereRaw('LOWER(TRIM(nama_lengkap)) = ?', [strtolower(trim((string) $ticket->nama_karyawan))]);
                 })->first();
 
                 if ($pembuatTiket) {
                     \Illuminate\Support\Facades\Notification::send($pembuatTiket, new \App\Notifications\SurveyReminderNotification($ticket));
                 }
 
-                $picName = $ticket->pic ?? auth()->user()->karyawan->nama_lengkap ?? auth()->user()->name;
-                app(\App\Services\TicketTelegramService::class)->sendTicketStatusUpdate(
+                $telegram = app(TicketTelegramService::class);
+                $telegram->syncTicketMessage($ticket);
+                $telegram->sendTicketStatusUpdate(
                     'finished',
                     $ticket,
                     $picName,

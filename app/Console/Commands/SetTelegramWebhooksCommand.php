@@ -16,12 +16,16 @@ class SetTelegramWebhooksCommand extends Command
 
     private function httpOptions(): array
     {
-        return [
-            'curl' => [
-                CURLOPT_RESOLVE => ['api.telegram.org:443:149.154.166.110'],
-                CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-            ],
+        $curl = [
+            CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
         ];
+
+        $apiIp = trim((string) config('services.telegram.api_ip', ''));
+        if ($apiIp !== '') {
+            $curl[CURLOPT_RESOLVE] = ["api.telegram.org:443:{$apiIp}"];
+        }
+
+        return ['curl' => $curl];
     }
 
     public function handle(): int
@@ -168,6 +172,7 @@ class SetTelegramWebhooksCommand extends Command
 
             $result = $json['result'] ?? [];
             $this->line('  URL             : ' . ($result['url'] ?: '(kosong)'));
+            $this->line('  IP address      : ' . ($result['ip_address'] ?? '-'));
             $this->line('  Pending updates : ' . ($result['pending_update_count'] ?? 0));
             if (!empty($result['last_error_message'])) {
                 $this->warn('  Last error      : ' . $result['last_error_message']);

@@ -87,14 +87,58 @@
                                 <input type="time" class="form-control" name="jam_selesai" id="editJamSelesai">
                             </div>
                         </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="editItsmPic">Nama Penerima (PIC)</label>
+                            <input type="text" class="form-control" name="pic" id="editItsmPic" placeholder="Contoh: Ardhan, Stefan, Ravael">
+                        </div>
                         <button type="submit" class="btn btn-warning w-100 text-white">
-                            <i class="bi bi-save me-1"></i> Simpan Perubahan Waktu
+                            <i class="bi bi-save me-1"></i> Simpan Perubahan
                         </button>
                     </form>
                 </div>
             </div>
         </div>
     </div>
+
+    {{-- ===== MODAL PENERIMA TELEGRAM ITSM ===== --}}
+    @if (optional(auth()->user()->karyawan)->divisi === 'IT Service Management')
+    <div class="modal fade" id="telegramReceiversModal" tabindex="-1" aria-labelledby="telegramReceiversModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="telegramReceiversModalLabel">
+                        <i class="bi bi-telegram me-2 text-primary"></i>Daftar Penerima Ticketing Telegram (ITSM)
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info small mb-3">
+                        <strong>Info:</strong> Saat staf ITSM menekan tombol atau mengirim <code>/terima</code>, <code>/selesai</code>, atau <code>/tolak</code> di Telegram, nama PIC akan otomatis tercatat berdasarkan <strong>Telegram ID</strong> di bawah ini.
+                        Staf juga dapat mendaftar mandiri di grup Telegram ITSM dengan mengetik <code>/daftar &lt;username&gt;</code> atau cek ID dengan <code>/id</code>.
+                    </div>
+                    <div id="telegramReceiversFeedback" class="alert d-none py-2 small" role="alert"></div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle" id="telegramReceiversTable">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Karyawan</th>
+                                    <th>Username / Kode</th>
+                                    <th>Status</th>
+                                    <th style="width: 210px;">Telegram ID</th>
+                                    <th style="width: 180px;">Nama PIC</th>
+                                    <th style="width: 100px;">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="telegramReceiversBody">
+                                <tr><td colspan="6" class="text-center text-muted py-3">Memuat data...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    @endif
 
     <div class="modal fade" id="approveModal" tabindex="-1" aria-labelledby="approveModalLabel" aria-hidden="true">
         <div class="modal-dialog">
@@ -192,12 +236,15 @@
 
     <div class="row justify-content-center">
         <div class="col-md-12">
-            <div class="d-flex justify-content-end align-items-center">
+            <div class="d-flex justify-content-end align-items-center flex-wrap gap-2">
                 @if (optional(auth()->user()->karyawan)->divisi === 'IT Service Management')
-                    <a href="{{ route('surveyKepuasan.indexTable') }}" class="btn btn-md btn-outline-primary me-2"><i class="fa-solid fa-square-poll-vertical me-1"></i> Hasil Survey Kepuasan</a>
-                    <a href="{{ route('tickets.rekap') }}" class="btn btn-md btn-outline-primary mx-4"><i class="fa-solid fa-clipboard-list me-1"></i> Rekap</a>
+                    <button type="button" class="btn btn-md btn-outline-info" onclick="openTelegramReceiversModal()">
+                        <i class="bi bi-telegram me-1"></i> Penerima Telegram
+                    </button>
+                    <a href="{{ route('surveyKepuasan.indexTable') }}" class="btn btn-md btn-outline-primary"><i class="fa-solid fa-square-poll-vertical me-1"></i> Hasil Survey Kepuasan</a>
+                    <a href="{{ route('tickets.rekap') }}" class="btn btn-md btn-outline-primary"><i class="fa-solid fa-clipboard-list me-1"></i> Rekap</a>
                 @endif
-                <a href="{{ route('tickets.create') }}" class="btn btn-md click-primary mx-4" data-toggle="tooltip" data-placement="top" title="Tambah User"><img src="{{ asset('icon/plus.svg') }}" class="" width="30px"> Buat Ticket</a>
+                <a href="{{ route('tickets.create') }}" class="btn btn-md click-primary mx-2" data-toggle="tooltip" data-placement="top" title="Tambah User"><img src="{{ asset('icon/plus.svg') }}" class="" width="30px"> Buat Ticket</a>
             </div>
             <div class="card m-4">
                 <div class="card-body table-responsive">
@@ -414,42 +461,9 @@
                 {
                     "data": null,
                     "render": function(data, type, row) {
-                        var pic = "{{ auth()->user()->username }}";
-                        var divisi = "{{ auth()->user()->karyawan->divisi }}";
+                        var pic = @json(app(\App\Services\TicketPicResolver::class)->canonicalNameForUser(auth()->user()) ?? '');
+                        var divisi = @json(optional(auth()->user()->karyawan)->divisi ?? '');
                         var canDeleteTicket = @json(auth()->user()->jabatan === 'Koordinator ITSM' && optional(auth()->user()->karyawan)->divisi === 'IT Service Management');
-
-                        switch(pic.toLowerCase()) {
-                            case 'ardhan':
-                                pic = 'Ardhan';
-                                break;
-                            case 'naufal':
-                                pic = 'Naufal';
-                                break;
-                            case 'ferdi':
-                                pic = 'Ferdi';
-                                break;
-                            case 'donna':
-                                pic = 'Donna';
-                                break;
-                            case 'juliet':
-                                pic = 'Juli';
-                                break;
-                            case 'stepanusberkatsinaga':
-                                pic = 'Stefan';
-                                break;
-                            case 'sergiomosesriyanto':
-                                pic = 'Sergio';
-                                break;
-                            case 'vickyryandysaputra':
-                                pic = 'Vicky';
-                                break;
-                            case 'eggiherlambang':
-                                pic = 'Eggi';
-                                break;
-                            default:
-                                pic = '';
-                                break;
-                        }
 
                         // Simpan data di global map agar aman dari karakter khusus / quote
                         window.ticketDataMap = window.ticketDataMap || {};
@@ -459,8 +473,6 @@
                             actions += '<div class="dropdown">';
                             actions += '<button class="btn dropdown-toggle" type="button" id="dropdownMenuButton" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Actions</button>';
                             actions += '<div class="dropdown-menu" aria-labelledby="dropdownMenuButton">';
-                            var divisi = "{{ auth()->user()->karyawan->divisi }}";
-                            console.log(divisi);
                             if(data.status == 'Di Proses' && divisi == 'IT Service Management'){
                                 actions += '<button type="button" class="dropdown-item" onclick="openApproveModal(\'' + data.id + '\', \'' + pic + '\', \'' + data.row + '\')"><img src="{{ asset('icon/clipboard-primary.svg') }}" class=""> Kelola Tiket</button>';
                             }else if(data.status == 'Selesai' && divisi == 'IT Service Management' || data.status == 'Terkendala' && divisi == 'IT Service Management'){
@@ -600,8 +612,109 @@
         $('#editJamResponse').val(data.jam_response ? data.jam_response.substring(0, 5) : '');
         $('#editTanggalSelesai').val(data.tanggal_selesai || '');
         $('#editJamSelesai').val(data.jam_selesai ? data.jam_selesai.substring(0, 5) : '');
+        $('#editItsmPic').val(data.pic || '');
 
         $('#editItsmModal').modal('show');
+    }
+
+    function escapeHtmlTicket(str) {
+        return String(str === null || str === undefined ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function showReceiverFeedback(type, message) {
+        var $box = $('#telegramReceiversFeedback');
+        $box.removeClass('d-none alert-success alert-danger').addClass('alert-' + type).text(message);
+    }
+
+    function openTelegramReceiversModal() {
+        $('#telegramReceiversFeedback').addClass('d-none').text('');
+        $('#telegramReceiversBody').html('<tr><td colspan="6" class="text-center text-muted py-3">Memuat data...</td></tr>');
+        $('#telegramReceiversModal').modal('show');
+
+        $.ajax({
+            url: "{{ route('tickets.telegram-receivers.index') }}",
+            type: 'GET',
+            success: function(res) {
+                var rows = (res && res.data) ? res.data : [];
+                if (!rows.length) {
+                    $('#telegramReceiversBody').html('<tr><td colspan="6" class="text-center text-muted py-3">Tidak ada data staf ITSM aktif.</td></tr>');
+                    return;
+                }
+
+                var html = '';
+                rows.forEach(function(item) {
+                    var badge = item.is_registered
+                        ? '<span class="badge bg-success">Terdaftar</span>'
+                        : '<span class="badge bg-warning text-dark">Belum Terdaftar</span>';
+                    var usernameKode = [item.username || '-', item.kode_karyawan || '-'].join(' / ');
+                    html += '<tr data-karyawan-id="' + item.id + '">';
+                    html += '<td><div class="fw-semibold">' + escapeHtmlTicket(item.nama_lengkap) + '</div><div class="text-muted small">' + escapeHtmlTicket(item.jabatan || '-') + '</div></td>';
+                    html += '<td class="small">' + escapeHtmlTicket(usernameKode) + '</td>';
+                    html += '<td class="receiver-status-cell">' + badge + '</td>';
+                    html += '<td><input type="text" class="form-control form-control-sm receiver-tg-id" inputmode="numeric" placeholder="Contoh: 8019408343" value="' + escapeHtmlTicket(item.telegram_id || '') + '"></td>';
+                    html += '<td><input type="text" class="form-control form-control-sm receiver-pic-name" placeholder="' + escapeHtmlTicket(item.pic_name || '') + '" value="' + escapeHtmlTicket(item.telegram_pic_name || item.pic_name || '') + '"></td>';
+                    html += '<td><button type="button" class="btn btn-sm btn-primary w-100" onclick="saveTelegramReceiver(' + item.id + ', this)">Simpan</button></td>';
+                    html += '</tr>';
+                });
+                $('#telegramReceiversBody').html(html);
+            },
+            error: function() {
+                $('#telegramReceiversBody').html('<tr><td colspan="6" class="text-center text-danger py-3">Gagal memuat data penerima Telegram.</td></tr>');
+            }
+        });
+    }
+
+    function saveTelegramReceiver(karyawanId, btnEl) {
+        var $tr = $('tr[data-karyawan-id="' + karyawanId + '"]');
+        var telegramId = $.trim($tr.find('.receiver-tg-id').val());
+        var picName = $.trim($tr.find('.receiver-pic-name').val());
+        var $btn = $(btnEl);
+
+        $btn.prop('disabled', true).text('...');
+        $.ajax({
+            url: "{{ url('/tickets/telegram-receivers') }}/" + karyawanId,
+            type: 'POST',
+            data: {
+                _token: "{{ csrf_token() }}",
+                _method: 'PUT',
+                telegram_id: telegramId,
+                telegram_pic_name: picName
+            },
+            success: function(res) {
+                var registered = res && res.data && res.data.is_registered;
+                $tr.find('.receiver-status-cell').html(
+                    registered
+                        ? '<span class="badge bg-success">Terdaftar</span>'
+                        : '<span class="badge bg-warning text-dark">Belum Terdaftar</span>'
+                );
+                if (res && res.data && res.data.pic_name) {
+                    $tr.find('.receiver-pic-name').val(res.data.telegram_pic_name || res.data.pic_name);
+                }
+                showReceiverFeedback('success', (res && res.message) ? res.message : 'Berhasil disimpan.');
+            },
+            error: function(xhr) {
+                var msg = 'Gagal menyimpan data penerima Telegram.';
+                if (xhr.responseJSON) {
+                    if (xhr.responseJSON.errors) {
+                        var firstKey = Object.keys(xhr.responseJSON.errors)[0];
+                        if (firstKey && xhr.responseJSON.errors[firstKey].length) {
+                            msg = xhr.responseJSON.errors[firstKey][0];
+                        }
+                    } else if (xhr.responseJSON.message) {
+                        msg = xhr.responseJSON.message;
+                    }
+                }
+                showReceiverFeedback('danger', msg);
+            },
+            complete: function() {
+                $btn.prop('disabled', false).text('Simpan');
+            }
+        });
     }
 
     function openDetailModal(item) {

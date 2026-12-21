@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use App\Models\HariLibur;
+use App\Services\TicketPicResolver;
 
 class DashboardSLAController extends Controller
 {
@@ -207,60 +208,42 @@ class DashboardSLAController extends Controller
     {
         $dateRange = $this->validateAndParseDates($request);
 
-        $allPicMaps = [
-            'programmer' => [
-                'ardhan' => ['Ardhan'],
-                'donna' => ['Donna'],
-                'juliet' => ['Juli'],
-                'stepanusberkatsinaga' => ['Stefan', 'Stepanus Berkat Sinaga'],
-                'sergiomosesriyanto' => ['Sergio'],
-                'vickyryandysaputra' => ['Vicky'],
-            ],
-            'tech-support' => [
-                'eggiherlambang' => ['Eggi'],
-                'naufal' => ['Naufal'],
-                'ferdi' => ['Ferdi'],
-                'ardhan' => ['Ardhan'],
-            ],
-        ];
-
-        // Pilih mapping dan keperluan berdasarkan $team
-        $userToPicMap = $allPicMaps[$team] ?? [];
         $keperluan = ($team === 'programmer') ? '%Programming%' : '%Technical Support%';
+        $picResolver = app(TicketPicResolver::class);
 
-        $allUsernames = array_keys($userToPicMap);
+        $teamJabatans = ($team === 'programmer')
+            ? ['Programmer', 'Koordinator ITSM', 'Tim Digital', 'Project Administrator & Business Support']
+            : ['Technical Support', 'IT Service Management', 'Koordinator ITSM'];
 
-        // 2. Ambil data User beserta relasi Karyawan
-        $users = [];
-        if (!empty($allUsernames)) {
-            $users = User::query()
-                ->whereIn('username', $allUsernames, 'and', false)
-                ->with('karyawan')
-                ->get();
-        }
+        $karyawanTeam = karyawan::where('divisi', TicketPicResolver::ITSM_DIVISION)
+            ->whereIn('jabatan', $teamJabatans)
+            ->get();
 
-        // 3. Buat mapping (Username -> Nama Lengkap) dari tabel Users/Karyawan
-        $usernameToNamaLengkapMap = [];
-        foreach ($users as $user) {
-            $usernameToNamaLengkapMap[$user->username] = $user->karyawan->nama_lengkap ?? ($user->name ?? $user->username);
-        }
-
-        // 4. Bangun Array Query & Lookup Map untuk grouping
+        // Bangun Array Query & Lookup Map dinamis dari tabel karyawans + TicketPicResolver
+        // agar semua staf ITSM (lama & baru, termasuk variasi Stefan/Stephan/Stepanus) terhitung konsisten
         $picNamesForQuery = [];
         $picLookupMap = [];
 
-        foreach ($userToPicMap as $username => $picNamesArray) {
-            // Tentukan nama tampilan utama (Nama lengkap, atau fallback ke variasi nama pertama)
-            $displayName = $usernameToNamaLengkapMap[$username] ?? $picNamesArray[0];
+        foreach ($karyawanTeam as $karyawan) {
+            $displayName = trim((string) ($karyawan->nama_lengkap ?? ''))
+                ?: ($picResolver->canonicalNameForKaryawan($karyawan) ?? '');
+            if ($displayName === '') {
+                continue;
+            }
 
-            foreach ($picNamesArray as $picName) {
-                // Kumpulkan semua variasi nama untuk dimasukkan ke WhereIn Query
+            foreach ($picResolver->picAliasesForKaryawan($karyawan) as $picName) {
                 $picNamesForQuery[] = $picName;
-
-                // Petakan setiap variasi nama (lowercase) ke satu Nama Tampilan yang sama
-                // Contoh: 'stefan' -> 'Stepanus Berkat Sinaga' & 'stepanus berkat sinaga' -> 'Stepanus Berkat Sinaga'
                 $picLookupMap[strtolower($picName)] = $displayName;
             }
+        }
+
+        $picNamesForQuery = array_values(array_unique($picNamesForQuery));
+        if (empty($picNamesForQuery)) {
+            return response()->json([
+                'kpi' => [],
+                'ticket_details' => [],
+                'filters' => $dateRange['filters'],
+            ]);
         }
 
         // 5. Ambil Data Mentah dari database menggunakan array variasi nama

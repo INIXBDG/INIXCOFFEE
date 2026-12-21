@@ -61,6 +61,7 @@ return [
         'group_id'       => env('TELEGRAM_GROUP_ID'),
         'webhook_url'    => env('TELEGRAM_WEBHOOK_URL'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+        'api_ip'         => env('TELEGRAM_API_IP', '149.154.166.110'),
     ],
 
     'fonnte' => [
