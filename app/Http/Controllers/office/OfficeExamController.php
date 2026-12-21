@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\office;
 
+use App\Exports\ExportRekapExam;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
@@ -22,7 +24,7 @@ class OfficeExamController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View RekapExam', ['only' => ['indexRekap', 'rekapJson']]);
+        $this->middleware('permission:View RekapExam', ['only' => ['indexRekap', 'rekapJson', 'exportRekap']]);
     }
 
     public function indexOffice()
@@ -446,6 +448,25 @@ class OfficeExamController extends Controller
 
     public function rekapJson(Request $request)
     {
+        return response()->json($this->rekapData($request));
+    }
+
+    public function exportRekap(Request $request)
+    {
+        $request->validate([
+            'tahun' => 'nullable|integer|min:1|max:9999',
+            'bulan' => 'nullable|integer|between:1,12',
+            'triwulan' => 'nullable|integer|between:1,4',
+        ]);
+
+        return Excel::download(
+            new ExportRekapExam($this->rekapData($request)),
+            'Rekap_Exam_' . now()->format('Ymd_His') . '.xlsx'
+        );
+    }
+
+    private function rekapData(Request $request): array
+    {
         $query = DokumentasiExam::with([
             'registrasi',
             'registrasi.peserta',
@@ -610,7 +631,7 @@ class OfficeExamController extends Controller
 
         // ── Response JSON ─────────────────────────────────────────
 
-        return response()->json([
+        return [
             'filter' => [
                 'tahun'    => $request->tahun,
                 'triwulan' => $request->triwulan,
@@ -635,6 +656,6 @@ class OfficeExamController extends Controller
             'instansi'    => $instansi,
             'instruktur'  => $keberhasilanMengajar,
             'kategori'    => $kategori,
-        ]);
+        ];
     }
 }

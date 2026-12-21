@@ -19,7 +19,8 @@
       <option value="bulan">Bulan</option>
     </select>
     <select id="sel-sub" class="form-select form-select-sm" style="width:130px; display:none;"></select>
-    <button class="btn btn-sm btn-primary" onclick="loadData()">Tampilkan</button>
+    <button type="button" class="btn btn-sm btn-primary" onclick="loadData()">Tampilkan</button>
+    <button type="button" class="btn btn-sm btn-success" onclick="exportRekapExcel()">Export Excel</button>
   </div>
 
   {{-- Cards (klik untuk lihat detail) --}}
@@ -182,6 +183,7 @@
 
 <script>
 const URL_REKAP   = "{{ route('office.exam.rekap.json') }}";
+const URL_EXPORT  = @json(route('office.exam.rekap.export'));
 const ROW_H       = 44;    // tinggi per baris chart
 const MAX_VISIBLE = 10;    // batas sebelum scroll aktif
 const MAX_H       = MAX_VISIBLE * ROW_H + 60;
@@ -263,8 +265,8 @@ document.getElementById('sel-filter-type').addEventListener('change', function (
   }
 });
 
-// ── Load data ─────────────────────────────────────────────────
-function loadData() {
+// ── Filter untuk rekap dan export ─────────────────────────────
+function getRekapFilterParams() {
   const tahun  = document.getElementById('sel-tahun').value;
   const type   = document.getElementById('sel-filter-type').value;
   const subVal = document.getElementById('sel-sub').value;
@@ -273,6 +275,19 @@ function loadData() {
   if (tahun)                          params.append('tahun',    tahun);
   if (type === 'triwulan' && subVal)  params.append('triwulan', subVal);
   if (type === 'bulan'    && subVal)  params.append('bulan',    subVal);
+
+  return params;
+}
+
+function exportRekapExcel() {
+  const params = getRekapFilterParams();
+  const query = params.toString();
+  window.location.href = query ? `${URL_EXPORT}?${query}` : URL_EXPORT;
+}
+
+// ── Load data ─────────────────────────────────────────────────
+function loadData() {
+  const params = getRekapFilterParams();
 
   fetch(`${URL_REKAP}?${params}`)
     .then(r => r.json())
