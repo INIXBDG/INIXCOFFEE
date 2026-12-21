@@ -77,6 +77,8 @@ class karyawan extends Model
         'ttd',
         'cuti',
         'whatsapp',
+        'telegram_id',
+        'telegram_pic_name',
         'Telepon',
         'gaji',
         'tunjangan_jabatan',

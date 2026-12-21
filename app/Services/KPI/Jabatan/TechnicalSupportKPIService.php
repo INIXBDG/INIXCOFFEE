@@ -41,13 +41,8 @@ class TechnicalSupportKPIService
             return 0;
         }
 
-        $picNames = karyawan::whereIn('id', $idKaryawans)
-            ->pluck('nama_lengkap')
-            ->map(fn($nama) => explode(' ', trim($nama))[0] ?? '')
-            ->filter()
-            ->unique()
-            ->values()
-            ->toArray();
+        $picResolver = app(\App\Services\TicketPicResolver::class);
+        $picNames = $picResolver->picAliasesForKaryawanIds($idKaryawans);
 
         if (empty($picNames)) {
             return 0;
@@ -86,8 +81,11 @@ class TechnicalSupportKPIService
             if (!$karyawanData) {
                 return 0;
             }
-            $firstName = explode(' ', trim($karyawanData->nama_lengkap))[0] ?? '';
-            $ticketQuery->where('pic', $firstName);
+            $personAliases = $picResolver->picAliasesForKaryawan($karyawanData);
+            if (empty($personAliases)) {
+                return 0;
+            }
+            $ticketQuery->whereIn('pic', $personAliases);
         } else {
             $ticketQuery->whereIn('pic', $picNames);
         }
@@ -165,13 +163,7 @@ class TechnicalSupportKPIService
             ->pluck('id_karyawan')
             ->toArray();
 
-        $picNames = [];
-        if (!empty($idKaryawans)) {
-            $picNames = array_filter(array_map(
-                fn($nama) => explode(' ', trim($nama))[0] ?? '',
-                karyawan::whereIn('id', $idKaryawans)->pluck('nama_lengkap')->toArray()
-            ));
-        }
+        $picNames = app(\App\Services\TicketPicResolver::class)->picAliasesForKaryawanIds($idKaryawans);
 
         if (empty($picNames)) {
             return $this->getDefaultDetailResponse();

@@ -41,34 +41,17 @@ class ProgrammerKPIService
             return 0;
         }
 
-        $picNames = karyawan::whereIn('id', $idKaryawans)
-            ->pluck('nama_lengkap')
-            ->map(fn($nama) => explode(' ', trim($nama))[0] ?? '')
-            ->filter()
-            ->unique()
-            ->values()
-            ->toArray();
+        $picResolver = app(\App\Services\TicketPicResolver::class);
+        $normalizedPicNames = $picResolver->picAliasesForKaryawanIds($idKaryawans);
 
-        if (empty($picNames)) {
+        if (empty($normalizedPicNames)) {
             return 0;
         }
 
-        $normalizedPicNames = collect(array_map(function ($name) {
-            return match ($name) {
-                'Stepanus' => ['Stefan', 'Stepanus Berkat Sinaga'],
-                default => $name,
-            };
-        }, $picNames))->flatten()->toArray();
-
         $picFilter = $personId !== null
-            ? (function () use ($personId) {
+            ? (function () use ($personId, $picResolver) {
                 $karyawanData = karyawan::find($personId);
-                if (!$karyawanData) return null;
-                $firstName = explode(' ', trim($karyawanData->nama_lengkap))[0] ?? '';
-                return match ($firstName) {
-                    'Stepanus' => ['Stefan', 'Stepanus Berkat Sinaga'],
-                    default => $firstName,
-                };
+                return $karyawanData ? $picResolver->picAliasesForKaryawan($karyawanData) : null;
             })()
             : $normalizedPicNames;
 
@@ -173,22 +156,11 @@ class ProgrammerKPIService
             ->pluck('id_karyawan')
             ->toArray();
 
-        $picNames = [];
-        if (!empty($idKaryawans)) {
-            $picNames = array_filter(array_map(
-                fn($nama) => explode(' ', trim($nama))[0] ?? '',
-                karyawan::whereIn('id', $idKaryawans)->pluck('nama_lengkap')->toArray()
-            ));
-        }
+        $normalizedPicNames = app(\App\Services\TicketPicResolver::class)->picAliasesForKaryawanIds($idKaryawans);
 
-        if (empty($picNames)) {
+        if (empty($normalizedPicNames)) {
             return $this->getDefaultDetailResponse();
         }
-
-        $normalizedPicNames = collect(array_map(fn($name) => match ($name) {
-            'Stepanus' => ['Stefan', 'Stepanus Berkat Sinaga'],
-            default => $name
-        }, $picNames))->flatten()->toArray();
 
         $ticketsError = Tickets::select(
                 'id',
@@ -286,7 +258,7 @@ class ProgrammerKPIService
                     $ticketScores[$dateKey] = $skorError;
 
                     $kesulitan = trim((string) $ticket->tingkat_kesulitan) ?: 'Lainnya';
-                    $pic = trim((string) $ticket->pic) ?: '-';
+                    $pic = app(\App\Services\TicketPicResolver::class)->normalizePicLabel($ticket->pic);
 
                     $perKesulitan[$kesulitan] ??= ['kesulitan' => $kesulitan, 'jumlah' => 0, 'sum_jam' => 0, 'sum_skor' => 0, 'cepat' => 0];
                     $perKesulitan[$kesulitan]['jumlah']++;
@@ -471,13 +443,8 @@ class ProgrammerKPIService
             return 0;
         }
 
-        $picNames = karyawan::whereIn('id', $idKaryawans)
-            ->pluck('nama_lengkap')
-            ->map(fn($nama) => explode(' ', trim($nama))[0] ?? '')
-            ->filter()
-            ->unique()
-            ->values()
-            ->toArray();
+        $picResolver = app(\App\Services\TicketPicResolver::class);
+        $picNames = $picResolver->picAliasesForKaryawanIds($idKaryawans);
 
         if (empty($picNames)) {
             return 0;
@@ -505,14 +472,9 @@ class ProgrammerKPIService
         }
 
         $picFilter = $personId !== null
-            ? (function () use ($personId) {
+            ? (function () use ($personId, $picResolver) {
                 $karyawanData = karyawan::find($personId);
-                if (!$karyawanData) return null;
-                $firstName = explode(' ', trim($karyawanData->nama_lengkap))[0] ?? '';
-                return match ($firstName) {
-                    'Stepanus' => ['Stefan', 'Stepanus Berkat Sinaga'],
-                    default => $firstName,
-                };
+                return $karyawanData ? $picResolver->picAliasesForKaryawan($karyawanData) : null;
             })()
             : $picNames;
 
@@ -606,23 +568,15 @@ class ProgrammerKPIService
             ->pluck('id_karyawan')
             ->toArray();
 
-        $picNames = array_filter(array_map(
-            fn($n) => explode(' ', trim($n))[0] ?? '',
-            karyawan::whereIn('id', $idKaryawans)->pluck('nama_lengkap')->toArray()
-        ));
+        $normalizedPicNames = app(\App\Services\TicketPicResolver::class)->picAliasesForKaryawanIds($idKaryawans);
 
-        if (empty($picNames)) {
+        if (empty($normalizedPicNames)) {
             return array_merge($this->getDefaultDetailResponse(), [
                 'realisasi_persen' => 0, 'total_ticket' => 0, 'sla_met_count' => 0,
                 'average_resolution_hours' => 0, 'fastest_resolution' => 0, 'slowest_resolution' => 0,
                 'sla_rate_per_priority' => [], 'top_pic_performance' => [], 'monthly_ticket_count' => [],
             ]);
         }
-
-        $normalizedPicNames = collect(array_map(fn($name) => match ($name) {
-            'Stepanus' => ['Stefan', 'Stepanus Berkat Sinaga'],
-            default => $name
-        }, $picNames))->flatten()->toArray();
 
         $targetJabatanList = $details->pluck('jabatan')->unique()->toArray();
         $picJabatan = karyawan::whereIn('jabatan', $targetJabatanList)->pluck('jabatan')->unique()->toArray();
@@ -724,7 +678,7 @@ class ProgrammerKPIService
             if ($slaMet) $perPrioritas[$priority]['met']++;
             $perPrioritas[$priority]['sum_jam'] += $hours;
 
-            $pic = trim((string) $t->pic) ?: '-';
+            $pic = app(\App\Services\TicketPicResolver::class)->normalizePicLabel($t->pic);
             $perPic[$pic] ??= ['pic' => $pic, 'total' => 0, 'met' => 0, 'sum_jam' => 0];
             $perPic[$pic]['total']++;
             if ($slaMet) $perPic[$pic]['met']++;

@@ -6,6 +6,8 @@ use App\Models\karyawan;
 use App\Models\Tickets;
 use App\Models\User;
 use App\Notifications\TicketNotification;
+use App\Services\TicketPicResolver;
+use App\Services\TicketTelegramService;
 use Carbon\Carbon;
 use DateTime;
 use Google\Service\Sheets;
@@ -14,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
+use Illuminate\Validation\Rule;
 
 // use Google_Service_Sheets_ValueRange;
 class TicketController extends Controller
@@ -70,7 +73,7 @@ class TicketController extends Controller
             'kategori' => $request->kategori,
             'keperluan' => $request->keperluan,
             'detail_kendala' => $request->detail_kendala,
-            'timestamp' => $request->datetime,
+            'timestamp' => $request->datetime ?: now(),
             // nilai default lainnya tetap
         ]);
 
@@ -139,95 +142,21 @@ class TicketController extends Controller
         }
 
         // =========================================================================
-        // PENGIRIMAN LANGSUNG KE TELEGRAM DARI INIXCOFFEE
+        // PENGIRIMAN LANGSUNG KE TELEGRAM DARI INIXCOFFEE (HTML-escaped via Service)
         // =========================================================================
-        try {
-            $botToken = config('services.telegram.bot_token');
-            $groupId = config('services.telegram.group_id');
-
-            $telegramMessage = "🔔 *Ada Ticketing Masuk:*\n\n"
-                ."ID Tiket: `{$ticket->ticket_id}`\n"
-                ."Nama: {$ticket->nama_karyawan}\n"
-                ."Divisi: {$ticket->divisi}\n"
-                ."Kategori: {$ticket->kategori}\n"
-                ."Keperluan: {$ticket->keperluan}\n"
-                ."Kendala: {$ticket->detail_kendala}\n\n"
-                ."Silahkan klik tombol di bawah atau balas dengan `/terima {$ticket->ticket_id}`";
-
-            $response = Http::withOptions([
-                'curl' => [CURLOPT_RESOLVE => ['api.telegram.org:443:149.154.166.110'], CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]
-            ])->timeout(10)->post("https://api.telegram.org/bot{$botToken}/sendMessage", [
-                'chat_id' => $groupId,
-                'text' => $telegramMessage,
-                'parse_mode' => 'Markdown',
-                'reply_markup' => json_encode([
-                    'inline_keyboard' => [
-                        [
-                            ['text' => '✅ Terima', 'callback_data' => "accept:{$ticket->ticket_id}"],
-                            ['text' => '❌ Tolak', 'callback_data' => "reject:{$ticket->ticket_id}"],
-                        ],
-                        [
-                            ['text' => '🏁 Selesai', 'callback_data' => "finish:{$ticket->ticket_id}"],
-                        ],
-                    ],
-                ]),
-            ]);
-
-            if ($response->successful()) {
-                $resData = $response->json();
-                $messageId = $resData['result']['message_id'] ?? null;
-                if ($messageId) {
-                    $ticket->telegram_message_id = $messageId;
-                    $ticket->save();
-                }
-            }
-        } catch (\Exception $e) {
-            Log::error('Gagal mengirim tiket baru ke Telegram: '.$e->getMessage());
-        }
+        app(TicketTelegramService::class)->sendNewTicketNotification($ticket);
 
         return redirect()->route('tickets.index')->with('success', 'Tiket berhasil dibuat, akan segera diprovide. Terimakasih!');
     }
 
     private function notifyTelegram($action, $ticket, $pic = null, $keterangan = null)
     {
-        // =========================================================================
-        // PENGIRIMAN UPDATE STATUS LANGSUNG KE TELEGRAM DARI INIXCOFFEE
-        // =========================================================================
-        try {
-            $botToken = config('services.telegram.bot_token');
-            $groupId = config('services.telegram.group_id');
-
-            $picName = $pic ?? ($ticket->pic ?? '-');
-            $infoKeterangan = $keterangan ?? '-';
-
-            if ($action === 'accepted') {
-                $text = "✅ *TICKET DITERIMA*\n\n"
-                      ."ID: `{$ticket->ticket_id}`\n"
-                      ."PIC: {$picName}\n"
-                      .'Status: Sedang Diproses';
-            } elseif ($action === 'finished') {
-                $text = "🏁 *TICKET SELESAI*\n\n"
-                      ."ID: `{$ticket->ticket_id}`\n"
-                      ."PIC: {$picName}\n"
-                      ."Keterangan: {$infoKeterangan}\n"
-                      .'Status: Selesai';
-            } else {
-                $text = "🚫 *TICKET TERKENDALA / DITOLAK*\n\n"
-                      ."ID: `{$ticket->ticket_id}`\n"
-                      ."Keterangan: {$infoKeterangan}\n"
-                      .'Status: Dibatalkan / Terkendala';
-            }
-
-            Http::withOptions([
-                'curl' => [CURLOPT_RESOLVE => ['api.telegram.org:443:149.154.166.110'], CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]
-            ])->timeout(10)->post("https://api.telegram.org/bot{$botToken}/sendMessage", [
-                'chat_id' => $groupId,
-                'text' => $text,
-                'parse_mode' => 'Markdown',
-            ]);
-        } catch (\Exception $e) {
-            Log::error('Gagal kirim update ke Telegram: '.$e->getMessage());
-        }
+        app(TicketTelegramService::class)->sendTicketStatusUpdate(
+            (string) $action,
+            $ticket,
+            $pic,
+            $keterangan
+        );
     }
 
     public function index()
@@ -266,43 +195,66 @@ class TicketController extends Controller
         return view('ticket.create', compact('karyawan'));
     }
 
+    private function resolveTicketPic(Request $request, ?string $existingPic = null): ?string
+    {
+        $requested = trim((string) $request->input('pic', ''));
+        if ($requested !== '') {
+            return $requested;
+        }
+
+        if ($existingPic !== null && trim($existingPic) !== '') {
+            return trim($existingPic);
+        }
+
+        if (auth()->check()) {
+            $resolved = app(TicketPicResolver::class)->canonicalNameForUser(auth()->user());
+            if ($resolved !== null && trim($resolved) !== '') {
+                return trim($resolved);
+            }
+        }
+
+        return null;
+    }
+
     public function accept(Request $request, Tickets $ticket)
     {
-        $tanggal_response = $request->tanggal_response;
-        $jam_response = $request->jam_response;
-        // dd($request->all());
+        if (in_array($ticket->status, ['Di Proses', 'Selesai', 'Terkendala'], true)) {
+            $picInfo = $ticket->pic ? " oleh {$ticket->pic}" : '';
+            $conflictMessage = "Tiket {$ticket->ticket_id} sudah berstatus {$ticket->status}{$picInfo}.";
+
+            if ($request->from_internal || $request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'status' => 'conflict',
+                    'message' => $conflictMessage,
+                ], 409);
+            }
+
+            return redirect()->route('tickets.index')->with('error', $conflictMessage);
+        }
+
+        $tanggal_response = $request->tanggal_response ?: now()->format('Y-m-d');
+        $jam_response = $request->jam_response ?: now()->format('H:i:s');
+        $picName = $this->resolveTicketPic($request, $ticket->pic);
+
         $ticket->update([
             'penanganan' => 'Sedang Diperbaiki',
             'status' => 'Di Proses',
             'tanggal_response' => $tanggal_response,
             'jam_response' => $jam_response,
-            'pic' => $request->pic,
+            'pic' => $picName,
         ]);
 
-        $spreadsheetId = '1k_NRI52B-alnGVeLTGB8cecL3f1G-C7_WCVGnQQGe9Y';
-        $range = 'Form Responses 1!I'.$ticket->row.':M'.$ticket->row;
-        $values = [
-            [
-                $tanggal_response,
-                $jam_response,
-                $request->pic,
-                $ticket->penanganan,
-                $ticket->status,
-            ],
-        ];
+        $telegram = app(TicketTelegramService::class);
+        $telegram->syncTicketMessage($ticket);
+        $this->notifyTelegram('accepted', $ticket, $picName);
 
-        $message = "Ticket Sedang Ditangani Oleh:\n"
-            ."Nama Karyawan: {$request->pic}\n"
-            ."Divisi: IT Service Management\n"
-            ."Penanganan: Sedang Diperbaiki/Dicek\n"
-            ."Waktu Response: {$tanggal_response} {$jam_response}\n"
-            .'Mohon tunggu. Terimakasih!';
-
-        $this->notifyTelegram('accepted', $ticket, $request->pic);
         if ($request->from_internal || $request->expectsJson() || $request->is('api/*')) {
             return response()->json([
                 'status' => 'success',
-                'message' => 'Ticket processed via API',
+                'message' => $picName
+                    ? "Tiket {$ticket->ticket_id} diterima oleh {$picName}."
+                    : 'Ticket processed via API',
+                'pic' => $picName,
             ], 200);
         }
 
@@ -311,37 +263,42 @@ class TicketController extends Controller
 
     public function finish(Request $request, Tickets $ticket)
     {
-        // dd($request->all());
-        $tanggal_selesai = $request->tanggal_selesai;
-        $jam_selesai = $request->jam_selesai;
+        if (in_array($ticket->status, ['Selesai', 'Terkendala'], true)) {
+            $picInfo = $ticket->pic ? " oleh {$ticket->pic}" : '';
+            $conflictMessage = "Tiket {$ticket->ticket_id} sudah berstatus {$ticket->status}{$picInfo}.";
 
-        $ticket->update([
+            if ($request->from_internal || $request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'status' => 'conflict',
+                    'message' => $conflictMessage,
+                ], 409);
+            }
+
+            return redirect()->route('tickets.index')->with('error', $conflictMessage);
+        }
+
+        $tanggal_selesai = $request->tanggal_selesai ?: now()->format('Y-m-d');
+        $jam_selesai = $request->jam_selesai ?: now()->format('H:i:s');
+        $picName = $ticket->pic ? trim((string) $ticket->pic) : $this->resolveTicketPic($request);
+
+        $updatePayload = [
             'status' => 'Selesai',
             'penanganan' => $request->penanganan,
             'keterangan' => $request->keterangan,
             'tanggal_selesai' => $tanggal_selesai,
             'jam_selesai' => $jam_selesai,
             'tingkat_kesulitan' => $request->kesulitan,
-        ]);
-
-        $values = [
-            [
-                $ticket->penanganan,
-                $ticket->status,
-                $tanggal_selesai,
-                $jam_selesai,
-                $request->keterangan,
-                '',
-                '',
-                $ticket->tingkat_kesulitan,
-            ],
+            'pic' => $picName,
         ];
-        $message = "Ticket Sudah Selesai:\n"
-            ."Nama Karyawan: {$ticket->nama_karyawan}\n"
-            ."Divisi: {$ticket->divisi}\n"
-            ."Detail Kendala: {$ticket->detail_kendala}\n"
-            ."Waktu Selesai: {$tanggal_selesai} {$jam_selesai}\n"
-            .'Terimakasih!';
+
+        if (empty($ticket->tanggal_response)) {
+            $updatePayload['tanggal_response'] = $tanggal_selesai;
+        }
+        if (empty($ticket->jam_response)) {
+            $updatePayload['jam_response'] = $jam_selesai;
+        }
+
+        $ticket->update($updatePayload);
 
         $pembuatTiket = User::whereHas('karyawan', function ($query) use ($ticket) {
             $query->whereRaw('LOWER(TRIM(nama_lengkap)) = ?', [strtolower(trim($ticket->nama_karyawan))]);
@@ -351,11 +308,18 @@ class TicketController extends Controller
         if ($pembuatTiket) {
             NotificationFacade::send($pembuatTiket, new \App\Notifications\SurveyReminderNotification($ticket));
         }
+
+        $telegram = app(TicketTelegramService::class);
+        $telegram->syncTicketMessage($ticket);
         $this->notifyTelegram('finished', $ticket, $ticket->pic, $request->keterangan);
+
         if ($request->from_internal || $request->expectsJson() || $request->is('api/*')) {
             return response()->json([
                 'status' => 'success',
-                'message' => 'Ticket Finished via API',
+                'message' => $ticket->pic
+                    ? "Tiket {$ticket->ticket_id} diselesaikan oleh {$ticket->pic}."
+                    : 'Ticket Finished via API',
+                'pic' => $ticket->pic,
             ], 200);
         }
 
@@ -364,9 +328,23 @@ class TicketController extends Controller
 
     public function block(Request $request, Tickets $ticket)
     {
-        // dd($request->all());
-        $tanggal_selesai = $request->tanggal_selesai;
-        $jam_selesai = $request->jam_selesai;
+        if (in_array($ticket->status, ['Selesai', 'Terkendala'], true)) {
+            $picInfo = $ticket->pic ? " oleh {$ticket->pic}" : '';
+            $conflictMessage = "Tiket {$ticket->ticket_id} sudah berstatus {$ticket->status}{$picInfo}.";
+
+            if ($request->from_internal || $request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'status' => 'conflict',
+                    'message' => $conflictMessage,
+                ], 409);
+            }
+
+            return redirect()->route('tickets.index')->with('error', $conflictMessage);
+        }
+
+        $tanggal_selesai = $request->tanggal_selesai ?: now()->format('Y-m-d');
+        $jam_selesai = $request->jam_selesai ?: now()->format('H:i:s');
+        $picName = $ticket->pic ? trim((string) $ticket->pic) : $this->resolveTicketPic($request);
 
         $ticket->update([
             'status' => 'Terkendala',
@@ -374,34 +352,21 @@ class TicketController extends Controller
             'penanganan' => $request->penanganan,
             'tanggal_selesai' => $tanggal_selesai,
             'jam_selesai' => $jam_selesai,
+            'tingkat_kesulitan' => $request->kesulitan ?? $ticket->tingkat_kesulitan,
+            'pic' => $picName,
         ]);
 
-        $values = [
-            [
-                $ticket->penanganan,
-                $ticket->status,
-                $tanggal_selesai,
-                $jam_selesai,
-                $request->keterangan,
-                '',
-                '',
-                $ticket->kesulitan,
-            ],
-        ];
-        $message = "Ticket Terkendala:\n"
-            ."Nama Karyawan: {$ticket->nama_karyawan}\n"
-            ."Divisi: {$ticket->divisi}\n"
-            ."Detail Kendala: {$ticket->detail_kendala}\n"
-            ."Keterangan: {$request->keterangan}\n"
-            ."Waktu Selesai: {$tanggal_selesai} {$jam_selesai}\n"
-            .'Terimakasih!';
-
-        $this->notifyTelegram('rejected', $ticket, null, $request->keterangan);
+        $telegram = app(TicketTelegramService::class);
+        $telegram->syncTicketMessage($ticket);
+        $this->notifyTelegram('rejected', $ticket, $ticket->pic, $request->keterangan);
 
         if ($request->from_internal || $request->expectsJson() || $request->is('api/*')) {
             return response()->json([
                 'status' => 'success',
-                'message' => 'Ticket processed via API',
+                'message' => $ticket->pic
+                    ? "Tiket {$ticket->ticket_id} ditolak/terkendala oleh {$ticket->pic}."
+                    : 'Ticket processed via API',
+                'pic' => $ticket->pic,
             ], 200);
         }
 
@@ -467,81 +432,11 @@ class TicketController extends Controller
      */
     private function updateTelegramMessage(Tickets $ticket)
     {
-        try {
-            $botToken = config('services.telegram.bot_token');
-            $groupId = config('services.telegram.group_id');
-
-            if (!$botToken || !$groupId) {
-                return;
-            }
-
-            $telegramMessage = "🔔 *Ada Ticketing Masuk:*\n\n"
-                ."ID Tiket: `{$ticket->ticket_id}`\n"
-                ."Nama: {$ticket->nama_karyawan}\n"
-                ."Divisi: {$ticket->divisi}\n"
-                ."Kategori: {$ticket->kategori}\n"
-                ."Keperluan: {$ticket->keperluan}\n"
-                ."Kendala: {$ticket->detail_kendala}\n\n"
-                ."Silahkan klik tombol di bawah atau balas dengan `/terima {$ticket->ticket_id}`";
-
-            $replyMarkup = [
-                'inline_keyboard' => [
-                    [
-                        ['text' => '✅ Terima', 'callback_data' => "accept:{$ticket->ticket_id}"],
-                        ['text' => '❌ Tolak', 'callback_data' => "reject:{$ticket->ticket_id}"],
-                    ],
-                    [
-                        ['text' => '🏁 Selesai', 'callback_data' => "finish:{$ticket->ticket_id}"],
-                    ],
-                ],
-            ];
-
-            // 1. Jika ada telegram_message_id, edit pesan aslinya secara langsung
-            if ($ticket->telegram_message_id) {
-                $response = Http::withOptions([
-                    'curl' => [CURLOPT_RESOLVE => ['api.telegram.org:443:149.154.166.110'], CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]
-                ])->timeout(10)->post("https://api.telegram.org/bot{$botToken}/editMessageText", [
-                    'chat_id' => $groupId,
-                    'message_id' => (int) $ticket->telegram_message_id,
-                    'text' => $telegramMessage,
-                    'parse_mode' => 'Markdown',
-                    'reply_markup' => json_encode($replyMarkup),
-                ]);
-
-                if ($response->successful()) {
-                    return;
-                }
-
-                Log::warning('Gagal edit pesan Telegram asli, mengirim notifikasi pembaruan: '.$response->body());
-            }
-
-            // 2. Fallback: jika belum ada telegram_message_id (tiket lama) atau gagal edit (>48 jam), kirim pesan baru
-            $updateNotification = $telegramMessage;
-
-            $newMsgResponse = Http::withOptions([
-                'curl' => [CURLOPT_RESOLVE => ['api.telegram.org:443:149.154.166.110'], CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]
-            ])->timeout(10)->post("https://api.telegram.org/bot{$botToken}/sendMessage", [
-                'chat_id' => $groupId,
-                'text' => $updateNotification,
-                'parse_mode' => 'Markdown',
-                'reply_markup' => json_encode($replyMarkup),
-            ]);
-
-            if ($newMsgResponse->successful()) {
-                $newResData = $newMsgResponse->json();
-                $newMsgId = $newResData['result']['message_id'] ?? null;
-                if ($newMsgId && !$ticket->telegram_message_id) {
-                    $ticket->telegram_message_id = $newMsgId;
-                    $ticket->save();
-                }
-            }
-        } catch (\Exception $e) {
-            Log::error('Gagal update tiket ke Telegram: '.$e->getMessage());
-        }
+        app(TicketTelegramService::class)->syncTicketMessage($ticket, fallbackSendNew: true);
     }
 
     /**
-     * Edit waktu terima & waktu selesai oleh ITSM
+     * Edit waktu terima, waktu selesai, dan PIC oleh ITSM
      */
     public function editItsm(Request $request, Tickets $ticket)
     {
@@ -553,7 +448,7 @@ class TicketController extends Controller
             'jam_response'     => 'nullable|string',
             'tanggal_selesai'  => 'nullable|date',
             'jam_selesai'      => 'nullable|string',
-            'pic'              => 'nullable|string',
+            'pic'              => 'nullable|string|max:100',
         ]);
 
         $ticket->update([
@@ -561,10 +456,73 @@ class TicketController extends Controller
             'jam_response'     => $request->jam_response,
             'tanggal_selesai'  => $request->tanggal_selesai,
             'jam_selesai'      => $request->jam_selesai,
-            'pic'              => $request->pic ?? $ticket->pic,
+            'pic'              => $request->filled('pic') ? trim((string) $request->pic) : $ticket->pic,
         ]);
 
-        return redirect()->route('tickets.index')->with('success', 'Data waktu tiket berhasil diperbarui.');
+        return redirect()->route('tickets.index')->with('success', 'Data tiket berhasil diperbarui.');
+    }
+
+    /**
+     * Daftar staf ITSM aktif beserta status registrasi Telegram ID untuk halaman Ticketing.
+     */
+    public function telegramReceivers()
+    {
+        $divisi = optional(auth()->user()->karyawan)->divisi;
+        abort_unless($divisi === TicketPicResolver::ITSM_DIVISION, 403);
+
+        return response()->json([
+            'success' => true,
+            'data'    => app(TicketPicResolver::class)->itsmReceivers(),
+        ]);
+    }
+
+    /**
+     * Simpan / perbarui Telegram ID & nama panggilan PIC staf ITSM.
+     */
+    public function updateTelegramReceiver(Request $request, karyawan $karyawan)
+    {
+        $divisi = optional(auth()->user()->karyawan)->divisi;
+        abort_unless($divisi === TicketPicResolver::ITSM_DIVISION, 403);
+        abort_unless($karyawan->divisi === TicketPicResolver::ITSM_DIVISION, 403);
+
+        $validated = $request->validate([
+            'telegram_id'       => [
+                'nullable',
+                'string',
+                'regex:/^\d{5,20}$/',
+                Rule::unique('karyawans', 'telegram_id')->ignore($karyawan->id),
+            ],
+            'telegram_pic_name' => 'nullable|string|max:100',
+        ], [
+            'telegram_id.regex'  => 'Telegram ID harus berupa angka 5–20 digit.',
+            'telegram_id.unique' => 'Telegram ID tersebut sudah terdaftar pada karyawan lain.',
+        ]);
+
+        $telegramId = isset($validated['telegram_id']) && trim($validated['telegram_id']) !== ''
+            ? trim($validated['telegram_id'])
+            : null;
+        $picName = isset($validated['telegram_pic_name']) && trim($validated['telegram_pic_name']) !== ''
+            ? trim($validated['telegram_pic_name'])
+            : null;
+
+        $karyawan->update([
+            'telegram_id'       => $telegramId,
+            'telegram_pic_name' => $picName,
+        ]);
+
+        $resolver = app(TicketPicResolver::class);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Data penerima Telegram untuk {$karyawan->nama_lengkap} berhasil disimpan.",
+            'data'    => [
+                'id'                => $karyawan->id,
+                'telegram_id'       => $karyawan->telegram_id,
+                'telegram_pic_name' => $karyawan->telegram_pic_name,
+                'pic_name'          => $resolver->canonicalNameForKaryawan($karyawan),
+                'is_registered'     => !empty($karyawan->telegram_id),
+            ],
+        ]);
     }
 
     public function show(Tickets $ticket)
@@ -605,17 +563,19 @@ class TicketController extends Controller
             'full_payload' => $request->all(),
         ]);
 
-        $ticket = Tickets::where('ticket_id', $request->ticket_id)->first();
+        $ticketId = trim((string) $request->ticket_id);
+        $ticket = Tickets::where('ticket_id', $ticketId)->first();
         if (!$ticket) {
-            return response()->json(['message' => 'Tiket tidak ditemukan'], 404);
+            return response()->json(['message' => "Tiket {$ticketId} tidak ditemukan."], 404);
         }
 
         $action = $request->action;
+        $picName = trim((string) $request->pic_name);
 
         // --- LOGIC ACCEPT ---
         if ($action === 'accept') {
             $fakeRequest = new Request([
-                'pic' => $request->pic_name,
+                'pic' => $picName,
                 'tanggal_response' => now()->format('Y-m-d'),
                 'jam_response' => now()->format('H:i:s'),
                 'from_internal' => true,
@@ -627,8 +587,9 @@ class TicketController extends Controller
         // --- LOGIC FINISH ---
         if ($action === 'finish') {
             $fakeRequest = new Request([
+                'pic' => $picName,
                 'penanganan' => 'Selesai via Telegram',
-                'keterangan' => $request->keterangan ?? 'Selesai',
+                'keterangan' => trim((string) ($request->keterangan ?? '')) ?: 'Selesai',
                 'kesulitan' => 'Normal',
                 'tanggal_selesai' => now()->format('Y-m-d'),
                 'jam_selesai' => now()->format('H:i:s'),
@@ -640,9 +601,16 @@ class TicketController extends Controller
 
         // --- LOGIC REJECT (BLOCK) ---
         if ($action === 'reject') {
+            $customKeterangan = trim((string) ($request->keterangan ?? ''));
+            $defaultKeterangan = 'Dibatalkan oleh '.($picName !== '' ? $picName : 'IT');
+            $finalKeterangan = ($customKeterangan !== '' && $customKeterangan !== 'Ditolak via Telegram')
+                ? $customKeterangan
+                : $defaultKeterangan;
+
             $fakeRequest = new Request([
+                'pic' => $picName,
                 'penanganan' => 'Terkendala/Ditolak via Telegram',
-                'keterangan' => 'Dibatalkan oleh '.($request->pic_name ?? 'IT'),
+                'keterangan' => $finalKeterangan,
                 'tanggal_selesai' => now()->format('Y-m-d'),
                 'jam_selesai' => now()->format('H:i:s'),
                 'from_internal' => true,
@@ -716,10 +684,15 @@ class TicketController extends Controller
             default    => [$anchor->copy()->startOfMonth(), $anchor->copy()->endOfMonth()],
         };
 
-        // Filter global (divisi, kategori, pic) - hanya yang terisi
-        $filters = array_filter($request->only(['divisi', 'kategori', 'pic']), fn ($v) => $v !== null && $v !== '');
+        $picResolver = app(TicketPicResolver::class);
+
+        // Filter global (divisi, kategori) + filter PIC yang mencakup seluruh variasi nama historis
+        $filters = array_filter($request->only(['divisi', 'kategori']), fn ($v) => $v !== null && $v !== '');
+        $picFilter = trim((string) $request->input('pic', ''));
+        $picFilterAliases = $picFilter !== '' ? $picResolver->aliasesForPicLabel($picFilter) : [];
 
         $tickets = Tickets::where($filters)
+            ->when(!empty($picFilterAliases), fn ($q) => $q->whereIn('pic', $picFilterAliases))
             ->whereBetween('timestamp', [$start, $end])
             ->get([
                 'ticket_id', 'timestamp', 'kategori', 'detail_kendala', 'pic', 'penanganan',
@@ -766,8 +739,8 @@ class TicketController extends Controller
             $katKey = $t->kategori ?: 'Lainnya';
             $kategori[$katKey] = ($kategori[$katKey] ?? 0) + 1;
 
-            // PIC
-            $picKey = $t->pic ?: 'Belum ada PIC';
+            // PIC (dinormalisasi agar variasi nama lama & baru digabung ke 1 orang)
+            $picKey = $picResolver->normalizePicLabel($t->pic, 'Belum ada PIC');
             $perPic[$picKey] ??= ['pic' => $picKey, 'total' => 0, 'selesai' => 0, 'res' => []];
             $perPic[$picKey]['total']++;
             if ($done) {
@@ -845,6 +818,7 @@ class TicketController extends Controller
         $lastMonth  = $end->copy()->startOfMonth();
         $trendStart = $lastMonth->copy()->subMonths($periode === 'tahunan' ? 11 : 5);
         $trendRaw   = Tickets::where($filters)
+            ->when(!empty($picFilterAliases), fn ($q) => $q->whereIn('pic', $picFilterAliases))
             ->whereBetween('timestamp', [$trendStart, $end->copy()->endOfMonth()])
             ->selectRaw("DATE_FORMAT(`timestamp`, '%Y-%m') as bulan, COUNT(*) as total, SUM(status = ?) as selesai", [$statusDone])
             ->groupBy('bulan')
@@ -872,7 +846,14 @@ class TicketController extends Controller
             'filters' => [
                 'divisi'   => Tickets::whereNotNull('divisi')->distinct()->orderBy('divisi')->pluck('divisi'),
                 'kategori' => Tickets::whereNotNull('kategori')->distinct()->orderBy('kategori')->pluck('kategori'),
-                'pic'      => Tickets::whereNotNull('pic')->distinct()->orderBy('pic')->pluck('pic'),
+                'pic'      => Tickets::whereNotNull('pic')
+                    ->where('pic', '!=', '')
+                    ->distinct()
+                    ->pluck('pic')
+                    ->map(fn ($p) => $picResolver->normalizePicLabel($p))
+                    ->unique()
+                    ->sort()
+                    ->values(),
             ],
             'status'       => $statusOut,
             'open_tickets' => array_slice($open, 0, 20),
