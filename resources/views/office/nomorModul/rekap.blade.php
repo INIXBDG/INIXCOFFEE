@@ -32,8 +32,9 @@
                             <option value="">Pilih...</option>
                         </select>
                     </div>
-                    <div class="col-md-3 d-flex">
-                        <button class="btn btn-primary w-100" onclick="loadRekap()">Tampilkan</button>
+                    <div class="col-md-3 d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-primary flex-fill" onclick="loadRekap()">Tampilkan</button>
+                        <button type="button" class="btn btn-success flex-fill" onclick="exportRekapExcel()">Export Excel</button>
                     </div>
                 </div>
             </div>
@@ -180,6 +181,7 @@
     
     <script>
         const URL_REKAP = "{{ route('office.modul.rekap.json') }}";
+        const URL_EXPORT = @json(route('office.modul.rekap.export'));
         const PER_PAGE = 20;
         const CHART_TOP_N = 15;
 
@@ -397,7 +399,7 @@
             });
         }
 
-        function loadRekap() {
+        function getRekapFilterParams() {
             const params = new URLSearchParams();
             const tahun = document.getElementById('filter-tahun').value;
             const tipe = document.getElementById('filter-tipe').value;
@@ -406,6 +408,18 @@
             if (tahun) params.append('tahun', tahun);
             if (tipe === 'bulan' && sub) params.append('bulan', sub);
             if (tipe === 'triwulan' && sub) params.append('triwulan', sub);
+
+            return params;
+        }
+
+        function exportRekapExcel() {
+            const params = getRekapFilterParams();
+            const query = params.toString();
+            window.location.href = query ? `${URL_EXPORT}?${query}` : URL_EXPORT;
+        }
+
+        function loadRekap() {
+            const params = getRekapFilterParams();
 
             fetch(`${URL_REKAP}?${params.toString()}`)
                 .then((response) => response.json())

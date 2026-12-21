@@ -201,6 +201,7 @@ Route::prefix('office')->group(function () {
         Route::post('/update-bundling', [OfficeExamController::class, 'updateBundling'])->name('updateBundling');
         Route::get('/rekap', [OfficeExamController::class, 'indexRekap'])->name('rekap.index');
         Route::get('/rekap/json', [OfficeExamController::class, 'rekapJson'])->name('rekap.json');
+        Route::get('/rekap/export', [OfficeExamController::class, 'exportRekap'])->name('rekap.export');
         Route::get('/{year}/{month}', [OfficeExamController::class, 'showExamMonth'])->where(['year' => '[0-9]+', 'month' => '[0-9]+'])->name('month');
     });
 
@@ -318,6 +319,7 @@ Route::prefix('office')->name('office.')->group(function () {
         Route::put('/download/excel/{id}/peserta', [ModulController::class, 'excelPeserta'])->name('modul.download.excel.peserta');
 
         Route::get('/rekap/json', [ModulController::class, 'rekapJson'])->name('modul.rekap.json');
+        Route::get('/rekap/export', [ModulController::class, 'exportRekap'])->name('modul.rekap.export');
         Route::get('/rekap', [ModulController::class, 'rekapIndex'])->name('modul.rekap');
     });
 
