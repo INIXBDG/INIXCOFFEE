@@ -290,6 +290,8 @@ class KelengkapanDataController extends Controller
             return response()->json(['message' => 'Tidak ada data yang terbaca. Isi data mulai baris 4.'], 422);
         }
 
+        $hasil = $this->tandaiDuplikat($hasil);
+
         $token = (string) Str::uuid();
         Cache::put($this->kunciCache($token), $hasil, now()->addMinutes(self::CACHE_MENIT));
 
@@ -556,9 +558,14 @@ class KelengkapanDataController extends Controller
         $baris['beda_sales'] = $bedaSales;
         $baris['ada_alasan_lain'] = count($tinjau) > ($bedaSales ? 1 : 0);
         $baris['id_sales_prospek'] = $target['id_sales'];
+        $baris['alasan_tinjau'] = $tinjau;
+        $baris['alasan'] = $tinjau;
+        $baris['status'] = !empty($tinjau) ? 'tinjau' : 'siap';
 
-        $baris['alasan'] = array_merge($duplikat, $tinjau);
-        $baris['status'] = !empty($duplikat) ? 'duplikat' : (!empty($tinjau) ? 'tinjau' : 'siap');
+        if (!isset($terlihat[$target['id_rkm']])) {
+            $berjalan[$target['id_rkm']] = ($berjalan[$target['id_rkm']] ?? 0) + $total;
+            $terlihat[$target['id_rkm']] = $no;
+        }
 
         $berjalan[$target['id_rkm']] = ($berjalan[$target['id_rkm']] ?? 0) + ($baris['status'] === 'duplikat' ? 0 : $total);
 
@@ -580,6 +587,29 @@ class KelengkapanDataController extends Controller
         ]);
 
         return $baris;
+    }
+
+    private function tandaiDuplikat(array $rows): array
+    {
+        $ids = collect($rows)->pluck('data.id_rkm')->filter()->unique()->all();
+        $adaPa = perhitunganNetSales::whereIn('id_rkm', $ids)->whereNull('deleted_at')->pluck('id_rkm')->flip();
+        $pemilik = [];
+
+        foreach ($rows as $i => $b) {
+            if (empty($b['data'])) continue;
+
+            $id = $b['data']['id_rkm'];
+            $ganda = [];
+            if (isset($pemilik[$id])) $ganda[] = "PA sudah ada: training ini sudah dipakai baris {$pemilik[$id]}.";
+            if ($adaPa->has($id)) $ganda[] = 'PA sudah ada di sistem untuk training ini.';
+            $pemilik[$id] = $pemilik[$id] ?? $b['no'];
+
+            $tinjau = $b['alasan_tinjau'] ?? [];
+            $rows[$i]['alasan'] = array_merge($ganda, $tinjau);
+            $rows[$i]['status'] = $ganda ? 'duplikat' : ($tinjau ? 'tinjau' : 'siap');
+        }
+
+        return $rows;
     }
 
     /**
@@ -685,10 +715,12 @@ class KelengkapanDataController extends Controller
             );
 
             $rows[$idx] = $baru;
+            $rows = $this->tandaiDuplikat($rows);
             Cache::put($kunci, $rows, now()->addMinutes(self::CACHE_MENIT));
 
             return response()->json([
-                'baris'     => $this->untukKlien($baru),
+                'baris'     => $this->untukKlien($rows[$idx]),
+                'semua'     => collect($rows)->map(fn ($b) => $this->untukKlien($b))->values(),
                 'ringkasan' => array_merge(
                     ['siap' => 0, 'duplikat' => 0, 'tinjau' => 0, 'gagal' => 0],
                     collect($rows)->countBy('status')->all()
@@ -733,7 +765,9 @@ class KelengkapanDataController extends Controller
                         break;
 
                     case 'duplikat':
-                        $aksi === 'tambah' ? $rencana[] = [$b, true, null, false] : $dilewati++;
+                        $aksi === 'tambah' && ($k['konfirmasi'] ?? false) === true
+                            ? $rencana[] = [$b, true, null, false]
+                            : $dilewati++;
                         break;
 
                     case 'tinjau':
@@ -770,13 +804,21 @@ class KelengkapanDataController extends Controller
             $diimpor = 0;
             $totalDipotong = 0.0;
             try {
-                DB::transaction(function () use ($rencana, &$diimpor, &$totalDipotong) {
+                DB::transaction(function () use ($rencana, &$diimpor, &$totalDipotong, &$dilewati) {
+                    $terpakai = [];
                     foreach ($rencana as [$b, $potong, $alasan, $dariProspek]) {
+                        $id = $b['data']['id_rkm'];
+                        if ($b['status'] !== 'duplikat' && (isset($terpakai[$id])
+                            || perhitunganNetSales::where('id_rkm', $id)->whereNull('deleted_at')->lockForUpdate()->exists())) {
+                            $dilewati++;
+                            continue;
+                        }
                         try {
                             $this->simpanPA($b['data'], $potong, $alasan, $dariProspek);
                         } catch (\Throwable $e) {
                             throw new \RuntimeException("Baris {$b['no']}: " . $e->getMessage(), 0, $e);
                         }
+                        $terpakai[$id] = true;
                         $diimpor++;
                         if ($potong) $totalDipotong += $b['data']['total'];
                     }
@@ -1812,6 +1854,30 @@ class KelengkapanDataController extends Controller
             ->sortByDesc('skor')->take($limit)->values()->all();
     }
 
+    private function susunSaran(array $butuh, string $namaPerusahaan, string $namaMateri, array $idP, array $idM, ?string $mulai, bool $pakaiRkm = false): array
+    {
+        $kandP = $idP ? array_fill_keys($idP, 100) : $this->kandidatSkor($this->rekomendasi($namaPerusahaan, 'perusahaan', 3));
+        $kandM = $idM ? array_fill_keys($idM, 100) : $this->kandidatSkor($this->rekomendasi($namaMateri, 'materi', 3));
+
+        $rkm = collect($this->saranRkm($kandP, $kandM, $mulai, 3))
+            ->map(fn ($x) => $x + ['mode' => 'rkm', 'id_rkm' => $x['id']]);
+        $peluang = collect($this->saranPeluang($kandP, $kandM, $mulai, 3));
+        $peta = Peluang::whereIn('id', $peluang->pluck('id'))->pluck('id_rkm', 'id');
+        $peluang = $peluang
+            ->map(fn ($x) => $x + ['mode' => 'peluang', 'id_rkm' => $peta[$x['id']] ?? null])
+            ->filter(fn ($x) => $x['id_rkm']);
+
+        $daftar = $rkm->concat($peluang)->sortByDesc('skor')->values();
+        $adaPa = perhitunganNetSales::whereIn('id_rkm', $daftar->pluck('id_rkm'))->whereNull('deleted_at')->pluck('id_rkm')->flip();
+
+        return [
+            'butuh'      => $butuh,
+            'perusahaan' => $butuh['perusahaan'] ? $this->rekomendasi($namaPerusahaan, 'perusahaan') : [],
+            'materi'     => $butuh['materi'] ? $this->rekomendasi($namaMateri, 'materi') : [],
+            'peluang'    => $daftar->map(fn ($x) => $x + ['ada_pa' => $adaPa->has($x['id_rkm'])])->all(),
+        ];
+    }
+
     public function cariRkm(Request $request)
     {
         $q = trim((string) $request->query('q', ''));
@@ -1820,48 +1886,42 @@ class KelengkapanDataController extends Controller
             return response()->json(['results' => [], 'pagination' => ['more' => false]]);
         }
 
-        $query = RKM::select('id', 'perusahaan_key', 'materi_key', 'tanggal_awal', 'tanggal_akhir', 'sales_key')
-            ->with(['perusahaan:id,nama_perusahaan', 'materi:id,nama_materi']);
+        $idP = $q !== '' ? Perusahaan::where('nama_perusahaan', 'like', "%{$q}%")->limit(200)->pluck('id') : collect();
+        $idM = $q !== '' ? Materi::where('nama_materi', 'like', "%{$q}%")->limit(200)->pluck('id') : collect();
 
-        if ($q !== '') {
-            $idP = Perusahaan::where('nama_perusahaan', 'like', "%{$q}%")->limit(200)->pluck('id');
-            $idM = Materi::where('nama_materi', 'like', "%{$q}%")->limit(200)->pluck('id');
+        $saring = function ($query, string $kp, string $km, string $ks) use ($q, $idP, $idM) {
+            if ($q === '') return $query;
 
-            $query->where(function ($w) use ($q, $idP, $idM) {
-                $w->whereIn('perusahaan_key', $idP)
-                  ->orWhereIn('materi_key', $idM)
-                  ->orWhere('sales_key', 'like', "{$q}%");
+            return $query->where(function ($w) use ($q, $idP, $idM, $kp, $km, $ks) {
+                $w->whereIn($kp, $idP)->orWhereIn($km, $idM)->orWhere($ks, 'like', "{$q}%");
                 if (ctype_digit($q)) $w->orWhere('id', (int) $q);
             });
-        }
+        };
 
-        $hal = $query->orderByDesc('tanggal_awal')->orderByDesc('id')->simplePaginate(20);
+        $rkm = $saring(RKM::with(['perusahaan:id,nama_perusahaan', 'materi:id,nama_materi']), 'perusahaan_key', 'materi_key', 'sales_key')
+            ->orderByDesc('tanggal_awal')->orderByDesc('id')->simplePaginate(10);
+
+        $peluang = $saring(Peluang::with(['perusahaan:id,nama_perusahaan', 'materiRelation:id,nama_materi'])
+            ->whereNotNull('id_rkm')->whereNull('deleted_at')
+            ->where(fn ($w) => $w->whereNull('tahap')->orWhere('tahap', '!=', 'lost')), 'id_contact', 'materi', 'id_sales')
+            ->orderByDesc('periode_mulai')->orderByDesc('id')->simplePaginate(10);
+
+        $teks = fn ($p, $m, $a, $z, $s) => ($p ?? '-') . ' | ' . ($m ?? '-') . ' | '
+            . substr((string) $a, 0, 10) . ' s/d ' . substr((string) $z, 0, 10) . ' | Sales ' . ($s ?? '-');
+
+        $hasil = $rkm->getCollection()->map(fn ($r) => [
+            'id' => 'rkm:' . $r->id, 'mode' => 'rkm', 'id_rkm' => $r->id,
+            'text' => $teks($r->perusahaan->nama_perusahaan ?? null, $r->materi->nama_materi ?? null, $r->tanggal_awal, $r->tanggal_akhir, $r->sales_key),
+        ])->concat($peluang->getCollection()->map(fn ($p) => [
+            'id' => 'peluang:' . $p->id, 'mode' => 'peluang', 'id_rkm' => $p->id_rkm,
+            'text' => $teks($p->perusahaan->nama_perusahaan ?? null, $p->materiRelation->nama_materi ?? null, $p->periode_mulai, $p->periode_selesai, $p->id_sales),
+        ]));
+
+        $adaPa = perhitunganNetSales::whereIn('id_rkm', $hasil->pluck('id_rkm'))->whereNull('deleted_at')->pluck('id_rkm')->flip();
 
         return response()->json([
-            'results' => $hal->getCollection()->map(fn ($r) => [
-                'id'   => $r->id,
-                'text' => ($r->perusahaan->nama_perusahaan ?? '-') . ' | '
-                    . ($r->materi->nama_materi ?? '-') . ' | '
-                    . substr((string) $r->tanggal_awal, 0, 10) . ' s/d ' . substr((string) $r->tanggal_akhir, 0, 10)
-                    . ' | Sales ' . ($r->sales_key ?? '-'),
-            ])->values(),
-            'pagination' => ['more' => $hal->hasMorePages()],
+            'results'    => $hasil->map(fn ($x) => $x + ['ada_pa' => $adaPa->has($x['id_rkm'])])->values(),
+            'pagination' => ['more' => $rkm->hasMorePages() || $peluang->hasMorePages()],
         ]);
-    }
-
-    private function susunSaran(array $butuh, string $namaPerusahaan, string $namaMateri, array $idP, array $idM, ?string $mulai, bool $pakaiRkm = false): array
-    {
-        $kandP = $idP ? array_fill_keys($idP, 100) : $this->kandidatSkor($this->rekomendasi($namaPerusahaan, 'perusahaan', 3));
-        $kandM = $idM ? array_fill_keys($idM, 100) : $this->kandidatSkor($this->rekomendasi($namaMateri, 'materi', 3));
-
-        return [
-            'butuh'      => $butuh,
-            'mode'       => $pakaiRkm ? 'rkm' : 'peluang',
-            'perusahaan' => $butuh['perusahaan'] ? $this->rekomendasi($namaPerusahaan, 'perusahaan') : [],
-            'materi'     => $butuh['materi'] ? $this->rekomendasi($namaMateri, 'materi') : [],
-            'peluang'    => $pakaiRkm
-                ? $this->saranRkm($kandP, $kandM, $mulai)
-                : $this->saranPeluang($kandP, $kandM, $mulai),
-        ];
     }
 }
