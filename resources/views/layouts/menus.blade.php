@@ -348,7 +348,7 @@
                             'performance' => true,
                             'education' => $user ? $user->can('Fitur Menu Education') : false,
                             'office' => $user ? $user->can('Fitur Menu Office') : false,
-                            'crm' => $user ? $user->can('Fitur CRM') : false,
+                            'crm' => $user ? ($user->can('Fitur CRM') || $user->can('View MOM') || $user->can('View Todo Administrasi') || in_array(strtolower(trim($user->jabatan ?? '')), ['spv sales', 'adm sales', 'admin sales', 'super admin', 'programmer'])) : false,
                             'management' => $user ? $user->can('Fitur Menu Manajemen') : false,
                             'project' => $user ? $user->can('Fitur Menu Project') : false,
                         ];
@@ -1847,12 +1847,23 @@
                                 </div>
                             @endcan
                         @elseif ($key == 'crm')
-                            @can('Fitur CRM')
+                            @php
+                                $crmJabatan = strtolower(trim($user->jabatan ?? ''));
+                                $canAccessCrmSection = $user && (
+                                    $user->can('Fitur CRM') || 
+                                    $user->can('View MOM') || 
+                                    $user->can('View Todo Administrasi') || 
+                                    in_array($crmJabatan, ['spv sales', 'adm sales', 'admin sales', 'super admin', 'programmer']) ||
+                                    $user->hasAnyRole(['SPV Sales', 'Adm Sales', 'Admin Sales', 'Super Admin', 'Programmer'])
+                                );
+                            @endphp
+                            @if ($canAccessCrmSection)
                                 <div class="masonry-item">
                                     <div class="card">
                                         <div class="card-body">
                                             <h5 class="text-center card-title">Customer Relationship Management</h5>
                                             <div class="row dashboard-section-row" data-section="crm">
+                                                @can('Fitur CRM')
                                                 <div class="col-sm-6 mt-2" data-card-id="fitur_crm">
                                                     <div class="card" id="card-hover">
                                                         <div class="card-body d-flex">
@@ -1905,7 +1916,7 @@
                                         </div>
                                     </div>
                                 </div>
-                            @endcan
+                            @endif
                         @elseif ($key == 'management')
                             @can('Fitur Menu Manajemen')
                                 <div class="masonry-item">
