@@ -83,8 +83,10 @@
                             <span class="sr-only">Singkron Data</span>
                         </button>
                         <div class="dropdown-menu">
-                            <a class="dropdown-item" href="{{ route('outstanding.singkronDataOutstanding') }}">Singkron Data
-                                Minggu Ini</a>
+                            <form action="{{ route('outstanding.singkronDataOutstanding') }}" method="POST" class="m-0">
+                                @csrf
+                                <button type="submit" class="dropdown-item">Singkron Data Minggu Ini</button>
+                            </form>
                             <a class="dropdown-item" href="#" data-bs-toggle="modal"
                                 data-bs-target="#modalSinkron">Singkron Data</a>
                         </div>
@@ -209,7 +211,8 @@
                 <div class="modal fade" id="modalSinkron" tabindex="-1" role="dialog"
                     aria-labelledby="modalSinkronLabel" aria-hidden="true">
                     <div class="modal-dialog" role="document">
-                        <form action="{{ route('outstanding.singkronDataOutstanding') }}" method="GET">
+                        <form action="{{ route('outstanding.singkronDataOutstanding') }}" method="POST">
+                            @csrf
                             <div class="modal-content">
                                 <div class="modal-header">
                                     <h5 class="modal-title" id="modalSinkronLabel">Pilih Tanggal Untuk Singkron
@@ -664,7 +667,6 @@
     </style>
 
     @push('js')
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
         <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment-with-locales.min.js"></script>

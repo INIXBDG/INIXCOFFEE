@@ -1,4 +1,4 @@
-@extends('layouts.app')
+﻿@extends('layouts.app')
 
 @section('content')
     <div class="container-fluid">
@@ -33,35 +33,6 @@
                         <div class="modal-footer">
                             <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Tutup</button>
                             <button type="submit" class="btn btn-primary">Upload</button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-
-        <!-- Modal Update Tanggal -->
-        <div class="modal fade" id="updateTanggalModal" tabindex="-1" aria-labelledby="updateTanggalModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="updateTanggalModalLabel">Set Tanggal Pelaksanaan Exam</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <form id="formUpdateTanggal" method="POST">
-                        @csrf
-                        <div class="modal-body">
-                            <div class="form-group mb-3">
-                                <label for="tanggal_mulai" class="form-label">Tanggal Mulai Exam <span class="text-danger">*</span></label>
-                                <input type="date" class="form-control" id="tanggal_mulai" name="tanggal_mulai" required>
-                            </div>
-                            <div class="form-group mb-3">
-                                <label for="tanggal_selesai" class="form-label">Tanggal Selesai Exam <span class="text-danger">*</span></label>
-                                <input type="date" class="form-control" id="tanggal_selesai" name="tanggal_selesai" required>
-                            </div>
-                        </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
-                            <button type="submit" class="btn btn-primary">Simpan Tanggal</button>
                         </div>
                     </form>
                 </div>
@@ -158,6 +129,8 @@
                     </div>
                 @endif
 
+
+
                 <!-- 4. Tabel Data Histori Exam -->
                 <div class="card m-4">
                     <div class="card-body table-responsive">
@@ -203,7 +176,6 @@
     </style>
 
     @push('js')
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
         <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
         <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.1/moment.min.js"></script>
@@ -467,17 +439,11 @@
                         "data": null,
                         "orderable": false,
                         "render": function (data, type, row) {
-                            var tglMulai = row.tanggal_mulai ? row.tanggal_mulai : '';
-                            var tglSelesai = row.tanggal_selesai ? row.tanggal_selesai : '';
-
                             var actions = `
                                 <div class="dropdown">
                                     <button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport">Actions</button>
                                     <div class="dropdown-menu">
                                         <a class="dropdown-item" href="/exam/${row.id}">Detail</a>
-                                        <a class="dropdown-item text-primary" href="/daftar-peserta-exam/create/${row.id}"><i class="fas fa-users"></i> Assign Peserta</a>
-                                        <div class="dropdown-divider"></div>
-                                        <a class="dropdown-item text-primary" href="javascript:void(0)" onclick="openTanggalModal(${row.id}, '${tglMulai}', '${tglSelesai}')"><i class="fas fa-calendar-alt"></i> Set Tanggal Exam</a>
                                         <div class="dropdown-divider"></div>
                             `;
 
@@ -659,6 +625,107 @@
                         "url": "//cdn.datatables.net/plug-ins/1.13.6/i18n/id.json"
                     }
                 });
+
+                // =========================================================
+                // 5. TABEL SALES BELUM PENGAJUAN EXAM (Expandable - klik angka)
+                // =========================================================
+                @if (auth()->user()->jabatan == 'Adm Sales')
+                function formatChildRow(detail) {
+                    if (!detail || detail.length === 0) {
+                        return '<div class="p-3 text-muted">Tidak ada data kelas.</div>';
+                    }
+                    var rows = '';
+                    detail.forEach(function(d) {
+                        var btnAjukan = '<a href="/pengajuanExam/' + d.id + '" class="btn btn-sm btn-primary">Ajukan Exam</a>';
+                        rows += '<tr>' +
+                            '<td><strong>' + (d.nama_materi || '-') + '</strong></td>' +
+                            '<td>' + (d.perusahaan || '-') + '</td>' +
+                            '<td>' + (d.tanggal_awal || '-') + ' &ndash; ' + (d.tanggal_akhir || '-') + '</td>' +
+                            '<td class="text-center">' + (d.pax || '-') + '</td>' +
+                            '<td>' + (d.metode_kelas || '-') + '</td>' +
+                            '<td>' + (d.kelas || '-') + '</td>' +
+                            '<td class="text-center">' + btnAjukan + '</td>' +
+                        '</tr>';
+                    });
+                    return '<div class="p-2 bg-light ms-4">' +
+                        '<table class="table table-sm table-bordered mb-0" style="font-size:0.85rem">' +
+                            '<thead class="table-secondary">' +
+                                '<tr>' +
+                                    '<th>Materi</th>' +
+                                    '<th>Perusahaan</th>' +
+                                    '<th>Tanggal</th>' +
+                                    '<th class="text-center">Pax</th>' +
+                                    '<th>Metode</th>' +
+                                    '<th>Kelas</th>' +
+                                    '<th class="text-center">Aksi</th>' +
+                                '</tr>' +
+                            '</thead>' +
+                            '<tbody>' + rows + '</tbody>' +
+                        '</table>' +
+                    '</div>';
+                }
+
+                if ($('#salesBelumExamTable').length) {
+                    var belumExamTable = $('#salesBelumExamTable').DataTable({
+                        "processing": true,
+                        "autoWidth": false,
+                        "ajax": {
+                            "url": "{{ route('getSalesBelumPengajuanExam') }}",
+                            "type": "GET",
+                            "dataSrc": function(json) {
+                                var totalSales = json.data ? json.data.length : 0;
+                                var totalRkm   = 0;
+                                if (json.data) { json.data.forEach(function(d){ totalRkm += (d.total_pending || 0); }); }
+                                $('#statJumlahSales').text(totalSales);
+                                $('#statJumlahRkm').text(totalRkm);
+                                return json.data || [];
+                            },
+                            "beforeSend": showLoadingModal,
+                            "complete": hideLoadingModal,
+                            "error": function (xhr, error, thrown) {
+                                hideLoadingModal();
+                                console.error("Error memuat #salesBelumExamTable:", thrown);
+                            }
+                        },
+                        "columns": [
+                            { "data": null, "orderable": false, "render": renderRowNumber },
+                            { "data": "kode_sales", "defaultContent": "-" },
+                            { "data": "nama_sales", "defaultContent": "-" },
+                            { "data": "jabatan", "defaultContent": "-" },
+                            {
+                                "data": "total_pending",
+                                "defaultContent": "0",
+                                "className": "text-center",
+                                "render": function(data) {
+                                    var color = data >= 3 ? 'danger' : (data >= 2 ? 'warning' : 'secondary');
+                                    return '<span class="badge bg-' + color + ' fs-6" style="cursor:pointer" title="Klik untuk lihat detail kelas">' + data + ' kelas</span>';
+                                }
+                            },
+                        ],
+                        "language": {
+                            "url": "//cdn.datatables.net/plug-ins/1.13.6/i18n/id.json",
+                            "emptyTable": "Semua Sales sudah melakukan pengajuan exam.",
+                            "zeroRecords": "Semua Sales sudah melakukan pengajuan exam."
+                        },
+                        "order": [[4, 'desc']]
+                    });
+
+                    // Klik kolom RKM Pending (td ke-5) untuk expand/collapse detail kelas
+                    $('#salesBelumExamTable tbody').on('click', 'td:nth-child(5)', function () {
+                        var tr  = $(this).closest('tr');
+                        var row = belumExamTable.row(tr);
+                        if (!row.data()) return;
+                        if (row.child.isShown()) {
+                            row.child.hide();
+                            tr.removeClass('shown');
+                            $(this).find('.badge').css('cursor','pointer');
+                        } else {
+                            row.child(formatChildRow(row.data().detail_kelas)).show();
+                            tr.addClass('shown');
+                        }
+                    });
+                }
+                @endif
             });
 
             function openUploadModal(id) {
@@ -666,17 +733,6 @@
                 form.action = '/exam/' + id + '/upload-invoice';
                 var uploadModal = new bootstrap.Modal(document.getElementById('uploadInvoiceModal'));
                 uploadModal.show();
-            }
-
-            function openTanggalModal(id, tanggalMulai, tanggalSelesai) {
-                var form = document.getElementById('formUpdateTanggal');
-                form.action = '/exam/' + id + '/update-tanggal';
-
-                document.getElementById('tanggal_mulai').value = tanggalMulai;
-                document.getElementById('tanggal_selesai').value = tanggalSelesai;
-
-                var tanggalModal = new bootstrap.Modal(document.getElementById('updateTanggalModal'));
-                tanggalModal.show();
             }
         </script>
     @endpush

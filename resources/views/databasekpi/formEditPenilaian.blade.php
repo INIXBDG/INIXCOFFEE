@@ -9,7 +9,9 @@
             csrfToken: "{{ csrf_token() }}"
         };
     </script>
-    <link rel="stylesheet" href="{{ asset('assets/vendor/vendorStyle/penilaian360.css') }}">
+    @push('styles')
+        @vite(['resources/css/pages/penilaian360.css'])
+    @endpush
 
     @if (session('success'))
         <script>
@@ -48,7 +50,7 @@
                     Swal.fire({
                         icon: 'error',
                         title: 'Validasi Gagal',
-                        html: `{!! implode('<br>', $errors->all()) !!}`,
+                        html: @json(implode('<br>', array_map('e', $errors->all()))),
                         confirmButtonColor: '#ef4444'
                     });
                 }
@@ -222,7 +224,9 @@
         </div>
     </div>
 
-    <script src="{{ asset('assets/js/penilaian360/editform-penilaian.js') }}"></script>
+    @push('scripts')
+        @vite(['resources/js/pages/penilaian360/editform-penilaian.js'])
+    @endpush
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             setTimeout(function() {

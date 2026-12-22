@@ -146,7 +146,6 @@
     }
 </style>
 @push('js')
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
 <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment-with-locales.min.js"></script>
@@ -217,17 +216,17 @@
                 },
                 //fix
                 {
+                    "data": "tanggal_pengajuan_terformat",
+                        "render": function(data, type, row) {
+                        return moment(data).locale('id').format('DD MMMM YYYY');
+                    }   
+                },
+                {
                     "data": null,
                     "render": function(data, type, row) {
                         let tgl = data.tanggal ? data.tanggal : data.created_at;
                         return moment(tgl).format('DD MMMM YYYY');
                     }
-                },
-                {
-                    "data": "tanggal_pengajuan_terformat",
-                        "render": function(data, type, row) {
-                        return moment(data).locale('id').format('DD MMMM YYYY');
-                    }   
                 },
                 {
                     "data": "approval",
@@ -290,8 +289,9 @@
                 {
                     "data": null,
                     "render": function(data, type, row) {
-                        let approval = row.approval;
+                        let approval = parseInt(row.approval);
                         let userRole = '{{ auth()->user()->jabatan }}';
+                        let currentKaryawanId = @json(auth()->user()->karyawan_id);
                         let requesterDivisi = row.karyawan?.divisi ?? '';
                         let requesterRole = row.karyawan?.jabatan ?? '';
                         let actions = "";
@@ -356,8 +356,8 @@
                             actions += `<img src="${iconBase}/clipboard-primary.svg" class=""> Ditolak</button>`;
                         }
 
-                        // Tombol Hapus untuk HRD
-                        if (userRole === 'HRD' && [0, 2, 4].includes(approval)) {
+                        // Tombol Hapus untuk HRD atau pemohon
+                        if ((userRole === 'HRD' || Number(row.id_karyawan) === Number(currentKaryawanId)) && [0, 1].includes(approval)) {
                             actions += `<form onsubmit="return confirm('Apakah Anda Yakin ?');" action="/pengajuanizin/${row.id}" method="POST">`;
                             actions += `<input type="hidden" name="_token" value="{{ csrf_token() }}">`;
                             actions += `<input type="hidden" name="_method" value="DELETE">`;

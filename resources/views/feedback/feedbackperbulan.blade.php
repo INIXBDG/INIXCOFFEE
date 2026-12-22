@@ -83,6 +83,7 @@
                                     <th>Pelayanan 5</th>
                                     <th>Pelayanan 6</th>
                                     <th>Pelayanan 7</th>
+                                    <th>Pelayanan 8</th>
                                     <th>Fasilitas 1</th>
                                     <th>Fasilitas 2</th>
                                     <th>Fasilitas 3</th>
@@ -172,7 +173,6 @@
     }
 </style>
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js"></script>
@@ -229,7 +229,8 @@
                             11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
                             21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
                             31, 32, 33, 34, 35, 36, 37, 38, 39, 40,
-                            41, 42, 44, 44, 45, 46, 47, 48, 49, 50,
+                            41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+                            51,
                         ],
                     },
                 }
@@ -273,6 +274,7 @@
                 {"data": "averageP5", "visible": false},
                 {"data": "averageP6", "visible": false},
                 {"data": "averageP7", "visible": false},
+                {"data": "averageP8", "defaultContent": "", "visible": false},
                 {"data": "averageF1", "visible": false},
                 {"data": "averageF2", "visible": false},
                 {"data": "averageF3", "visible": false},
@@ -304,8 +306,8 @@
                 {"data": "averageI8as", "visible": false},
                 {"data": "tanggal_awal", "visible": false},
             ],
-            "order": [[51, 'desc']], // Ubah urutan menjadi descending untuk kolom ke-6
-            "columnDefs" : [{"targets":[51], "type":"date"}],
+            "order": [[52, 'desc']], // Ubah urutan menjadi descending untuk kolom tanggal_awal
+            "columnDefs" : [{"targets":[52], "type":"date"}],
         });
         // $('#btnExcel').on('click', function(){
         //     table.button('btn-excel').trigger();

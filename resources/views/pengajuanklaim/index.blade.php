@@ -110,20 +110,20 @@
                     </div>
                     <div class="modal-body text-center">
                         @if($data->bukti_gambar)
-                        <div class="frame-wrapper">
-                            <img src="{{ asset('storage/'.$data->bukti_gambar) }}" alt="Bukti Gambar" class="img-fluid rounded" width="300px" height="300px">
+                            <div class="frame-wrapper">
+                                <img src="{{ asset('storage/'.$data->bukti_gambar) }}" alt="Bukti Gambar" class="img-fluid rounded" width="300px" height="300px">
 
-                            <div class="corner tl"></div>
-                            <div class="corner tr"></div>
-                            <div class="corner bl"></div>
-                            <div class="corner br"></div>
+                                <div class="corner tl"></div>
+                                <div class="corner tr"></div>
+                                <div class="corner bl"></div>
+                                <div class="corner br"></div>
 
-                            <div class="dot tl"></div>
-                            <div class="dot tr"></div>
-                            <div class="dot bl"></div>
-                            <div class="dot br"></div>
-                        </div> @else
-                        <p class="text-muted">Tidak ada bukti gambar.</p>
+                                <div class="dot tl"></div>
+                                <div class="dot tr"></div>
+                                <div class="dot bl"></div>
+                                <div class="dot br"></div>
+                            </div> @else
+                            <p class="text-muted">Tidak ada bukti gambar.</p>
                         @endif
                     </div>
                     <div class="modal-footer">
@@ -361,13 +361,15 @@
                                                     <button class="dropdown-item" data-toggle="modal" data-toggle="tooltip" title="Lihat Bukti" data-target="#modalNoRecord{{ $data->id }}">
                                                         <span><img src="{{ asset('icon/eye.svg') }}" alt="eye.png" width="20px" height="20px"></span> Bukti Gambar
                                                     </button>
-                                                    <form action="{{ route('pengajuanklaim.deleteNoRecord') }}" method="POST">
-                                                        @csrf
-                                                        <input type="hidden" value="{{ $data->id }}" name="id_noRecord">
-                                                        <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data" onclick="return confirm('Yakin ingin menghapus data ini?')">
-                                                            <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="delete.png" width="20px" height="20px"></span> Hapus Data
-                                                        </button>
-                                                    </form>
+                                                    @if((int) $data->approval === 0 && (auth()->user()->jabatan === 'HRD' || (int) auth()->user()->karyawan_id === (int) $data->id_karyawan))
+                                                        <form action="{{ route('pengajuanklaim.deleteNoRecord') }}" method="POST">
+                                                            @csrf
+                                                            <input type="hidden" value="{{ $data->id }}" name="id_noRecord">
+                                                            <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data" onclick="return confirm('Yakin ingin menghapus data ini?')">
+                                                                <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="delete.png" width="20px" height="20px"></span> Hapus Data
+                                                            </button>
+                                                        </form>
+                                                    @endif
                                                     
                                                     @if($data->approval === 0)
                                                         @if(canUserApprove($data->kendala, $data->karyawan->divisi, $currentUserJabatan))
@@ -489,13 +491,15 @@
                                                     <button class="dropdown-item" data-toggle="modal" data-toggle="tooltip" title="Lihat Bukti" data-target="#schemeWorkModal{{ $data->id }}">
                                                         <span><img src="{{ asset('icon/eye.svg') }}" alt="eye.png" width="20px" height="20px"></span> Bukti Gambar
                                                     </button>
-                                                    <form action="{{ route('pengajuanklaim.deleteSchemeWork') }}" method="POST">
-                                                        @csrf
-                                                        <input type="hidden" value="{{ $data->id }}" name="id_scheme_work">
-                                                        <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data" onclick="return confirm('Yakin ingin menghapus data ini?')">
-                                                            <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="delete.png" width="20px" height="20px"></span> Hapus Data
-                                                        </button>
-                                                    </form>
+                                                    @if((int) $data->approval === 0 && (auth()->user()->jabatan === 'HRD' || (int) auth()->user()->karyawan_id === (int) $data->id_karyawan))
+                                                        <form action="{{ route('pengajuanklaim.deleteSchemeWork') }}" method="POST">
+                                                            @csrf
+                                                            <input type="hidden" value="{{ $data->id }}" name="id_scheme_work">
+                                                            <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data" onclick="return confirm('Yakin ingin menghapus data ini?')">
+                                                                <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="delete.png" width="20px" height="20px"></span> Hapus Data
+                                                            </button>
+                                                        </form>
+                                                    @endif
                                                     
                                                     @if($data->approval === 0)
                                                         @if(in_array($currentUserJabatan, ['HRD']))
@@ -576,9 +580,10 @@
                                     @php
                                     $no = 1;
                                     $divisi = auth()->user()->karyawan->divisi;
+                                    $isHrd = in_array($currentUserJabatan, ['GM', 'HRD']);
                                     @endphp
                                     @foreach ($cancelLeave as $data)
-                                    @if ($divisi == $data->karyawan->divisi)
+                                    @if ($isHrd || $divisi == $data->karyawan->divisi)
                                         <tr>
                                             <td>{{ $no++ }}</td>
                                             <td>{{ $data->karyawan->nama_lengkap }}</td>
@@ -625,13 +630,15 @@
                                                         <button class="dropdown-item" data-toggle="modal" data-toggle="tooltip" title="Lihat Detail" data-target="#DetailcancelLeaveModal{{ $data->id }}">
                                                             <span><img src="{{ asset('icon/eye.svg') }}" alt="eye.png" width="20px" height="20px"></span> Detail
                                                         </button>
-                                                        <form action="{{ route('pengajuanklaim.deleteCancelLeave') }}" method="POST">
-                                                            @csrf
-                                                            <input type="hidden" value="{{ $data->id }}" name="id_cancel_leave">
-                                                            <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data" onclick="return confirm('Yakin ingin menghapus data ini?')">
-                                                                <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="delete.png" width="20px" height="20px"></span> Hapus Data
-                                                            </button>
-                                                        </form>
+                                                        @if((int) $data->approval === 0 && (auth()->user()->jabatan === 'HRD' || (int) auth()->user()->karyawan_id === (int) $data->id_karyawan))
+                                                            <form action="{{ route('pengajuanklaim.deleteCancelLeave') }}" method="POST">
+                                                                @csrf
+                                                                <input type="hidden" value="{{ $data->id }}" name="id_cancel_leave">
+                                                                <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data" onclick="return confirm('Yakin ingin menghapus data ini?')">
+                                                                    <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="delete.png" width="20px" height="20px"></span> Hapus Data
+                                                                </button>
+                                                            </form>
+                                                        @endif
                                                         
                                                         @if($data->approval === 0)
                                                             @if(in_array($currentUserJabatan, ['HRD', 'Koordinator ITSM', 'SPV Sales', 'Education Manager']))
@@ -769,11 +776,9 @@
 </style>
 @push('js')
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
 <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment-with-locales.min.js"></script>
-<script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/umd/popper.min.js"></script>
 <script>
 $(document).ready(function() {

@@ -3,11 +3,11 @@
 namespace App\Console;
 
 use App\Models\ActivityInstruktur;
+use App\Models\karyawan;
 use App\Models\outstanding;
+use App\Models\PerhitunganTunjanganHR;
 use App\Models\RKM;
 use App\Models\User;
-use App\Models\karyawan;
-use App\Models\PerhitunganTunjanganHR;
 use App\Notifications\OutstandingNotification;
 use Carbon\Carbon;
 use Illuminate\Console\Scheduling\Schedule;
@@ -23,7 +23,6 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-
         $schedule->call(function () {
             try {
                 $outstandings = outstanding::with('rkm.perusahaan', 'rkm.materi')
@@ -222,21 +221,28 @@ class Kernel extends ConsoleKernel
 
         // Artisan Command Tasks
         $schedule->command('app:update-status')->dailyAt('23:00')->description('app:update-status');
+        $schedule->command('absen:cron')->dailyAt('23:00');
         $schedule->command('uptime:check')->everySixHours()->description('uptime:check');
         $schedule->command('assign:shift2')->dailyAt('16:00')->description('assign:shift2');
-        $schedule->command('RKM:auto-job')->sundays()->at('00:47')->description('RKM:auto-job');
+        $schedule->command('RKM:auto-job')->mondays()->at('03:00')->description('RKM:auto-job');
         $schedule->command('app:update-cuti')->yearlyOn(2, 1, '00:01')->description('app:update-cuti');
+        $schedule->command('app:update-cuti-kontrak')->monthlyOn(1, '03:00')->description('app:update-cuti-kontrak');
         $schedule->command('peluang:check')->dailyAt('12:00')->description('peluang:check');
         $schedule->command('app:tagihan-perusahaan-command')->daily()->description('app:tagihan-perusahaan-command');
         $schedule->command('app:update-administrasi-karyawan')->daily()->description('app:update-administrasi-karyawan');
-        $schedule->command('app:generate-libur-nasional')->daily()->description('app:generate-libur-nasional');
         $schedule->command('perusahaan:evaluasi-status')->daily()->description('perusahaan:evaluasi-status');
         $schedule->command('app:notification-pembelian-hr')->daily()->description('app:notification-pembelian-hr');
-        $schedule->command('log:clean-activity')->tuesdays()->at('03:00')->description('Pembersihan Otomatis Activity Log');
+        $schedule->command('log:archive-activity')
+            ->monthlyOn(1, '02:00')
+            ->timezone('Asia/Jakarta')
+            ->withoutOverlapping()
+            ->description('Backup & Retensi Bulanan Activity Log');
         $schedule->command('app:up-jurnal-akuntansi')->dailyAt('08.00');
         $schedule->command('tasks:fallback-shift2')->dailyAt('16:00')->timezone('Asia/Jakarta');
         $schedule->command('notifications:clear-old')->dailyAt('21:00');
         $schedule->command('app:legalitas-reminder')->dailyAt('08:00');
+        $schedule->command('webinar:notify-adm-sales')->dailyAt('08:00');
+        $schedule->command('labsubs:check-expiry')->dailyAt('08:00')->timezone('Asia/Jakarta')->description('Cek Masa Aktif Lab & Subscription (H-7, H-3, H-1 & Expired)');
         $schedule->call(function () {
             $expired = karyawan::query()
                 ->where('bpjs_status', 'permanent')

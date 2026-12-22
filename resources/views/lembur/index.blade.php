@@ -152,7 +152,6 @@
     }
 </style>
 @push('js')
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
 <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.1/moment.min.js"></script>
@@ -173,12 +172,12 @@
 
         @if(session('success'))
             sessionAlert.type = 'success';
-            sessionAlert.message = {!! json_encode(session('success')) !!};
+            sessionAlert.message = @json(session('success'));
         @endif
 
         @if(session('error'))
             sessionAlert.type = 'error';
-            sessionAlert.message = {!! json_encode(session('error')) !!};
+            sessionAlert.message = @json(session('error'));
         @endif
 
         function showSessionAlertIfNeeded() {

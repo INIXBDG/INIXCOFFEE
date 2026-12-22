@@ -57,6 +57,8 @@ class FeedbackSalesExport implements FromCollection, WithHeadings, WithStyles, S
                     'Pelayanan 4',
                     'Pelayanan 5',
                     'Pelayanan 6',
+                    'Pelayanan 7',
+                    'Pelayanan 8',
                     'Fasilitas 1',
                     'Fasilitas 2',
                     'Fasilitas 3',

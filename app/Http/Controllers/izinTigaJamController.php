@@ -355,6 +355,16 @@ class izinTigaJamController extends Controller
     public function destroy($id)
     {
         $post = izinTigaJam::findOrFail($id);
+
+        $user = auth()->user();
+        if ($user->jabatan !== 'HRD' && (int) $user->karyawan_id !== (int) $post->id_karyawan) {
+            return redirect()->route('pengajuanizin.index')->with(['error' => 'Anda tidak berhak menghapus pengajuan izin.']);
+        }
+
+        if (!in_array((int) $post->approval, [0, 1], true)) {
+            return redirect()->route('pengajuanizin.index')->with(['error' => 'Pengajuan izin yang sudah disetujui atau ditolak tidak dapat dihapus.']);
+        }
+
         $post->delete();
 
         return redirect()->route('pengajuanizin.index')->with(['success' => 'Data Berhasil Dihapus!']);

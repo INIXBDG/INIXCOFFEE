@@ -19,6 +19,7 @@ use App\Models\Registrasi;
 use App\Models\eksam;
 use App\Models\outstanding;
 use App\Models\kelasanalisis;
+use App\Models\KelengkapanDataLog;
 use App\Models\trackingNetSales;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -36,7 +37,20 @@ class PeluangController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View Peluang', ['only' => ['index', 'indexJson']]);
+        $this->middleware('permission:View Peluang', [
+            'only' => [
+                'index',
+                'indexJson',
+                'detail',
+                'AmbilAktivitas',
+                'searchPerusahaan',
+                'searchMateri',
+                'ringkasanPeluang',
+                'detailRingkasan',
+                'ringkasanPeluanglost',
+                'detailRingkasanlost',
+            ],
+        ]);
         $this->middleware('permission:Store Peluang', ['only' => ['store']]);
         $this->middleware('permission:Update Peluang', ['only' => ['update']]);
         $this->middleware('permission:Delete Peluang', ['only' => ['delete']]);
@@ -44,7 +58,27 @@ class PeluangController extends Controller
         $this->middleware('permission:Restore Peluang', ['only' => ['restore']]);
         $this->middleware('permission:PA Peluang', ['only' => ['storePaymentAdvance']]);
         $this->middleware('permission:ForceDelete Peluang', ['only' => ['forceDelete']]);
+    }
 
+    private function isSalesOnly(User $user): bool
+    {
+        return $user->hasRole('Sales') && !$user->hasAnyRole([
+            'Adm Sales',
+            'SPV Sales',
+            'GM',
+            'Direktur Utama',
+            'Direktur',
+            'Finance & Accounting',
+            'HRD',
+            'Super Admin',
+        ]);
+    }
+
+    private function ensureCanAccessPeluang(User $user, Peluang $peluang): void
+    {
+        if ($this->isSalesOnly($user) && (string) $peluang->id_sales !== (string) $user->id_sales) {
+            abort(403, 'Anda tidak memiliki akses ke peluang milik sales lain.');
+        }
     }
 
     public function index()
@@ -239,6 +273,8 @@ class PeluangController extends Controller
             'perusahaan.peserta'
         ])->findOrFail($id);
 
+        $this->ensureCanAccessPeluang(Auth::user(), $peluang);
+
         if ($peluang->rkm) {
             if ($peluang->rkm->tanggal_awal) {
                 $timestamp = strtotime($peluang->rkm->tanggal_awal);
@@ -262,7 +298,7 @@ class PeluangController extends Controller
         }
 
         // 3. Pengambilan dependensi entitas tunggal
-        $materi = Materi::where('status', '!=', 'Nonaktif')->select('id', 'nama_materi')->get();
+        $materi = Materi::where('status', '!=', 'Nonaktif')->select('id', 'nama_materi', 'catatan')->get();
 
         $netsales = perhitunganNetSales::with('trackingNetSales', 'approvedNetSales', 'peserta')
             ->where('id_rkm', $peluang->id_rkm)
@@ -314,7 +350,11 @@ class PeluangController extends Controller
     public function AmbilAktivitas($id)
     {
         // Ambil data perusahaan untuk referensi nama
-        $perusahaanData = \App\Models\Perusahaan::select('id', 'nama_perusahaan')->find($id);
+        $perusahaanData = \App\Models\Perusahaan::select('id', 'nama_perusahaan', 'sales_key')->find($id);
+        $user = Auth::user();
+        if ($perusahaanData && $this->isSalesOnly($user) && (string) $perusahaanData->sales_key !== (string) $user->id_sales) {
+            return response()->json(['message' => 'Anda tidak memiliki akses ke perusahaan milik sales lain.'], 403);
+        }
         $namaPerusahaan = $perusahaanData ? $perusahaanData->nama_perusahaan : '-';
 
         $contacts = Contact::where('id_perusahaan', $id)
@@ -515,16 +555,18 @@ class PeluangController extends Controller
 
     public function delete($id)
     {
-        try {
-            $peluang = Peluang::with(
-                'rkm',
-                'rkm.perhitunganNetSales',
-                'rkm.eksam',
-                'rkm.outstanding',
-                'rkm.registrasi',
-                'rkm.analisisrkm'
-            )->findOrFail($id);
+        $peluang = Peluang::with(
+            'rkm',
+            'rkm.perhitunganNetSales',
+            'rkm.eksam',
+            'rkm.outstanding',
+            'rkm.registrasi',
+            'rkm.analisisrkm'
+        )->findOrFail($id);
 
+        $this->ensureCanAccessPeluang(Auth::user(), $peluang);
+
+        try {
             $deletedBy = Auth::user()->karyawan->kode_karyawan;
             $now = Carbon::now();
 
@@ -611,22 +653,18 @@ class PeluangController extends Controller
 
     public function forceDelete($id)
     {
+        $peluang = Peluang::with([
+            'rkm',
+            'rkm.perhitunganNetSales',
+            'rkm.eksam',
+            'rkm.outstanding',
+            'rkm.registrasi',
+            'rkm.analisisrkm'
+        ])->findOrFail($id);
+
+        $this->ensureCanAccessPeluang(Auth::user(), $peluang);
+
         try {
-            if (!Auth::check()) {
-                return redirect()->route('index.peluang')->with([
-                    'error' => 'Gagal menghapus peluang: User belum login.',
-                ]);
-            }
-
-            $peluang = Peluang::with([
-                'rkm',
-                'rkm.perhitunganNetSales',
-                'rkm.eksam',
-                'rkm.outstanding',
-                'rkm.registrasi',
-                'rkm.analisisrkm'
-            ])->findOrFail($id);
-
             DB::beginTransaction();
 
             if ($peluang->rkm) {
@@ -680,6 +718,9 @@ class PeluangController extends Controller
 
     public function update(Request $request, $id)
     {
+        $peluang = Peluang::findOrFail($id);
+        $this->ensureCanAccessPeluang(Auth::user(), $peluang);
+
         try {
             // Validate the request
             $validated = $request->validate([
@@ -713,9 +754,6 @@ class PeluangController extends Controller
 
             // Start a database transaction
             DB::beginTransaction();
-
-            // Find the Peluang record
-            $peluang = Peluang::findOrFail($id);
 
             // Find the related RKM record
             $rkm = RKM::where('id', $peluang->id_rkm)->first();
@@ -798,6 +836,8 @@ class PeluangController extends Controller
             'perusahaan',
             'rkm.materi'
         )->where('id', $id)->firstOrFail();
+
+        $this->ensureCanAccessPeluang(Auth::user(), $peluang);
 
         DB::transaction(function () use ($peluang, $request) {
             $now = Carbon::now();
@@ -1019,6 +1059,11 @@ class PeluangController extends Controller
             'souvenir' => 'nullable|numeric',
             'cashback' => 'nullable|numeric',
 
+            'oleh_oleh' => 'nullable|numeric',
+            'biaya_lain_lain' => 'nullable|numeric',
+            'keterangan_biaya_lain' => 'nullable|string',
+            'exam' => 'nullable|numeric',
+
             'sewa_laptop' => 'nullable|numeric',
             'tgl_pa' => 'required|date',
             'tipe_pembayaran' => 'required|string',
@@ -1062,6 +1107,9 @@ class PeluangController extends Controller
                     (float)($request->entertaint ?? 0) +
                     (float)($request->souvenir ?? 0) +
                     (float)($request->cashback ?? 0) +
+                    (float)($request->oleh_oleh ?? 0) +
+                    (float)($request->biaya_lain_lain ?? 0) +
+                    (float)($request->exam ?? 0) +
                     (float)($request->sewa_laptop ?? 0);
 
         // Save payment advance baru
@@ -1083,7 +1131,13 @@ class PeluangController extends Controller
         $netSales->souvenir = $request->souvenir ?: null;
         $netSales->cashback = $request->cashback ?: null;
 
+        $netSales->oleh_oleh = $request->oleh_oleh ?: null;
+        $netSales->biaya_lain_lain = $request->biaya_lain_lain ?: null;
+        $netSales->keterangan_biaya_lain = $request->keterangan_biaya_lain ?: null;
+        $netSales->exam = $request->exam ?: null;
+
         $netSales->sewa_laptop = $request->sewa_laptop ?: null;
+
         $netSales->tipe_pembayaran = $request->tipe_pembayaran;
         $netSales->tgl_pa = $request->tgl_pa;
         $netSales->deskripsi_tambahan = $request->deskripsi_tambahan;
@@ -1172,6 +1226,9 @@ class PeluangController extends Controller
 
     public function restore(Request $request, $id)
     {
+        $peluang = Peluang::findOrFail($id);
+        $this->ensureCanAccessPeluang(Auth::user(), $peluang);
+
         try {
             $validated = $request->validate([
                 'tahap_baru' => 'required|in:biru,merah',
@@ -1182,8 +1239,6 @@ class PeluangController extends Controller
             ]);
 
             DB::beginTransaction();
-
-            $peluang = Peluang::findOrFail($id);
 
             if ($peluang->tahap !== 'lost') {
                 throw new \Exception('Hanya peluang dengan status lost yang dapat dipulihkan.');
@@ -1294,7 +1349,7 @@ class PeluangController extends Controller
 
         $query = Perusahaan::select('id', 'nama_perusahaan', 'cp');
 
-        if ($user->jabatan === 'Sales') {
+        if ($this->isSalesOnly($user)) {
             $query->where('sales_key', $user->id_sales);
         }
 
@@ -1320,7 +1375,7 @@ class PeluangController extends Controller
     {
         $search = $request->input('q');
 
-        $query = Materi::select('id', 'nama_materi')->where('status', '!=', 'Nonaktif');
+        $query = Materi::select('id', 'nama_materi', 'catatan')->where('status', '!=', 'Nonaktif');
 
         if (!empty($search)) {
             $query->where('nama_materi', 'like', "%{$search}%");
@@ -1333,7 +1388,8 @@ class PeluangController extends Controller
         foreach ($materi as $item) {
             $formattedData[] = [
                 'id' => $item->id,
-                'text' => $item->nama_materi
+                'text' => $item->nama_materi,
+                'catatan' => $item->catatan,
             ];
         }
 

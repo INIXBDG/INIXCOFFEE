@@ -13,7 +13,7 @@
                     @endif
                 <h5 class="card-title">Detail Feedbacks</h5>
                     {{-- {{ $post }} --}}
-                        @foreach($post as $groupIndex => $group)
+                    @foreach($post as $groupIndex => $group)
                         <div class="row" style="height: 500px">
                             <div class="col-lg-5 col-md-12 col-sm-12">
                                 <!-- Data Materi dan Pelaksanaan -->
@@ -241,6 +241,12 @@
                                                                         <td style="text-align: left;">Kualitas makanan dan minuman</td>
                                                                         <td>{{ $feedback['datafeedbacks']['P7'] }}</td>
                                                                     </tr>
+                                                                    @if ($feedback['supports_p8'] ?? false)
+                                                                    <tr>
+                                                                        <td style="text-align: left;">Layanan Antar Jemput Peserta</td>
+                                                                        <td>{{ $feedback['datafeedbacks']['P8'] ?? '-' }}</td>
+                                                                    </tr>
+                                                                    @endif
                                                                     <tr>
                                                                         <td style="text-align: left;"><h5>Fasilitas Laboratorium</h5></td>
                                                                         <td></td>
@@ -342,7 +348,7 @@
                                                                     @endif
                                                                     @if ($feedback['datafeedbacks']['I1as'])
                                                                     <tr>
-                                                                        <td style="text-align: left;"><h5>Instruktur 2</h5></td>
+                                                                        <td style="text-align: left;"><h5>Asisten</h5></td>
                                                                         <td></td>
                                                                     </tr>
                                                                     <tr>

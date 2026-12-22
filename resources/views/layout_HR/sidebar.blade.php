@@ -223,8 +223,8 @@
             </a>
         </li>
 
-        <li class="menu-item {{ request()->routeIs('HR.perhitungan-tunjangan.*') ? 'active' : '' }}">
-            <a href="{{ route('HR.perhitungan-tunjangan.index') }}" class="menu-link">
+        <li class="menu-item {{ request()->routeIs('HR.perhitungan-bpjs.*') ? 'active' : '' }}">
+            <a href="{{ route('HR.perhitungan-bpjs.index') }}" class="menu-link">
                 <span class="menu-link-icon">
                     <i class="iconify menu-icon" data-icon="mdi:calculator" data-width="20" data-height="20"></i>
                 </span>
@@ -270,26 +270,6 @@
                     <i class="iconify menu-icon" data-icon="mdi:package-variant-closed" data-width="20" data-height="20"></i>
                 </span>
                 <span>Rekap Inventaris</span>
-                <span class="menu-link-indicator"></span>
-            </a>
-        </li>
-
-        <li class="menu-item {{ request()->routeIs('HR.perhitungan-tunjangan.*') ? 'active' : '' }}">
-            <a href="{{ route('HR.perhitungan-tunjangan.index') }}" class="menu-link">
-                <span class="menu-link-icon">
-                    <i class="iconify menu-icon" data-icon="mdi:calculator" data-width="20" data-height="20"></i>
-                </span>
-                <span>Perhitungan BPJS</span>
-                <span class="menu-link-indicator"></span>
-            </a>
-        </li>
-
-        <li class="menu-item {{ request()->routeIs('HR.perhitungan-pph.*') ? 'active' : '' }}">
-            <a href="{{ route('HR.perhitungan-pph.index') }}" class="menu-link">
-                <span class="menu-link-icon">
-                    <i class="iconify menu-icon" data-icon="mdi:file-percent" data-width="20" data-height="20"></i>
-                </span>
-                <span>Perhitungan PPH 21</span>
                 <span class="menu-link-indicator"></span>
             </a>
         </li>

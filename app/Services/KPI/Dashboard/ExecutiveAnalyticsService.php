@@ -5,6 +5,7 @@ namespace App\Services\KPI\Dashboard;
 use App\Models\karyawan;
 use App\Models\nilaiKPI;
 use App\Models\targetKPI;
+use App\Support\KPI\AchievementCalculator;
 use App\Traits\KPIResolverTrait;
 use Carbon\Carbon;
 
@@ -30,7 +31,7 @@ class ExecutiveAnalyticsService
 
         $targets = $query->get();
         $allProgressData = $this->extractAllProgressData($targets, $filters);
-        $trendData = $this->calculateTrendMetrics($allProgressData, $filters['granularity']);
+        $trendData = $this->calculateTrendMetrics($allProgressData, $filters['granularity'] ?? 'monthly');
         $comparisonData = $this->calculatePeriodComparison($filters, $allProgressData);
 
         $overallAverage = $allProgressData->isNotEmpty() ? round($allProgressData->avg('progress'), 1) : 0;
@@ -135,7 +136,7 @@ class ExecutiveAnalyticsService
         $allPoints = [];
 
         foreach ($employees as $emp) {
-            $kpiTargets = targetKPI::with(['detailTargetKPI.detailPersonKPI'])
+            $kpiTargets = targetKPI::with(['detailTargetKPI.detailPersonKPI', 'detailTargetKPI.dataTarget'])
                 ->whereYear('created_at', $tahun)
                 ->whereHas('detailTargetKPI.detailPersonKPI', fn($q) => $q->where('id_karyawan', $emp->id))
                 ->get();
@@ -162,7 +163,9 @@ class ExecutiveAnalyticsService
                         if (!$result || !isset($result['progress'])) continue;
 
                         $rawProgress = $this->normalizeNumber($result['progress']);
-                        $percent = max(0, min(100, round($rawProgress, 2)));
+                        $route   = strtolower($detail->dataTarget?->asistant_route ?? '');
+                        $hasData = isset($result['jumlah_dinilai']) ? ((float) $result['jumlah_dinilai'] > 0) : null;
+                        $percent = $this->normalizeToAchievement($rawProgress, $detail->tipe_target, $detail->nilai_target, $route, $hasData);
                         $progressValues[] = $percent;
                     }
                 }
@@ -297,43 +300,36 @@ class ExecutiveAnalyticsService
     {
         $progressData = [];
         $processedTargets = [];
+        $allowedIds = $this->getKaryawanIdsFromFilters($filters);   // sekali saja
 
         foreach ($targets as $target) {
             foreach ($target->detailTargetKPI as $detail) {
-                $assignedPersons = $detail->detailPersonKPI
-                    ->whereIn('id_karyawan', $this->getKaryawanIdsFromFilters($filters))
-                    ->groupBy('id_karyawan');
-
+                $assignedPersons = $detail->detailPersonKPI->whereIn('id_karyawan', $allowedIds)->groupBy('id_karyawan');
                 if ($assignedPersons->isEmpty()) continue;
+
+                $route = strtolower($detail->dataTarget?->asistant_route ?? '');
 
                 foreach ($assignedPersons as $personId => $assignments) {
                     $targetKey = $target->id . '_' . $detail->id . '_' . $personId;
                     if (isset($processedTargets[$targetKey])) continue;
                     $processedTargets[$targetKey] = true;
 
-                    // Menggunakan trait KPIResolverTrait
                     $result = $this->getCalculationByRoute($target, $personId);
-
                     if (!$result || !isset($result['progress'])) continue;
 
-                    $rawProgress = $this->normalizeNumber($result['progress']);
-                    $percent = max(0, min(100, round($rawProgress, 2)));
+                    foreach (($result['monthly_progress'] ?? []) as $month => $mp) {
+                        if (!is_numeric($mp)) continue;
 
-                    $monthlyProgress = $result['monthly_progress'] ?? [];
-
-                    foreach ($monthlyProgress as $month => $mp) {
-                        if (is_numeric($mp) && $mp >= 0 && $mp <= 100) {
-                            $progressData[] = [
-                                'target_id' => $target->id,
-                                'employee_id' => $personId,
-                                'divisi' => $detail->divisi ?? null,
-                                'jabatan' => $detail->jabatan ?? null,
-                                'period' => $month,
-                                'period_type' => 'monthly',
-                                'progress' => (float) $percent,
-                                'created_at' => $target->created_at
-                            ];
-                        }
+                        $progressData[] = [
+                            'target_id'   => $target->id,
+                            'employee_id' => $personId,
+                            'divisi'      => $detail->divisi ?? null,
+                            'jabatan'     => $detail->jabatan ?? null,
+                            'period'      => $month,
+                            'period_type' => 'monthly',
+                            'progress'    => $this->normalizeToAchievement($mp, $detail->tipe_target, $detail->nilai_target, $route),
+                            'created_at'  => $target->created_at,
+                        ];
                     }
                 }
             }
@@ -345,6 +341,11 @@ class ExecutiveAnalyticsService
     {
         if ($value === null || $value === '') return 0;
         return (float) str_replace(',', '', $value);
+    }
+
+    private function normalizeToAchievement($raw, $tipe, $target, ?string $route = null, ?bool $hasData = null): float
+    {
+        return AchievementCalculator::toAchievement($raw, $tipe, $target, $route, $hasData);
     }
 
     private function calculateTrendMetrics($progressData, $granularity)
@@ -376,20 +377,20 @@ class ExecutiveAnalyticsService
             if ($count === 0) continue;
 
             $middle = floor(($count - 1) / 2);
-            $median = $count % 2 ? round($sorted->get($middle), 2) : round(($sorted->get($middle) + $sorted->get($middle + 1)) / 2, 2);
+            $median = $count % 2 ? round($sorted->get($middle), 1) : round(($sorted->get($middle) + $sorted->get($middle + 1)) / 2, 1);
 
             $mean = $progressValues->avg();
             $variance = $progressValues->map(fn($v) => pow($v - $mean, 2))->avg();
             $stdDev = sqrt($variance);
 
             $metrics[$period] = [
-                'avg_progress' => round($mean, 2),
+                'avg_progress' => round($mean, 1),
                 'median_progress' => $median,
                 'total_targets' => $items->unique('target_id')->count(),
                 'completed' => $progressValues->filter(fn($v) => $v >= 100)->count(),
-                'std_deviation' => round($stdDev, 2),
-                'min_progress' => $progressValues->min() ?? 0,
-                'max_progress' => $progressValues->max() ?? 0,
+                'std_deviation' => round($stdDev, 1),
+                'min_progress' => round($progressValues->min() ?? 0, 1),
+                'max_progress' => round($progressValues->max() ?? 0, 1),
             ];
         }
 
@@ -406,7 +407,7 @@ class ExecutiveAnalyticsService
 
             if ($last > $prev + 1) $metrics['trend_direction'] = 'up';
             elseif ($last < $prev - 1) $metrics['trend_direction'] = 'down';
-            $metrics['trend_delta'] = round($last - $prev, 2);
+            $metrics['trend_delta'] = round($last - $prev, 1);
         }
 
         $metrics['count'] = $progressData->unique('target_id')->count();

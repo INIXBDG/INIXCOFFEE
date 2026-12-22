@@ -1,5 +1,9 @@
 @extends('layouts.app')
 
+@push('styles')
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+@endpush
+
 @section('content')
 <div class="container-fluid">
     <div class="modal fade" id="loadingModal" tabindex="-1" aria-labelledby="spinnerModalLabel" aria-hidden="true">
@@ -13,7 +17,10 @@
         </div>
     </div>
     <div class="row justify-content-center">
-        <div class="col-md-12 d-flex my-2 justify-content-end">
+        <div class="col-md-12 d-flex justify-content-end px-4 mt-3 gap-2">
+            <a href="{{ route('exam.operasional') }}" class="btn click-primary py-2 px-3">
+                <i class="fa-solid fa-calendar-check me-1"></i> Operasional Exam (Assign &amp; Jadwal)
+            </a>
         </div>
         <div class="col-md-12">
             <div class="card m-4">
@@ -94,7 +101,6 @@
     }
 </style>
 @push('js')
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
 <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.29.1/moment.min.js"></script>

@@ -112,7 +112,6 @@
         </div>
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script>
     $(document).ready(function() {
 
@@ -224,7 +223,7 @@
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil',
-                text: {!! json_encode(session('success')) !!},
+                text: @json(session('success')),
                 confirmButtonText: 'Tutup'
             });
         @endif
@@ -233,7 +232,7 @@
             Swal.fire({
                 icon: 'error',
                 title: 'Gagal',
-                text: {!! json_encode(session('error')) !!},
+                text: @json(session('error')),
                 confirmButtonText: 'Tutup'
             });
         @endif

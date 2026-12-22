@@ -24,7 +24,7 @@
                         <i class="bx bx-bell" style="font-size: 1.6rem;"></i>
 
                         @php
-                            $unreadCount = auth()->check() ? auth()->user()->unreadNotifications->count() : 0;
+                            $unreadCount = $globalUnreadNotifCount ?? 0;
                         @endphp
 
                         @if($unreadCount > 0)
@@ -65,10 +65,10 @@
                     </li>
                     <li><div class="dropdown-divider my-1"></div></li>
                     <li>
-                        <a class="dropdown-item" href="javascript:void(0);" id="logoutButton">
+                        <button type="submit" form="logout-form" class="dropdown-item" id="logoutButton">
                             <i class="icon-base bx bx-power-off icon-md me-3"></i>
                             <span>Log Out</span>
-                        </a>
+                        </button>
                     </li>
                 </ul>
             </li>
@@ -77,6 +77,6 @@
     </div>
 </nav>
 
-<form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
+<form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;" data-no-loading="true">
     @csrf
 </form>

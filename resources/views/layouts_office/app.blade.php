@@ -26,6 +26,7 @@
 
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
 
     <!-- DataTables -->
     <link rel="stylesheet" href="{{ asset('assets/vendor/css/datatables.min.css') }}">
@@ -219,7 +220,10 @@
             z-index: 999999 !important;
         }
     </style>
+    @vite(['resources/js/app.js'])
     @yield('css')
+    @stack('styles')
+    @stack('css')
 </head>
 
 <body>
@@ -232,10 +236,10 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    @include('partials.notifications')
+                    @include('partials.notification-modal-body')
                 </div>
                 <div class="modal-footer">
-                    @if(auth()->check() && auth()->user()->unreadNotifications->count() > 0)
+                    @if(($globalUnreadNotifCount ?? 0) > 0)
                         <form action="{{ route('notifications.markAllAsRead') }}" method="POST" class="d-inline">
                             @csrf
                             @method('PUT')
@@ -271,7 +275,6 @@
             <div class="layout-page">
                 <!-- Navbar content (search, user dropdown, dll) -->
                 @include('layouts_office.navbar')
-                </nav>
                 <!-- / Navbar -->
 
                 <!-- Content wrapper -->
@@ -316,9 +319,6 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-
-    <script src="{{ asset('js/compress_validator.js') }}" defer></script>
-    <script src="{{ asset('js/global-validator.js') }}" defer></script>
     <script src="{{ asset('assets/vendor/js/sweetalert2.min.js') }}" defer></script>
 
 
@@ -357,6 +357,19 @@
     <!-- User profile AJAX (tetap) -->
     <script>
         $(document).ready(function() {
+            $(document).ajaxError(function(_event, xhr) {
+                if (xhr.status !== 419 || window.csrfExpiryAlertShown) return;
+
+                window.csrfExpiryAlertShown = true;
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Sesi berakhir',
+                    text: 'Token keamanan sudah kedaluwarsa. Muat ulang halaman untuk melanjutkan.',
+                    confirmButtonText: 'Muat ulang',
+                    allowOutsideClick: false,
+                }).then(() => window.location.reload());
+            });
+
             const profileUrl = "{{ route('crm.profile') }}";
             const defaultAvatar = "{{ asset('assets/img/avatars/1.png') }}";
 
@@ -378,15 +391,68 @@
                     $('#userRole').text('Guest');
                 }
             });
-
-            $('#logoutButton').on('click', function(e) {
-                e.preventDefault();
-                $('#logout-form').submit();
-            });
         });
     </script>
 
+    <script>
+        async function sendShiftDecision(url, payload) {
+            const headers = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            };
+            const options = {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+            };
+
+            let response = await fetch(url, options);
+            if (response.status !== 419) return response;
+
+            try {
+                const tokenResponse = await fetch(@json(route('csrf-token.refresh')), {
+                    headers: { 'Accept': 'application/json' },
+                    cache: 'no-store',
+                });
+                if (!tokenResponse.ok || tokenResponse.redirected) {
+                    throw new Error('Sesi tidak lagi aktif.');
+                }
+
+                const data = await tokenResponse.json();
+                if (!data.token) throw new Error('Token CSRF tidak tersedia.');
+
+                document.querySelector('meta[name="csrf-token"]').content = data.token;
+                document.querySelectorAll('input[name="_token"]').forEach(input => {
+                    input.value = data.token;
+                });
+                window.csrfToken = data.token;
+                headers['X-CSRF-TOKEN'] = data.token;
+                if (window.axios) {
+                    window.axios.defaults.headers.common['X-CSRF-TOKEN'] = data.token;
+                }
+
+                response = await fetch(url, options);
+                if (response.status === 419) throw new Error('Token CSRF masih ditolak.');
+
+                return response;
+            } catch (error) {
+                await Swal.fire({
+                    icon: 'warning',
+                    title: 'Sesi berakhir',
+                    text: 'Sesi Anda sudah berakhir. Muat ulang halaman untuk melanjutkan.',
+                    confirmButtonText: 'Muat ulang',
+                    allowOutsideClick: false,
+                });
+                window.location.reload();
+                throw error;
+            }
+        }
+    </script>
+
     @yield('scripts')
+    @stack('js')
+    @stack('scripts')
     <script src="{{ asset('assets/vendor/libs/chartjs/chart.js') }}" defer></script>
 
     @if($errors->any())
@@ -439,18 +505,10 @@
                             ? "{{ route('shift.approve') }}"
                             : "{{ route('shift.reject') }}";
 
-                        fetch(url, {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'Accept': 'application/json',
-                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                            },
-                            body: JSON.stringify({
-                                notification_id: data.notification_id,
-                                shift: data.shift,
-                                date: data.date,
-                            }),
+                        sendShiftDecision(url, {
+                            notification_id: data.notification_id,
+                            shift: data.shift,
+                            date: data.date,
                         })
                         .then(r => r.json())
                         .then(res => {

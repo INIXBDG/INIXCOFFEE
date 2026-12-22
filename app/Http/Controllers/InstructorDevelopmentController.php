@@ -22,6 +22,11 @@ use App\Models\SpecializationArea;
 
 class InstructorDevelopmentController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
         $user = auth()->user();
@@ -290,15 +295,17 @@ class InstructorDevelopmentController extends Controller
 
     public function approveSertifikasi(Request $request, $id)
     {
-        if (auth()->user()->karyawan->jabatan !== 'Education Manager') {
-            abort(403, 'Unauthorized');
-        }
+        abort_unless(auth()->user()->hasRole('Education Manager'), 403, 'Unauthorized');
+
+        $validated = $request->validate([
+            'status_approval' => ['required', 'in:approved,rejected'],
+        ]);
 
         try {
             DB::beginTransaction();
 
             $sertifikasi = Sertifikasi::with('user.karyawan')->findOrFail($id);
-            $status = $request->status_approval;
+            $status = $validated['status_approval'];
 
             // --- LOGIKA DETEKSI RENEWAL YANG LEBIH KUAT ---
             // 1. Cek History: Apakah sudah pernah punya ID Pengajuan Barang?
@@ -420,15 +427,17 @@ class InstructorDevelopmentController extends Controller
 
     public function approvePelatihan(Request $request, $id)
     {
-        if (auth()->user()->karyawan->jabatan !== 'Education Manager') {
-            abort(403, 'Unauthorized');
-        }
+        abort_unless(auth()->user()->hasRole('Education Manager'), 403, 'Unauthorized');
+
+        $validated = $request->validate([
+            'status_approval' => ['required', 'in:approved,rejected'],
+        ]);
 
         try {
             DB::beginTransaction();
 
             $pelatihan = Pelatihan::with('user.karyawan')->findOrFail($id);
-            $status = $request->status_approval;
+            $status = $validated['status_approval'];
 
             // 1. Update Status Pelatihan
             $pelatihan->update([
@@ -573,7 +582,7 @@ class InstructorDevelopmentController extends Controller
             return redirect()->back()->with('error', 'Data yang sudah disetujui tidak dapat diedit.');
         }
 
-        $request->validate([
+        $validated = $request->validate([
             'nama_pelatihan'  => 'required|string|max:255',
             // 'penyedia'        => 'required|string|max:255',
             'vendor'          => 'required|string|max:255',
@@ -583,7 +592,7 @@ class InstructorDevelopmentController extends Controller
             'harga'           => 'required|numeric|min:0',
         ]);
 
-        $pelatihan->update($request->all());
+        $pelatihan->update($validated);
 
         return redirect()->back()->with('success', 'Pelatihan berhasil diperbarui.');
     }
@@ -592,11 +601,7 @@ class InstructorDevelopmentController extends Controller
     {
         $sertifikasi = Sertifikasi::where('user_id', Auth::id())->findOrFail($id);
 
-        // if ($sertifikasi->status_approval === 'approved') {
-        //     return redirect()->back()->with('error', 'Data yang sudah disetujui tidak dapat diedit.');
-        // }
-
-        $request->validate([
+        $validated = $request->validate([
             'nama_sertifikat'        => 'required|string|max:255',
             // 'penyedia'               => 'required|string|max:255',
             'tanggal_ujian'          => 'required|date',
@@ -604,9 +609,10 @@ class InstructorDevelopmentController extends Controller
             'tanggal_berlaku_sampai' => 'nullable|date|after_or_equal:tanggal_berlaku_dari',
             'harga'                  => 'required|numeric|min:0',
             'vendor'                 => 'required|string|max:255',
+            'keterangan'             => 'nullable|string',
         ]);
 
-        $sertifikasi->update($request->all());
+        $sertifikasi->update($validated);
 
         return redirect()->back()->with('success', 'Sertifikasi berhasil diperbarui.');
     }

@@ -44,6 +44,70 @@ class examController extends Controller
         return view('exam.index');
     }
 
+    /**
+     * API: Daftar Sales yang belum mengajukan pengajuan exam
+     * Mengelompokkan RKM yang belum diajukan exam berdasarkan Sales bersangkutan.
+     * Digunakan oleh role Adm Sales
+     */
+    public function getSalesBelumPengajuanExam()
+    {
+        $unsubmittedRkm = RKM::with([
+                'materi:id,nama_materi',
+                'perusahaan:id,nama_perusahaan',
+                'sales:id,kode_karyawan,nama_lengkap,jabatan',
+            ])
+            ->where('status', '0')
+            ->whereNull('deleted_at')
+            ->whereHas('peluang', function ($query) {
+                $query->where('tentatif', 0)->where('tahap', '!=', 'lost');
+            })
+            ->whereNotIn('id', eksam::select('id_rkm')->whereNotNull('id_rkm'))
+            ->get();
+
+        $grouped = $unsubmittedRkm->groupBy('sales_key');
+
+        $result = [];
+        foreach ($grouped as $salesKey => $items) {
+            $salesModel = $items->first()->sales;
+            $namaSales  = $salesModel ? $salesModel->nama_lengkap : ($salesKey ?: 'Tidak Ada Sales');
+            $jabatan    = $salesModel ? $salesModel->jabatan : '-';
+
+            // Detail setiap RKM untuk child row expandable
+            $detailKelas = $items->map(function ($rkm) {
+                return [
+                    'id'           => $rkm->id,
+                    'nama_materi'  => $rkm->materi  ? $rkm->materi->nama_materi       : '-',
+                    'perusahaan'   => $rkm->perusahaan ? $rkm->perusahaan->nama_perusahaan : '-',
+                    'tanggal_awal' => $rkm->tanggal_awal  ? \Carbon\Carbon::parse($rkm->tanggal_awal)->format('d/m/Y')  : '-',
+                    'tanggal_akhir'=> $rkm->tanggal_akhir ? \Carbon\Carbon::parse($rkm->tanggal_akhir)->format('d/m/Y') : '-',
+                    'pax'          => $rkm->pax ?? '-',
+                    'metode_kelas' => $rkm->metode_kelas ?? '-',
+                    'kelas'        => $rkm->authorize == 1 ? 'Authorize' : 'Regular',
+                ];
+            })->values()->toArray();
+
+            $materiList = collect($detailKelas)->pluck('nama_materi')->unique()->values()->implode(', ');
+
+            $result[] = [
+                'kode_sales'    => $salesKey ?: '-',
+                'nama_sales'    => $namaSales,
+                'jabatan'       => $jabatan,
+                'total_pending' => $items->count(),
+                'materi_list'   => $materiList,
+                'detail_kelas'  => $detailKelas,
+            ];
+        }
+
+        usort($result, function ($a, $b) {
+            return $b['total_pending'] <=> $a['total_pending'];
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Sales belum pengajuan exam',
+            'data'    => $result,
+        ]);
+    }
     public function createOnly()
     {
         $kode_exam = listexam::all();
@@ -369,16 +433,32 @@ class examController extends Controller
 
     public function updateTanggal(Request $request, $id)
     {
-        $request->validate([
+        $validated = $request->validate([
             'tanggal_mulai' => 'required|date',
             'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+        ], [
+            'tanggal_mulai.required' => 'Tanggal mulai exam wajib diisi.',
+            'tanggal_selesai.required' => 'Tanggal selesai exam wajib diisi.',
+            'tanggal_selesai.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
         ]);
 
         $exam = eksam::findOrFail($id);
 
-        $exam->tanggal_mulai = $request->tanggal_mulai;
-        $exam->tanggal_selesai = $request->tanggal_selesai;
+        $exam->tanggal_mulai = $validated['tanggal_mulai'];
+        $exam->tanggal_selesai = $validated['tanggal_selesai'];
         $exam->save();
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Tanggal Mulai dan Selesai Exam berhasil diperbarui.',
+                'data' => [
+                    'id' => $exam->id,
+                    'tanggal_mulai' => $exam->tanggal_mulai?->format('Y-m-d'),
+                    'tanggal_selesai' => $exam->tanggal_selesai?->format('Y-m-d'),
+                ],
+            ]);
+        }
 
         return redirect()->back()->with('success', 'Tanggal Mulai dan Selesai Exam berhasil diperbarui.');
     }
@@ -395,8 +475,10 @@ class examController extends Controller
             $existingFiles = $exam->file_invoice ?? [];
 
             if ($request->hasFile('file_invoice')) {
+                $safeInvoiceCode = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $exam->invoice) ?: 'doc';
                 foreach ($request->file('file_invoice') as $file) {
-                    $filename = time().'_'.uniqid().'_invoice_'.$exam->invoice.'.'.$file->getClientOriginalExtension();
+                    $safeExt = strtolower((string) $file->extension());
+                    $filename = time().'_'.bin2hex(random_bytes(6)).'_invoice_'.$safeInvoiceCode.'.'.$safeExt;
                     $file->move(public_path('uploads/invoices'), $filename);
                     $existingFiles[] = $filename;
                 }
@@ -415,14 +497,19 @@ class examController extends Controller
     {
         try {
             $exam = eksam::findOrFail($id);
-            $existingFiles = $exam->file_invoice ?? [];
+            $existingFiles = is_array($exam->file_invoice) ? $exam->file_invoice : [];
 
-            $newFiles = array_values(array_filter($existingFiles, function ($file) use ($filename) {
-                return $file !== $filename;
+            $safeFilename = basename((string) $filename);
+            if ($safeFilename === '' || $safeFilename !== $filename || !in_array($safeFilename, $existingFiles, true)) {
+                abort(404, 'File invoice tidak ditemukan pada data exam ini.');
+            }
+
+            $newFiles = array_values(array_filter($existingFiles, function ($file) use ($safeFilename) {
+                return $file !== $safeFilename;
             }));
 
-            $filePath = public_path('uploads/invoices/'.$filename);
-            if (file_exists($filePath)) {
+            $filePath = public_path('uploads/invoices/'.$safeFilename);
+            if (is_file($filePath)) {
                 unlink($filePath);
             }
 
@@ -439,6 +526,18 @@ class examController extends Controller
     public function create($id)
     {
         $rkm = RKM::with('perusahaan', 'materi')->findOrFail($id);
+
+        $currentUser = auth()->user();
+        $currentJabatan = $currentUser->jabatan ?? '';
+        $userKode = $currentUser->karyawan->kode_karyawan ?? '';
+
+        // Jika user adalah Sales, pastikan hanya sales pemilik RKM yang berhak mengajukan
+        if ($currentJabatan === 'Sales' && $userKode) {
+            if ($rkm->sales_key !== $userKode) {
+                return redirect()->back()->with('error', 'Anda hanya dapat mengajukan exam untuk kelas milik Anda sendiri.');
+            }
+        }
+
         $sertifa = PoExamSertifa::where('id_rkm', $rkm->id)->first();
         $kode_exam = listexam::all();
 
@@ -1208,21 +1307,7 @@ class examController extends Controller
             NotificationFacade::send($user, new updateExamNotification($dataExam, $pathExam, $user->id));
         }
 
-        try {
-            Http::withHeaders([
-                'Accept' => 'application/json',
-                'X-Webhook-Secret' => 'RAHASIA_KITA',
-            ])->post('https://inixindobdg.co.id/api/new-ticket-notification', [
-                'ticket_id' => $ticket->ticket_id,
-                'nama_karyawan' => $ticket->nama_karyawan,
-                'divisi' => $ticket->divisi,
-                'kategori' => $ticket->kategori,
-                'keperluan' => $ticket->keperluan,
-                'detail_kendala' => $ticket->detail_kendala,
-            ]);
-        } catch (\Exception $e) {
-            Log::error('Gagal mengirim webhook: '.$e->getMessage());
-        }
+        app(\App\Services\TicketTelegramService::class)->sendNewTicketNotification($ticket);
 
         return redirect()->back()->with(['success' => 'Pengajuan berhasil dibuat, alur tiket dan notifikasi ganda telah dijalankan.']);
     }

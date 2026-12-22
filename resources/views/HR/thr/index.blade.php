@@ -1854,11 +1854,16 @@
                                 data: 'id',
                                 orderable: false,
                                 className: 'text-center',
-                                render: function(d) {
-                                    return `<button type="button" class="btn btn-sm btn-outline-primary btn-edit-item" data-id="${d}" title="Edit Data THR">
-                                                <i class="iconify" data-icon="mdi:pencil"></i> Edit
-                                            </button>`;
-                                }
+                                    render: function(d) {
+                                        return `<div class="d-flex gap-1 justify-content-center">
+                                                    <button type="button" class="btn btn-sm btn-outline-success btn-refresh-item" data-id="${d}" title="Perbarui dari data karyawan">
+                                                        <i class="iconify" data-icon="mdi:sync"></i>
+                                                    </button>
+                                                    <button type="button" class="btn btn-sm btn-outline-primary btn-edit-item" data-id="${d}" title="Edit Data THR">
+                                                        <i class="iconify" data-icon="mdi:pencil"></i> Edit
+                                                    </button>
+                                                </div>`;
+                                    }
                             }
                         ],
                         createdRow: function(tr, data) {
@@ -1879,12 +1884,52 @@
                         openEditModal($j(this).data('id'));
                     });
 
+                    $j('#table-thr tbody').on('click', '.btn-refresh-item', function() {
+                        refreshItem($j(this).data('id'));
+                    });
+
                     $j('#table-thr tbody').on('click', '.btn-copy', function() {
                         copyToClipboard($j(this).data('rek'));
                     });
 
                     $j('#table-thr tbody').on('change', '.chk-ikut', function() {
                         toggleIkut($j(this).data('id'), this.checked);
+                    });
+                }
+
+                function refreshItem(itemId) {
+                    Swal.fire({
+                        title: 'Perbarui dari data karyawan?',
+                        text: 'Nama, jabatan, status, rekening, tanggal masuk, dan masa kerja akan diganti dengan data terbaru. Basic salary dan nilai THR tidak berubah.',
+                        icon: 'question',
+                        showCancelButton: true,
+                        confirmButtonColor: '#059669',
+                        cancelButtonColor: '#6b7280',
+                        confirmButtonText: 'Ya, Perbarui',
+                        cancelButtonText: 'Batal'
+                    }).then((result) => {
+                        if (!result.isConfirmed) return;
+
+                        fetch(`{{ url('HR-dashboard/thr/refresh-item') }}/${itemId}`, {
+                                method: 'POST',
+                                headers: {
+                                    'Accept': 'application/json',
+                                    'X-CSRF-TOKEN': csrfToken
+                                }
+                            })
+                            .then(res => res.json())
+                            .then(res => {
+                                if (res.status === 'success') {
+                                    showToast(res.message, 'success');
+                                    loadData(currentPeriod.id, false);
+                                } else {
+                                    Swal.fire('Gagal', res.message || 'Terjadi kesalahan', 'error');
+                                }
+                            })
+                            .catch(err => {
+                                console.error(err);
+                                Swal.fire('Gagal', 'Terjadi kesalahan sistem', 'error');
+                            });
                     });
                 }
 

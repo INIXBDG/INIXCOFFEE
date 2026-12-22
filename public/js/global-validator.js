@@ -58,8 +58,28 @@ document.addEventListener('submit', function(e) {
     // 1. Abaikan jika peristiwa pengiriman telah dibatalkan
     if (e.defaultPrevented) return;
 
-    // 2. Identifikasi elemen formulir dan tombol pemicu
+    // 2. Identifikasi elemen formulir dan kecualikan halaman/form login
     const formElement = e.target;
+
+    // Abaikan & batalkan jika masih ada proses kompresi file async yang sedang berlangsung
+    if (
+        formElement.dataset.isCompressing === 'true' ||
+        formElement.querySelector('input[type="file"][data-is-processing="true"]') ||
+        (window.CompressValidator && window.CompressValidator.isProcessing(formElement))
+    ) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+    }
+    const formAction = (formElement.getAttribute('action') || '').toLowerCase();
+    const isLoginForm =
+        formElement.hasAttribute('data-no-loading') ||
+        window.location.pathname.toLowerCase().includes('/login') ||
+        formAction.endsWith('/login') ||
+        Boolean(formElement.querySelector('input[name="username"]') && formElement.querySelector('input[name="password"]'));
+
+    if (isLoginForm) return;
+
     const submitButton = e.submitter || formElement.querySelector('button[type="submit"], input[type="submit"]');
 
     if (submitButton) {

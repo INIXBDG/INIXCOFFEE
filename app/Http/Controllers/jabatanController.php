@@ -15,6 +15,9 @@ class jabatanController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View Jabatan', ['only' => ['index', 'show']]);
+        $this->middleware('permission:Create Jabatan', ['only' => ['create', 'store', 'edit', 'update']]);
+        $this->middleware('permission:Delete Jabatan', ['only' => ['destroy']]);
     }
     public function index(): View
     {
@@ -96,14 +99,18 @@ class jabatanController extends Controller
             'nama_jabatan'     => 'required',
         ]);
         $post = jabatan::findOrFail($id);
+        $oldName = $post->nama_jabatan;
 
-            $post->update([
-                'nama_jabatan'     => $request->nama_jabatan,
-            ]);
-        $data = Role::where('name', $post->nama_jabatan)->first();
+        $post->update([
+            'nama_jabatan' => $request->nama_jabatan,
+        ]);
+
+        $data = Role::where('name', $oldName)->first();
+        if ($data) {
             $data->update([
-                'name'     => $request->nama_jabatan,
+                'name' => $request->nama_jabatan,
             ]);
+        }
 
         return redirect()->route('jabatan.index')->with(['success' => 'Data Berhasil Diubah!']);
     }

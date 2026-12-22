@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CacheRegistry;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -40,12 +41,13 @@ class RKM extends Model
         'hide',
         'hide_materi',
         'hide_perusahaan',
-        'souvenir'
+        'souvenir',
+        'history_sales',
     ];
     protected $casts = [
         'tanggal_awal' => 'date',
         'tanggal_akhir' => 'date',
-        'souvenir' => 'boolean'
+        'souvenir' => 'boolean',
     ];
 
     public function perhitunganNetSales()
@@ -178,8 +180,22 @@ class RKM extends Model
         return $this->hasMany(PenilaianExam::class, 'id_rkm', 'id');
     }
 
-        public function dataExam()
+    public function dataExam()
     {
         return $this->hasOne(eksam::class, 'id_rkm', 'id');
+    }
+
+    public function dataExams()
+    {
+        return $this->hasMany(eksam::class, 'id_rkm', 'id');
+    }
+
+    protected static function booted(): void
+    {
+        $bump = static fn () => CacheRegistry::bumpRkmVersion();
+
+        static::saved($bump);
+        static::deleted($bump);
+        static::restored($bump);
     }
 }

@@ -14,6 +14,10 @@ use App\Models\trackingTagihanPerusahaan;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AnalysisFinanceController extends Controller
 {
@@ -24,7 +28,7 @@ class AnalysisFinanceController extends Controller
 
     private const TEMPLATE_HEADERS = [
         'internal'    => ['bulan', 'pengajuan_barang', 'bukti_kas', 'catatan'],
-        'initiatives' => ['no', 'initiative', 'description', 'keterangan', 'estimated_impact', 'status'],
+        'initiatives' => ['no', 'initiative', 'description', 'keterangan', 'tujuan', 'estimated_impact', 'status'],
         'quarterly'   => ['triwulan', 'pencapaian_persen', 'skor_kinerja', 'status', 'catatan', 'keterangan'],
         'overview'    => ['no', 'realisasi', 'pencapaian'],
     ];
@@ -80,25 +84,25 @@ class AnalysisFinanceController extends Controller
         $changes = AnalysisFinanceChange::where('tahun', $tahun)->where('quarter', $endQ)->orderBy('no')->orderBy('id')->get();
 
         return view('office.analysisFinance.index', [
-            'tahun'       => $tahun,
-            'mode'        => $mode,
-            'bulan'       => $bulan,
-            'q'           => $q,
-            'sm'          => $sm,
-            'em'          => $em,
-            'endQ'        => $endQ,
-            'periodLabel' => $periodLabel,
-            'periodKey'   => $periodKey,
-            'listTahun'   => range(now()->year - 3, now()->year + 1),
-            'listBulan'   => self::BULAN,
-            'setting'     => $ctx['setting'],
-            'analysis'    => $analysis,
-            'finMonthly'  => $finMonthly,
+            'tahun'        => $tahun,
+            'mode'         => $mode,
+            'bulan'        => $bulan,
+            'q'            => $q,
+            'sm'           => $sm,
+            'em'           => $em,
+            'endQ'         => $endQ,
+            'periodLabel'  => $periodLabel,
+            'periodKey'    => $periodKey,
+            'listTahun'    => range(now()->year - 3, now()->year + 1),
+            'listBulan'    => self::BULAN,
+            'setting'      => $ctx['setting'],
+            'analysis'     => $analysis,
+            'finMonthly'   => $finMonthly,
             'finQuarterly' => $finQuarterly,
-            'internal'    => $ctx['internal'],
-            'initiatives' => $initiatives,
-            'quarters'    => $quarters,
-            'changes'     => $changes,
+            'internal'     => $ctx['internal'],
+            'initiatives'  => $initiatives,
+            'quarters'     => $quarters,
+            'changes'      => $changes,
         ]);
     }
 
@@ -178,7 +182,7 @@ class AnalysisFinanceController extends Controller
                 'nama'      => self::BULAN[$m],
                 'pengajuan' => $p,
                 'bukti'     => $b,
-                'persen'    => $p > 0 ? round($b / $p * 100, 1) : null,
+                'persen' => $p > 0 ? $this->pct($b / $p * 100) : null,
                 'shadow_p'  => $shadowP,
                 'shadow_b'  => $shadowB,
                 'in_p'      => $inP,
@@ -205,8 +209,8 @@ class AnalysisFinanceController extends Controller
         }
 
         $ontime = $tot - $tel;
-        $r1     = $tot > 0 ? $ontime / $tot * 100 : 0;
-        $r2     = $p > 0 ? $b / $p * 100 : 0;
+        $r1 = $tot > 0 ? $this->pct($ontime / $tot * 100) : 0;
+        $r2 = $p > 0 ? $this->pct($b / $p * 100) : 0;
 
         $endQ  = (int) ceil($em / 3);
         $ideas = $ctx['initiatives']->filter(fn($i) => $i->analysis_target <= $endQ);
@@ -225,7 +229,7 @@ class AnalysisFinanceController extends Controller
                 'no' => 2, 'perspektif' => 'Internal Process', 'class' => 'internal',
                 'analysis' => 'Ketepatan Pencairan Dana Operasional',
                 'deskripsi' => 'Memastikan operasional tim berjalan sesuai SLA',
-                'formula' => '(Jumlah pencairan tepat waktu ÷ total permintaan) × 100%',
+                'formula' => '(Jumlah pencairan tepat waktu ÷ total permintaan) × 100',
                 'target' => (float) $s->target_pencairan, 'target_label' => $this->trim($s->target_pencairan) . '%',
                 'bobot' => (float) $s->bobot_pencairan, 'realisasi' => $r2, 'unit' => '%',
             ],
@@ -249,21 +253,26 @@ class AnalysisFinanceController extends Controller
 
         $total = 0;
         foreach ($defs as &$d) {
-            $o = $pk ? $ctx['overrides']->first(fn($x) => $x->periode === $pk && (int) $x->no === (int) $d['no']) : null;
-
             $d['auto_realisasi'] = $d['realisasi'];
-            $d['auto_ach']       = $d['target'] > 0 ? $d['realisasi'] / $d['target'] * 100 : 0;
-            $d['in_realisasi']   = $o?->realisasi;
-            $d['in_ach']         = $o?->pencapaian;
+            $d['auto_ach'] = $d['target'] > 0
+                ? $this->pct($d['realisasi'] / $d['target'] * 100)
+                : 0;
+
+            $d['in_realisasi'] = $o?->realisasi;
+            $d['in_ach'] = $o?->pencapaian;
 
             if ($o?->realisasi !== null) {
-                $d['realisasi'] = (float) $o->realisasi;
+                $d['realisasi'] = $d['unit'] === '%' ? $this->pct($o->realisasi) : (float) $o->realisasi;
             }
-            $d['ach']  = $o?->pencapaian !== null
-                ? (float) $o->pencapaian
-                : ($d['target'] > 0 ? $d['realisasi'] / $d['target'] * 100 : 0);
+
+            $d['ach'] = $this->pct($o?->pencapaian !== null
+                ? $o->pencapaian
+                : ($d['target'] > 0 ? $d['realisasi'] / $d['target'] * 100 : 0));
+
             $d['skor'] = round($d['ach'] * $d['bobot'] / 100, 2);
+
             [$d['status'], $d['status_class']] = $this->statusLabel($d['ach']);
+
             $total += $d['skor'];
         }
         unset($d);
@@ -274,13 +283,13 @@ class AnalysisFinanceController extends Controller
             'indicators'  => $defs,
             'total'       => round($total, 2),
             'bobot_total' => $bobotTotal,
-            'persen'      => $bobotTotal > 0 ? round($total / $bobotTotal * 100, 1) : 0,
-            'fin'         => ['total' => $tot, 'telat' => $tel, 'ontime' => $ontime, 'persen' => round($r1, 1)],
+            'persen'      => $bobotTotal > 0 ? $this->pct($total / $bobotTotal * 100) : 0,
+            'fin'         => ['total' => $tot, 'telat' => $tel, 'ontime' => $ontime, 'persen' => $r1],
             'ide'         => [
                 'target' => (int) $s->target_ide,
                 'total'  => $ideas->count(),
                 'impl'   => $impl,
-                'ach'    => $s->target_ide > 0 ? round($impl / $s->target_ide * 100, 1) : 0,
+                'ach'    => $s->target_ide > 0 ? $this->pct($impl / $s->target_ide * 100) : 0,
             ],
         ];
     }
@@ -293,6 +302,11 @@ class AnalysisFinanceController extends Controller
             $ach >= 90  => ['Mendekati', 'warning'],
             default     => ['Belum Tercapai', 'danger'],
         };
+    }
+
+    private function pct($v): int
+    {
+        return (int) min(100, max(0, round((float) $v)));
     }
 
     private function trim($v): string
@@ -318,16 +332,16 @@ class AnalysisFinanceController extends Controller
 
             if ($status === 'Proyeksi') {
                 $bobot    = (float) ($ctx['setting']->bobot_tagihan + $ctx['setting']->bobot_pencairan + $ctx['setting']->bobot_ide);
-                $autoPct  = 100.0;
+                $autoPct  = 100;
                 $autoSkor = $bobot;
             } else {
                 $k        = $this->buildKpi($ctx, ($q - 1) * 3 + 1, $q * 3, 'q' . $q);
-                $autoPct  = (float) $k['persen'];
+                $autoPct  = $this->pct($k['persen']);
                 $autoSkor = (float) $k['total'];
             }
 
             $mn  = $manual->get($q);
-            $pct = $mn?->nilai_persen !== null ? (float) $mn->nilai_persen : $autoPct;
+            $pct = $mn?->nilai_persen !== null ? $this->pct($mn->nilai_persen) : $autoPct;
 
             $out[] = [
                 'quarter'     => $q,
@@ -344,7 +358,7 @@ class AnalysisFinanceController extends Controller
                 'catatan'     => $mn?->catatan,
                 'keterangan'  => $mn?->keterangan,
                 'projection'  => ($mn?->status ?: $status) === 'Proyeksi',
-                'delta'       => $prev !== null ? round($pct - $prev, 1) : null,
+                'delta' => $prev !== null ? (int) ($pct - $prev) : null,
             ];
 
             $prev = $pct;
@@ -496,7 +510,7 @@ class AnalysisFinanceController extends Controller
             'periode'           => ['required', 'regex:/^(q[1-4]|m([1-9]|1[0-2])|y)$/'],
             'rows'              => 'required|array',
             'rows.*.realisasi'  => 'nullable|numeric|min:0',
-            'rows.*.pencapaian' => 'nullable|numeric|min:0',
+            'rows.*.pencapaian'   => 'nullable|numeric|min:0|max:100',
         ]);
 
         DB::transaction(function () use ($request) {
@@ -520,6 +534,8 @@ class AnalysisFinanceController extends Controller
     private function upsertOverride(int $tahun, string $pk, int $no, $real, $ach): void
     {
         $key = ['tahun' => $tahun, 'periode' => $pk, 'no' => $no];
+
+        $ach = $ach === null ? null : (float) $this->pct($ach);
 
         if ($real === null && $ach === null) {
             AnalysisFinanceOverride::where($key)->delete();
@@ -570,6 +586,9 @@ class AnalysisFinanceController extends Controller
             'tahun'                    => 'required|integer',
             'items'                    => 'nullable|array',
             'items.*.initiative'       => 'nullable|string|max:255',
+            'items.*.description'      => 'nullable|string',
+            'items.*.keterangan'       => 'nullable|string',
+            'items.*.tujuan'           => 'nullable|string',
             'items.*.analysis_target'  => 'nullable|integer|min:1|max:4',
             'items.*.estimated_impact' => 'nullable|string|max:255',
         ]);
@@ -578,6 +597,7 @@ class AnalysisFinanceController extends Controller
             'initiative'       => trim($i['initiative'] ?? ''),
             'description'      => $i['description'] ?? null,
             'keterangan'       => $i['keterangan'] ?? null,
+            'tujuan'           => $i['tujuan'] ?? null,
             'analysis_target'  => (int) ($i['analysis_target'] ?? 1),
             'estimated_impact' => $i['estimated_impact'] ?? null,
             'is_implemented'   => !empty($i['is_implemented']),
@@ -585,7 +605,9 @@ class AnalysisFinanceController extends Controller
 
         $this->replaceInitiatives((int) $request->tahun, $items);
 
-        return $this->done($request->tahun, 'Daftar inisiatif berhasil disimpan.');
+        $jumlah = collect($items)->filter(fn($i) => !$this->blank($i['initiative']))->count();
+
+        return $this->done($request->tahun, "Daftar inisiatif disimpan: {$jumlah} data.");
     }
 
     public function addInitiative(Request $request)
@@ -595,6 +617,7 @@ class AnalysisFinanceController extends Controller
             'initiative'       => 'required|string|max:255',
             'description'      => 'nullable|string',
             'keterangan'       => 'nullable|string',
+            'tujuan'           => 'nullable|string',
             'analysis_target'  => 'required|integer|min:1|max:4',
             'estimated_impact' => 'nullable|string|max:255',
         ]);
@@ -605,6 +628,7 @@ class AnalysisFinanceController extends Controller
             'initiative'       => trim($d['initiative']),
             'description'      => $d['description'] ?? null,
             'keterangan'       => $d['keterangan'] ?? null,
+            'tujuan'           => $d['tujuan'] ?? null,
             'analysis_target'  => $d['analysis_target'],
             'estimated_impact' => $d['estimated_impact'] ?? null,
             'is_implemented'   => $request->boolean('is_implemented'),
@@ -664,7 +688,7 @@ class AnalysisFinanceController extends Controller
         $request->validate([
             'tahun'               => 'required|integer',
             'rows'                => 'required|array',
-            'rows.*.nilai_persen' => 'nullable|numeric',
+            'rows.*.nilai_persen' => 'nullable|numeric|min:0|max:100',
             'rows.*.skor_kinerja' => 'nullable|numeric',
             'rows.*.status'       => 'nullable|in:Selesai,Berjalan,Proyeksi',
             'rows.*.catatan'      => 'nullable|string',
@@ -708,7 +732,7 @@ class AnalysisFinanceController extends Controller
     {
         $key  = ['tahun' => $tahun, 'quarter' => $q];
         $vals = [
-            'nilai_persen' => $this->blank($r['nilai_persen'] ?? null) ? null : (float) $r['nilai_persen'],
+            'nilai_persen' => $this->blank($r['nilai_persen'] ?? null) ? null : (float) $this->pct($r['nilai_persen']),
             'skor_kinerja' => $this->blank($r['skor_kinerja'] ?? null) ? null : (float) $r['skor_kinerja'],
             'status'       => $this->blank($r['status'] ?? null) ? null : $r['status'],
             'catatan'      => $this->blank($r['catatan'] ?? null) ? null : $r['catatan'],
@@ -739,6 +763,7 @@ class AnalysisFinanceController extends Controller
                     'initiative'       => $i['initiative'],
                     'description'      => $i['description'] ?? null,
                     'keterangan'       => $i['keterangan'] ?? null,
+                    'tujuan'           => $i['tujuan'] ?? null,
                     'analysis_target'  => min(4, max(1, (int) ($i['analysis_target'] ?? 1))),
                     'estimated_impact' => $i['estimated_impact'] ?? null,
                     'is_implemented'   => (bool) ($i['is_implemented'] ?? false),
@@ -782,11 +807,11 @@ class AnalysisFinanceController extends Controller
         } elseif ($type === 'initiatives') {
             $list = AnalysisFinanceInitiative::where('tahun', $tahun)->orderBy('no')->get();
             foreach ($list as $i) {
-                $rows[] = [$i->no, $i->initiative, $i->description, $i->keterangan, $i->estimated_impact, $i->is_implemented ? 'Diterapkan' : 'Belum'];
+                $rows[] = [$i->no, $i->initiative, $i->description, $i->keterangan, $i->tujuan, $i->estimated_impact, $i->is_implemented ? 'Diterapkan' : 'Belum'];
             }
             if (empty($rows)) {
-                $rows[] = [1, 'Digitalisasi Reimbursement via Web Tool', 'Otomatisasi form klaim karyawan berbasis online', 'Mempercepat proses reimbursement', 'Memangkas waktu approval sebesar 50%', 'Diterapkan'];
-                $rows[] = [2, 'Contoh inisiatif belum berjalan', 'Deskripsi singkat', 'Tujuan initiative', 'Estimasi dampak', 'Belum'];
+                $rows[] = [1, 'Digitalisasi Reimbursement via Web Tool', 'Otomatisasi form klaim karyawan berbasis online', 'Berjalan sejak awal tahun', 'Mempercepat proses reimbursement', 'Memangkas waktu approval sebesar 50%', 'Diterapkan'];
+                $rows[] = [2, 'Contoh inisiatif belum berjalan', 'Deskripsi singkat', 'Keterangan initiative', 'Tujuan initiative', 'Estimasi dampak', 'Belum'];
             }
         } elseif ($type === 'overview') {
             [$sm, $em, $pk] = $this->requestPeriod($request);
@@ -801,15 +826,31 @@ class AnalysisFinanceController extends Controller
             }
         }
 
-        return response()->streamDownload(function () use ($header, $rows) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, $header, ';');
-            foreach ($rows as $r) {
-                fputcsv($out, $r, ';');
-            }
-            fclose($out);
-        }, "template-analysis-finance-{$type}-{$tahun}.csv", ['Content-Type' => 'text/csv; charset=UTF-8']);
+        $spreadsheet = new Spreadsheet();
+        $sheet       = $spreadsheet->getActiveSheet();
+        $sheet->setTitle(ucfirst($type));
+
+        $sheet->fromArray($header, null, 'A1');
+        if ($rows) {
+            $sheet->fromArray($rows, null, 'A2');
+        }
+
+        $lastCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($header));
+        $sheet->getStyle("A1:{$lastCol}1")->getFont()->setBold(true);
+        $sheet->getStyle("A1:{$lastCol}1")->getFill()
+            ->setFillType(Fill::FILL_SOLID)
+            ->getStartColor()->setRGB('E9ECEF');
+
+        for ($c = 1; $c <= count($header); $c++) {
+            $sheet->getColumnDimensionByColumn($c)->setAutoSize(true);
+        }
+        $sheet->freezePane('A2');
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+        }, "template-analysis-finance-{$type}-{$tahun}.xlsx", [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     public function import(Request $request, string $type)
@@ -818,13 +859,13 @@ class AnalysisFinanceController extends Controller
 
         $request->validate([
             'tahun' => 'required|integer',
-            'file'  => 'required|file|mimes:csv,txt|max:2048',
+            'file'  => 'required|file|mimes:xlsx,xls|max:2048',
         ], [
-            'file.mimes' => 'File harus berformat CSV. Simpan dari Excel dengan "Save As → CSV (Comma/Semicolon delimited)".',
+            'file.mimes' => 'File harus berformat Excel (.xlsx atau .xls). Gunakan template yang disediakan.',
         ]);
 
         $tahun = (int) $request->tahun;
-        $rows  = $this->readCsv($request->file('file')->getRealPath());
+        $rows  = $this->readExcel($request->file('file')->getRealPath());
 
         if (empty($rows)) {
             return $this->fail('file', 'File kosong atau header tidak terbaca. Gunakan template yang disediakan.');
@@ -860,6 +901,7 @@ class AnalysisFinanceController extends Controller
                     'initiative'       => trim($r['initiative']),
                     'description'      => $r['description'] ?? null,
                     'keterangan'       => $r['keterangan'] ?? null,
+                    'tujuan'           => $r['tujuan'] ?? null,
                     'analysis_target'  => $endQ,
                     'estimated_impact' => $r['estimated_impact'] ?? null,
                     'is_implemented'   => in_array(strtolower(trim($r['status'] ?? '')), ['diterapkan', 'ya', 'yes', 'y', '1', 'true', 'selesai', 'implemented'], true),
@@ -901,39 +943,36 @@ class AnalysisFinanceController extends Controller
         return $this->done($tahun, "Import berhasil: {$count} baris diproses.");
     }
 
-    private function readCsv(string $path): array
+    private function readExcel(string $path): array
     {
-        $h = fopen($path, 'r');
-        if (!$h) {
+        try {
+            $sheet = IOFactory::load($path)->getActiveSheet();
+        } catch (\Throwable $e) {
             return [];
         }
 
-        $first = fgets($h);
-        if ($first === false) {
-            fclose($h);
+        $data = $sheet->toArray(null, true, false, false);
+        if (empty($data)) {
             return [];
         }
-        $first = preg_replace('/^\xEF\xBB\xBF/', '', $first);
-        $delim = substr_count($first, ';') >= substr_count($first, ',') ? ';' : ',';
-        rewind($h);
 
-        $header = fgetcsv($h, 0, $delim);
-        if (!$header) {
-            fclose($h);
+        $header = array_map(
+            fn($c) => str_replace([' ', '-'], '_', strtolower(trim((string) $c))),
+            array_shift($data)
+        );
+
+        if (count(array_filter($header, fn($h) => $h !== '')) === 0) {
             return [];
         }
-        $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', $header[0]);
-        $header    = array_map(fn($c) => str_replace([' ', '-'], '_', strtolower(trim($c))), $header);
 
         $rows = [];
-        while (($line = fgetcsv($h, 0, $delim)) !== false) {
+        foreach ($data as $line) {
             if (count(array_filter($line, fn($v) => trim((string) $v) !== '')) === 0) {
                 continue;
             }
             $line   = array_pad($line, count($header), null);
             $rows[] = array_combine($header, array_slice($line, 0, count($header)));
         }
-        fclose($h);
 
         return $rows;
     }

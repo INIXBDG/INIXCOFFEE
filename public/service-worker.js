@@ -8,7 +8,9 @@ self.addEventListener('activate', function(event) {
     event.waitUntil(
         Promise.all([
             self.clients.claim(),
-            self.registration.navigationPreload.enable()
+            self.registration.navigationPreload
+                ? self.registration.navigationPreload.disable().catch(function() {})
+                : Promise.resolve(),
         ])
     );
 });
@@ -74,23 +76,34 @@ self.addEventListener('notificationclose', function(event) {
     console.log('[Service Worker] Notification closed');
 });
 
-// self.addEventListener('fetch', function(event) {
-//     event.respondWith(fetch(event.request));
-// });
+const BYPASS_AUTH_PATHS = ['/logout', '/login', '/csrf-token', '/session/keep-alive', '/forum/logout'];
 
 self.addEventListener('fetch', function(event) {
-    // Deteksi permintaan dokumen HTML
-    if (event.request.mode === 'navigate' || (event.request.method === 'GET' && event.request.headers.get('accept').includes('text/html'))) {
+    // Jangan pernah mengintersep request non-GET (POST /logout, form submit, PUT, DELETE, dll.)
+    if (event.request.method !== 'GET') {
+        return;
+    }
+
+    const requestUrl = new URL(event.request.url);
+    if (requestUrl.origin !== self.location.origin) {
+        return;
+    }
+
+    if (BYPASS_AUTH_PATHS.some(function(path) { return requestUrl.pathname === path; })) {
+        return;
+    }
+
+    const acceptHeader = event.request.headers.get('accept') || '';
+    if (event.request.mode === 'navigate' || acceptHeader.includes('text/html')) {
         event.respondWith(
-            // Strategi Network First
-            fetch(event.request).then(function(networkResponse) {
-                return networkResponse;
-            }).catch(function(error) {
-                // Jatuh kembali (fallback) ke cache hanya jika jaringan luring penuh
-                return caches.match(event.request);
+            fetch(event.request).catch(function(error) {
+                return caches.match(event.request).then(function(cachedResponse) {
+                    if (cachedResponse) {
+                        return cachedResponse;
+                    }
+                    throw error;
+                });
             })
         );
-    } else {
-        // Pertahankan logika caching aset statis (CSS, JS, Gambar) yang sudah ada sebelumnya di sini
     }
 });

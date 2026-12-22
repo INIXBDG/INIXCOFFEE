@@ -64,6 +64,10 @@
                     <td>{{ $row['bulan_kerja'] }} bulan ({{ $row['masa_kerja_teks'] }})</td>
                 </tr>
                 <tr>
+                    <td class="k">Total Masa Kerja (s/d hari ini)</td>
+                    <td>{{ $row['total_masa_kerja_teks'] }}</td>
+                </tr>
+                <tr>
                     <td class="k">Basic Salary</td>
                     <td>Rp {{ $row['basic_fmt'] }}</td>
                 </tr>

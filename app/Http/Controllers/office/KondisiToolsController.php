@@ -62,8 +62,8 @@ class KondisiToolsController extends Controller
         }
 
         if ($request->has('order')) {
-            $columnIndex = $request->order[0]['column'];
-            $direction = $request->order[0]['dir'];
+            $columnIndex = (int) ($request->order[0]['column'] ?? 0);
+            $direction = strtolower((string) ($request->order[0]['dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
             
             $columns = ['id', 'nama_alat', 'kategori', 'qty'];
             if (isset($columns[$columnIndex])) {
@@ -123,8 +123,8 @@ class KondisiToolsController extends Controller
 
         // Handle ordering dari DataTables
         if ($request->has('order')) {
-            $columnIndex = $request->order[0]['column'];
-            $direction = $request->order[0]['dir'];
+            $columnIndex = (int) ($request->order[0]['column'] ?? 0);
+            $direction = strtolower((string) ($request->order[0]['dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
             
             $columns = [
                 0 => null, // No (skip)

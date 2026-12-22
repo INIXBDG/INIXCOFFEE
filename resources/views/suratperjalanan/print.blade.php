@@ -116,7 +116,6 @@
     }
 </style>
 @push('js')
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
 <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment-with-locales.min.js"></script>
@@ -146,26 +145,33 @@
             },
             "columns": [{
                     "data": "tanggal_berangkat",
-                    "visible": false
+                    "visible": false,
+                    "defaultContent": ""
                 },
                 {
-                    "data": "karyawan.nama_lengkap"
+                    "data": "karyawan.nama_lengkap",
+                    "defaultContent": "-"
                 },
                 {
-                    "data": "karyawan.divisi"
+                    "data": "karyawan.divisi",
+                    "defaultContent": "-"
                 },
                 {
                     "data": "karyawan.jabatan",
-                    "visible": false
+                    "visible": false,
+                    "defaultContent": "-"
                 },
                 {
-                    "data": "tipe"
+                    "data": "tipe",
+                    "defaultContent": "-"
                 },
                 {
-                    "data": "tujuan"
+                    "data": "tujuan",
+                    "defaultContent": "-"
                 },
                 {
-                    "data": "alasan"
+                    "data": "alasan",
+                    "defaultContent": "-"
                 },
                 {
                     "data": null,

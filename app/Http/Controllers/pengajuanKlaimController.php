@@ -13,6 +13,8 @@ use App\Notifications\cancelLeaveExchangeNotification;
 use App\Notifications\noRecordExchangeNotification;
 use App\Notifications\schemeWorkExchangeNotification;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
@@ -74,10 +76,13 @@ class pengajuanKlaimController extends Controller
             'kronologi'     => 'required|string',
         ]);
 
+        $idKaryawan = $this->authenticatedEmployeeId($request);
+        $karyawan = karyawan::findOrFail($idKaryawan);
+
         if($request->kendala == "Absen Pulang"){
             // Ambil data absensi berdasarkan tanggal & karyawan
             $absen = AbsensiKaryawan::whereDate('tanggal', $request->tanggal_absen)
-                ->where('id_karyawan', $request->id_karyawan)
+                ->where('id_karyawan', $idKaryawan)
                 ->whereNull('jam_keluar')
                 ->whereNotNull('jam_masuk')
                 ->first();
@@ -88,7 +93,7 @@ class pengajuanKlaimController extends Controller
         }
 
         // Cegah pengajuan ganda untuk tanggal yang sama
-        $existingKlaim = absensi_noRecord::where('id_karyawan', $request->id_karyawan)
+        $existingKlaim = absensi_noRecord::where('id_karyawan', $idKaryawan)
             ->whereDate('tanggal', $request->tanggal_absen)
             ->whereIn('approval', [0, 1]) // 0 = pending, 1 = disetujui
             ->first();
@@ -99,7 +104,7 @@ class pengajuanKlaimController extends Controller
 
         // Batasi Human Error maksimal 3x
         if ($request->kendala === 'Human Error') {
-            $jumlahHE = absensi_noRecord::where('id_karyawan', $request->id_karyawan)
+            $jumlahHE = absensi_noRecord::where('id_karyawan', $idKaryawan)
                 ->where('kendala', 'Human Error')
                 ->whereMonth('created_at', now()->month)
                 ->whereYear('created_at', now()->year)
@@ -137,13 +142,9 @@ class pengajuanKlaimController extends Controller
             return back()->withErrors(['bukti_gambar' => 'Tidak dapat melampirkan bukti'])->withInput();
         }
 
-        if (!$request->filled('tanggal_absen')) {
-        return back()->withErrors(['tanggal_absen' => 'Tanggal absen tidak boleh kosong.'])->withInput();
-        }
-
             // Simpan data ke tabel absensi_no_records
             absensi_noRecord::create([
-                'id_karyawan'   => $request->id_karyawan,
+                'id_karyawan'   => $idKaryawan,
                 'tanggal'       => $request->tanggal_absen, // ✅ HARUS ADA & VALID
                 'jenis_PK'      => 'No Record',
                 'kendala'       => $request->kendala,
@@ -153,8 +154,6 @@ class pengajuanKlaimController extends Controller
             ]);
 
             // Kirim notifikasi
-            $karyawan = karyawan::find($request->id_karyawan);
-
             // Tentukan approver berdasarkan kendala
             $kodePenerima = [];
             $statusMessage = "";
@@ -244,14 +243,52 @@ class pengajuanKlaimController extends Controller
         }
     }
 
+    private function authenticatedEmployeeId(Request $request): int
+    {
+        $employeeId = auth()->user()->karyawan_id;
+        if (!$employeeId || (int) $request->input('id_karyawan') !== (int) $employeeId) {
+            abort(403, 'Pengajuan hanya dapat dibuat untuk karyawan yang sedang login.');
+        }
+
+        return (int) $employeeId;
+    }
+
+    private function deletePendingClaim(Builder $query, int $claimId): ?string
+    {
+        return DB::transaction(function () use ($query, $claimId) {
+            $claim = $query->lockForUpdate()->find($claimId);
+            if (!$claim) {
+                return 'Data klaim tidak ditemukan.';
+            }
+
+            if ((int) $claim->approval !== 0) {
+                return 'Klaim yang sudah diproses tidak dapat dihapus.';
+            }
+
+            $user = auth()->user();
+            if (!$user || ($user->jabatan !== 'HRD' && (int) $user->karyawan_id !== (int) $claim->id_karyawan)) {
+                return 'Anda hanya dapat menghapus klaim pending milik sendiri.';
+            }
+
+            $claim->delete();
+
+            return null;
+        });
+    }
 
     public function deleteNoRecord(Request $request)
     {
         $this->validate($request, [
             'id_noRecord'       => 'required|integer',
         ]);
-        $noRecord = absensi_noRecord::find($request->id_noRecord);
-        $noRecord->delete();
+
+        $error = $this->deletePendingClaim(
+            absensi_noRecord::where('jenis_PK', 'No Record'),
+            (int) $request->id_noRecord
+        );
+        if ($error) {
+            return back()->withErrors(['id_noRecord' => $error]);
+        }
 
         return redirect('/pengajuan-klaim?tabel=no_record')->with('success', 'Data Berhasil Dihapus');
     }
@@ -287,6 +324,17 @@ class pengajuanKlaimController extends Controller
             'kronologi'     => 'required|string',
         ]);
 
+        $idKaryawan = $this->authenticatedEmployeeId($request);
+        $karyawan = karyawan::findOrFail($idKaryawan);
+        $data_cuti = pengajuancuti::where('id', $request->tanggal_cuti)
+            ->where('id_karyawan', $idKaryawan)
+            ->where('approval_manager', '1')
+            ->first();
+
+        if (!$data_cuti) {
+            return back()->withErrors(['tanggal_cuti' => 'Cuti yang dipilih tidak ditemukan atau bukan milik Anda.'])->withInput();
+        }
+
        // Ambil file dari request
         $file = $request->file('bukti_gambar');
 
@@ -312,10 +360,8 @@ class pengajuanKlaimController extends Controller
             return back()->withErrors(['bukti_gambar' => 'Tidak dapat melampirkan bukti'])->withInput();
         }
 
-        $data_cuti = pengajuancuti::where('id', $request->tanggal_cuti)->first();
-
         pembatalanCuti::create([
-            'id_karyawan'   => $request->id_karyawan,
+            'id_karyawan'   => $idKaryawan,
             'id_cuti'       => $request->tanggal_cuti,
             'bukti_gambar'  => $fotoPath,
             'kronologi'     => $request->kronologi,
@@ -329,7 +375,6 @@ class pengajuanKlaimController extends Controller
             'surat_sakit'   => $data_cuti->surat_sakit,
         ]);
 
-        $karyawan = karyawan::find($request->id_karyawan);
         $hrd = karyawan::where('jabatan', 'HRD')->first();
 
         $kodePenerima = [];
@@ -382,8 +427,14 @@ class pengajuanKlaimController extends Controller
         $this->validate($request, [
             'id_cancel_leave'       => 'required|integer',
         ]);
-        $cancelLeave = pembatalanCuti::find($request->id_cancel_leave);
-        $cancelLeave->delete();
+
+        $error = $this->deletePendingClaim(
+            pembatalanCuti::query(),
+            (int) $request->id_cancel_leave
+        );
+        if ($error) {
+            return back()->withErrors(['id_cancel_leave' => $error]);
+        }
 
         return redirect('/pengajuan-klaim?tabel=cancel_leave')->with('success', 'Data Berhasil Dihapus');
     }
@@ -416,6 +467,16 @@ class pengajuanKlaimController extends Controller
             'kronologi'     => 'required|string',
         ]);
 
+        $idKaryawan = $this->authenticatedEmployeeId($request);
+        $karyawan = karyawan::findOrFail($idKaryawan);
+        $absen = AbsensiKaryawan::where('id', $request->tanggal_absen)
+            ->where('id_karyawan', $idKaryawan)
+            ->first();
+
+        if (!$absen) {
+            return back()->withErrors(['tanggal_absen' => 'Data absensi tidak ditemukan untuk karyawan ini.'])->withInput();
+        }
+
            // Ambil file dari request
         $file = $request->file('bukti_gambar');
 
@@ -441,16 +502,13 @@ class pengajuanKlaimController extends Controller
         }
 
         absensi_noRecord::create([
-            'id_karyawan'   => $request->id_karyawan,
+            'id_karyawan'   => $idKaryawan,
             'jenis_PK'      => 'Scheme Work',
             'id_absen'      => $request->tanggal_absen,
             'bukti_gambar'  => $fotoPath,
             'kronologi'     => $request->kronologi,
             'approval'      => '0',
         ]);
-        $absen = AbsensiKaryawan::where('id', $request->tanggal_absen)->first();
-
-        $karyawan = karyawan::find($request->id_karyawan);
         $hrd = karyawan::where('jabatan', 'HRD')->first();
 
         $kodePenerima = [];
@@ -499,8 +557,14 @@ class pengajuanKlaimController extends Controller
         $this->validate($request, [
             'id_scheme_work'       => 'required|integer',
         ]);
-        $schemeWork = absensi_noRecord::find($request->id_scheme_work);
-        $schemeWork->delete();
+
+        $error = $this->deletePendingClaim(
+            absensi_noRecord::where('jenis_PK', 'Scheme Work'),
+            (int) $request->id_scheme_work
+        );
+        if ($error) {
+            return back()->withErrors(['id_scheme_work' => $error]);
+        }
 
         return redirect('/pengajuan-klaim?tabel=schema_work')->with('success', 'Data Berhasil Dihapus');
     }
@@ -544,10 +608,16 @@ class pengajuanKlaimController extends Controller
 
     public function approval(Request $request)
     {
-        $this->validate($request, [
-            'type' => 'required|string',
-            'action' => 'required|string',
-        ]);
+        $rules = [
+            'type' => 'required|in:noRecord,schemeWork,cancelLeave',
+            'action' => 'required|in:approve',
+            'id' => 'required|integer',
+        ];
+        if ($request->input('type') === 'schemeWork') {
+            $rules['jam_masuk'] = 'required|date_format:H:i';
+            $rules['jam_pulang'] = 'required|date_format:H:i';
+        }
+        $this->validate($request, $rules);
 
         $currentUser = auth()->user()->karyawan;
         $jabatan = $currentUser->jabatan ?? null;
@@ -562,15 +632,46 @@ class pengajuanKlaimController extends Controller
             switch ($request->type) {
                 case 'noRecord':
                     // Load relasi karyawan untuk menghindari error "Trying to get property of non-object"
-                    $jenis_PK = absensi_noRecord::with('karyawan')->findOrFail($request->id);
+                    $jenis_PK = absensi_noRecord::with('karyawan')
+                        ->where('jenis_PK', 'No Record')
+                        ->lockForUpdate()
+                        ->findOrFail($request->id);
+
+                    if ((int) $jenis_PK->approval !== 0) {
+                        DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Pengajuan ini sudah pernah diproses.',
+                            'data' => $request->type,
+                        ], 409);
+                    }
+
+                    if (!$jenis_PK->karyawan) {
+                        DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Data karyawan pengaju tidak ditemukan.',
+                            'data' => $request->type,
+                        ], 404);
+                    }
 
                     // Cek apakah user bisa approve berdasarkan kendala dan divisi pengaju
-                    if (!$this->canApprove($jenis_PK->kendala, $jenis_PK->karyawan ? $jenis_PK->karyawan->divisi : null, $jabatan)) {
+                    if (!$this->canApprove($jenis_PK->kendala, $jenis_PK->karyawan->divisi, $jabatan)) {
+                        DB::rollBack();
                         return response()->json([
                             'success' => false,
                             'message' => 'Anda tidak memiliki akses untuk menyetujui pengajuan ini berdasarkan kendala: ' . ($jenis_PK->kendala ?? 'Tidak Diketahui'),
                             'data' => $request->type,
-                        ]);
+                        ], 403);
+                    }
+
+                    if (!$jenis_PK->tanggal) {
+                        DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Tanggal absensi pada pengajuan ini belum tercatat. Lengkapi tanggal sebelum menyetujui.',
+                            'data' => $request->type,
+                        ], 422);
                     }
 
                     $jenis_PK->approval_date = now();
@@ -582,14 +683,34 @@ class pengajuanKlaimController extends Controller
                     if ($jenis_PK->kendala == 'Absen Pulang') {
                         $cekAbsen = AbsensiKaryawan::where('id_karyawan', $jenis_PK->id_karyawan)
                             ->whereDate('tanggal', $jenis_PK->tanggal)
+                            ->lockForUpdate()
                             ->first();
 
                         if (!$cekAbsen) {
+                            DB::rollBack();
                             return response()->json([
                                 'success' => false,
                                 'message' => 'Data Absen tidak ditemukan.',
                                 'data' => $request->type,
-                            ]);
+                            ], 404);
+                        }
+
+                        if (!empty($cekAbsen->jam_keluar)) {
+                            DB::rollBack();
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Jam pulang sudah tercatat; pengajuan tidak dapat menimpanya.',
+                                'data' => $request->type,
+                            ], 409);
+                        }
+
+                        if (empty($cekAbsen->jam_masuk)) {
+                            DB::rollBack();
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Jam masuk tidak tercatat; absensi tidak dapat dilengkapi dengan aman.',
+                                'data' => $request->type,
+                            ], 409);
                         }
                         $cekAbsen->jam_keluar = '17:00:00';
                         $cekAbsen->save();
@@ -601,6 +722,7 @@ class pengajuanKlaimController extends Controller
                     } else {
                     $existingAbsen = AbsensiKaryawan::where('id_karyawan', $jenis_PK->id_karyawan)
                         ->whereDate('tanggal', $jenis_PK->tanggal)
+                        ->lockForUpdate()
                         ->first();
 
                     if ($existingAbsen) {
@@ -671,23 +793,27 @@ class pengajuanKlaimController extends Controller
                     break;
 
                     case 'schemeWork':
-                        $jenis_PK = absensi_noRecord::findOrfail($request->id);
+                        $jenis_PK = absensi_noRecord::where('jenis_PK', 'Scheme Work')
+                            ->lockForUpdate()
+                            ->findOrFail($request->id);
 
-                        if (!$jenis_PK) {
+                        if ((int) $jenis_PK->approval !== 0) {
+                            DB::rollBack();
                             return response()->json([
-                                    'success' => false,
-                                    'message' => 'Data Absen tidak ditemukan.',
-                                    'data' => $request->type,
-                            ]);
+                                'success' => false,
+                                'message' => 'Pengajuan ini sudah pernah diproses.',
+                                'data' => $request->type,
+                            ], 409);
                         }
 
                         // Cek akses approval untuk scheme work (default HRD)
                         if (!in_array($jabatan, ['HRD', 'Koordinator ITSM'])) {
+                            DB::rollBack();
                             return response()->json([
                                 'success' => false,
                                 'message' => 'Anda tidak memiliki akses untuk menyetujui pengajuan ini.',
                                 'data' => $request->type,
-                            ]);
+                            ], 403);
                         }
 
                         $jenis_PK->approval = '1';
@@ -696,22 +822,32 @@ class pengajuanKlaimController extends Controller
                         }
                         $jenis_PK->approval_date = now();
 
-                        $absen = AbsensiKaryawan::where('id', $jenis_PK->id_absen)->first();
+                        $absen = AbsensiKaryawan::where('id', $jenis_PK->id_absen)
+                            ->where('id_karyawan', $jenis_PK->id_karyawan)
+                            ->lockForUpdate()
+                            ->first();
 
-                        if ($absen) {
-                            // Format dari input form (request) = H:i (contoh: 11:00)
-                            $waktuDiizinkan = \Carbon\Carbon::createFromFormat('H:i', $request->jam_masuk);
-
-                            // Format dari database = H:i:s (contoh: 11:00:00)
-                            $waktuAbsen = \Carbon\Carbon::createFromFormat('H:i:s', $absen->jam_masuk);
-
-                            // Cek apakah masih dalam toleransi keterlambatan
-                            if ($waktuAbsen->lte($waktuDiizinkan->copy()->addMinutes(59))) {
-                                $absen->waktu_keterlambatan = "00:00:00";
-                            }
-
-                            $absen->save();
+                        if (!$absen) {
+                            DB::rollBack();
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Data absensi terkait tidak ditemukan untuk karyawan ini.',
+                                'data' => $request->type,
+                            ], 404);
                         }
+
+                        // Format dari input form (request) = H:i (contoh: 11:00)
+                        $waktuDiizinkan = \Carbon\Carbon::createFromFormat('H:i', $request->jam_masuk);
+
+                        // Format dari database = H:i:s (contoh: 11:00:00)
+                        $waktuAbsen = \Carbon\Carbon::createFromFormat('H:i:s', $absen->jam_masuk);
+
+                        // Cek apakah masih dalam toleransi keterlambatan
+                        if ($waktuAbsen->lte($waktuDiizinkan->copy()->addMinutes(59))) {
+                            $absen->waktu_keterlambatan = "00:00:00";
+                        }
+
+                        $absen->save();
 
                         // Simpan waktu masuk & pulang yang diizinkan ke absensi_noRecord
                         $jenis_PK->waktu_masuk = $request->jam_masuk;
@@ -719,7 +855,7 @@ class pengajuanKlaimController extends Controller
 
                         $jenis_PK->save();
 
-                        $karyawan = karyawan::find($jenis_PK->id_karyawan);
+                        $karyawan = karyawan::findOrFail($jenis_PK->id_karyawan);
                         $hrd = karyawan::where('jabatan', 'HRD')->first();
 
                         $kodePenerima = [];
@@ -745,7 +881,7 @@ class pengajuanKlaimController extends Controller
                             'tanggal'         => $absen->tanggal,
                             'kronologi'       => $jenis_PK->kronologi,
                             'status'          => $statusMessage,
-                            'approval'        => $request->approval,
+                            'approval'        => 1,
                             'alasan_approval' => $request->alasan_approval ?? null,
                         ];
 
@@ -758,15 +894,25 @@ class pengajuanKlaimController extends Controller
                     break;
 
                     case 'cancelLeave':
-                        $jenis_PK = pembatalanCuti::findOrFail($request->id);
+                        $jenis_PK = pembatalanCuti::lockForUpdate()->findOrFail($request->id);
+
+                        if ((int) $jenis_PK->approval !== 0) {
+                            DB::rollBack();
+                            return response()->json([
+                                'success' => false,
+                                'message' => 'Pengajuan ini sudah pernah diproses.',
+                                'data' => $request->type,
+                            ], 409);
+                        }
 
                         // Cek akses approval untuk cancel leave (default HRD)
                         if (!in_array($jabatan, ['HRD', 'Koordinator ITSM'])) {
+                            DB::rollBack();
                             return response()->json([
                                 'success' => false,
                                 'message' => 'Anda tidak memiliki akses untuk menyetujui pengajuan ini.',
                                 'data' => $request->type,
-                            ]);
+                            ], 403);
                         }
 
                         $jenis_PK->approval = 1;
@@ -776,7 +922,7 @@ class pengajuanKlaimController extends Controller
                         $jenis_PK->approval_date = now();
                         $jenis_PK->save();
 
-                        $karyawan = karyawan::find($jenis_PK->id_karyawan);
+                        $karyawan = karyawan::findOrFail($jenis_PK->id_karyawan);
                         $hrd = karyawan::where('jabatan', 'HRD')->first();
 
                         $kodePenerima = [];
@@ -793,20 +939,25 @@ class pengajuanKlaimController extends Controller
                         })->get();
 
                         $statusMessage = $jenis_PK->approval == 1 ? "Telah Disetujui Oleh " . $namaApprover : "Telah Ditolak Oleh " . $namaApprover;
-                        $data_cuti = pengajuancuti::where('id', $jenis_PK->id_cuti)->first();
+                        $data_cuti = pengajuancuti::where('id', $jenis_PK->id_cuti)
+                            ->where('id_karyawan', $jenis_PK->id_karyawan)
+                            ->where('approval_manager', '1')
+                            ->lockForUpdate()
+                            ->first();
 
                         if (!$data_cuti) {
+                            DB::rollBack();
                             return response()->json([
                                     'success' => false,
                                     'message' => 'Data Cuti tidak ditemukan.',
                                     'data' => $request->type,
-                            ]);
+                            ], 404);
                         }
 
                         $notificationData = [
                             'tipe'            => 'cancel_leave',
                             'nama_lengkap'    => $karyawan->nama_lengkap,
-                            'kronologi'       => $request->kronologi,
+                            'kronologi'       => $jenis_PK->kronologi,
                             'jenis'           => $data_cuti->tipe,
                             'tanggal_awal'    => $data_cuti->tanggal_awal,
                             'tanggal_akhir'   => $data_cuti->tanggal_akhir,
@@ -818,8 +969,7 @@ class pengajuanKlaimController extends Controller
                         ];
 
                         if ($request->action == "approve") {
-                            $deletingData = pengajuancuti::findOrFail($jenis_PK->id_cuti);
-                            $deletingData->delete();
+                            $data_cuti->delete();
                         }
 
                         $path = '/pengajuan-klaim?tabel=cancel_leave';
@@ -831,11 +981,12 @@ class pengajuanKlaimController extends Controller
                     break;
 
                     default:
+                    DB::rollBack();
                     return response()->json([
                         'success' => false,
                         'message' => 'Gagal Mengambil Data.',
                         'data' => $request->type,
-                                ]);
+                                ], 422);
                         }
 
                         DB::commit();
@@ -844,22 +995,31 @@ class pengajuanKlaimController extends Controller
                             'message' => 'Berhasil memproses data.',
                             'data' => $request->type,
                         ]);
-                    } catch (\Exception $e) {
+                    } catch (ModelNotFoundException $e) {
+                        DB::rollBack();
+                        return response()->json([
+                            'success' => false,
+                            'message' => 'Data klaim tidak ditemukan.',
+                            'data' => $request->type,
+                        ], 404);
+                    } catch (\Throwable $e) {
                         DB::rollBack();
                         Log::error('Approval Failed: ' . $e->getMessage() . ' - Request: ' . json_encode($request->all()));
                         return response()->json([
                             'success' => false,
-                            'message' => 'Gagal: ' . $e->getMessage(),
+                            'message' => 'Gagal memproses pengajuan.',
                             'data' => $request->type,
-                        ]);
+                        ], 500);
                     }
     }
 
     public function reject(Request $request)
     {
         $this->validate($request, [
-            'type'       => 'required|string',
-            'action'       => 'required|string',
+            'type'       => 'required|in:noRecord,schemeWork,cancelLeave',
+            'action'     => 'required|in:reject',
+            'id'         => 'required|integer',
+            'reject_reason' => 'required|string',
         ]);
 
         $currentUser = auth()->user()->karyawan;
@@ -874,15 +1034,37 @@ class pengajuanKlaimController extends Controller
         try {
         switch ($request->type) {
             case 'noRecord':
-                $jenis_PK = absensi_noRecord::findOrfail($request->id);
+                $jenis_PK = absensi_noRecord::with('karyawan')
+                    ->where('jenis_PK', 'No Record')
+                    ->lockForUpdate()
+                    ->findOrFail($request->id);
+
+                if ((int) $jenis_PK->approval !== 0) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Pengajuan ini sudah pernah diproses.',
+                        'data' => $request->type,
+                    ], 409);
+                }
+
+                if (!$jenis_PK->karyawan) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Data karyawan pengaju tidak ditemukan.',
+                        'data' => $request->type,
+                    ], 404);
+                }
 
                 // Cek apakah user bisa reject berdasarkan kendala
-                if (!$this->canApprove($jenis_PK->kendala, $jenis_PK->karyawan->divisi, $jabatan)) {  // Ubah: Pakai $jenis_PK->karyawan->divisi (divisi pengaju)
+                if (!$this->canApprove($jenis_PK->kendala, $jenis_PK->karyawan->divisi, $jabatan)) {
+                    DB::rollBack();
                     return response()->json([
                         'success' => false,
                         'message' => 'Anda tidak memiliki akses untuk menolak pengajuan ini berdasarkan kendala: ' . $jenis_PK->kendala,
                         'data' => $request->type,
-                    ]);
+                    ], 403);
                 }
 
                 $jenis_PK->approval = 2;
@@ -923,14 +1105,26 @@ class pengajuanKlaimController extends Controller
             break;
 
             case 'schemeWork':
-                $jenis_PK = absensi_noRecord::findOrfail($request->id);
+                $jenis_PK = absensi_noRecord::where('jenis_PK', 'Scheme Work')
+                    ->lockForUpdate()
+                    ->findOrFail($request->id);
+
+                if ((int) $jenis_PK->approval !== 0) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Pengajuan ini sudah pernah diproses.',
+                        'data' => $request->type,
+                    ], 409);
+                }
 
                 if (!in_array($jabatan, ['HRD', 'Koordinator ITSM'])) {
+                    DB::rollBack();
                     return response()->json([
                         'success' => false,
                         'message' => 'Anda tidak memiliki akses untuk menolak pengajuan ini.',
                         'data' => $request->type,
-                    ]);
+                    ], 403);
                 }
 
                 $jenis_PK->approval = 2;
@@ -938,17 +1132,57 @@ class pengajuanKlaimController extends Controller
                 $jenis_PK->alasan_approval = $request->reject_reason;
                 $jenis_PK->approval_date = now();
                 $jenis_PK->save();
+
+                $karyawan = karyawan::find($jenis_PK->id_karyawan);
+                $kodePenerima = karyawan::where('jabatan', 'HRD')
+                    ->pluck('kode_karyawan')
+                    ->toArray();
+                if ($karyawan) {
+                    $kodePenerima[] = $karyawan->kode_karyawan;
+                }
+
+                $users = User::whereHas('karyawan', function ($query) use ($kodePenerima) {
+                    $query->whereIn('kode_karyawan', $kodePenerima);
+                })->get();
+                $absen = AbsensiKaryawan::where('id', $jenis_PK->id_absen)
+                    ->where('id_karyawan', $jenis_PK->id_karyawan)
+                    ->first();
+                $notificationData = [
+                    'tipe'            => 'scheme_work',
+                    'nama_lengkap'    => $karyawan ? $karyawan->nama_lengkap : 'Unknown',
+                    'kendala'         => $jenis_PK->kendala,
+                    'tanggal'         => $absen ? $absen->tanggal : null,
+                    'kronologi'       => $jenis_PK->kronologi,
+                    'status'          => 'Telah Ditolak Oleh ' . $namaApprover,
+                    'approval'        => 2,
+                    'alasan_approval' => $request->reject_reason,
+                ];
+
+                $path = '/pengajuan-klaim?tabel=schema_work';
+                foreach ($users as $user) {
+                    NotificationFacade::send($user, new schemeWorkExchangeNotification($notificationData, $path, $user->id));
+                }
             break;
 
             case 'cancelLeave':
-                $jenis_PK = pembatalanCuti::findOrfail($request->id);
+                $jenis_PK = pembatalanCuti::lockForUpdate()->findOrFail($request->id);
+
+                if ((int) $jenis_PK->approval !== 0) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Pengajuan ini sudah pernah diproses.',
+                        'data' => $request->type,
+                    ], 409);
+                }
 
                 if (!in_array($jabatan, ['HRD', 'Koordinator ITSM'])) {
+                    DB::rollBack();
                     return response()->json([
                         'success' => false,
                         'message' => 'Anda tidak memiliki akses untuk menolak pengajuan ini.',
                         'data' => $request->type,
-                    ]);
+                    ], 403);
                 }
 
                 $jenis_PK->approval = 2;
@@ -956,14 +1190,45 @@ class pengajuanKlaimController extends Controller
                 $jenis_PK->alasan_approval = $request->reject_reason;
                 $jenis_PK->approval_date = now();
                 $jenis_PK->save();
+
+                $karyawan = karyawan::find($jenis_PK->id_karyawan);
+                $kodePenerima = karyawan::where('jabatan', 'HRD')
+                    ->pluck('kode_karyawan')
+                    ->toArray();
+                if ($karyawan) {
+                    $kodePenerima[] = $karyawan->kode_karyawan;
+                }
+
+                $users = User::whereHas('karyawan', function ($query) use ($kodePenerima) {
+                    $query->whereIn('kode_karyawan', $kodePenerima);
+                })->get();
+                $notificationData = [
+                    'tipe'            => 'cancel_leave',
+                    'nama_lengkap'    => $karyawan ? $karyawan->nama_lengkap : 'Unknown',
+                    'kronologi'       => $jenis_PK->kronologi,
+                    'jenis'           => $jenis_PK->tipe,
+                    'tanggal_awal'    => $jenis_PK->tanggal_awal,
+                    'tanggal_akhir'   => $jenis_PK->tanggal_akhir,
+                    'status'          => 'Telah Ditolak Oleh ' . $namaApprover,
+                    'durasi'          => $jenis_PK->durasi,
+                    'alasan'          => $jenis_PK->alasan,
+                    'approval'        => $jenis_PK->approval,
+                    'alasan_approval' => $request->reject_reason,
+                ];
+
+                $path = '/pengajuan-klaim?tabel=cancel_leave';
+                foreach ($users as $user) {
+                    NotificationFacade::send($user, new cancelLeaveExchangeNotification($notificationData, $path, $user->id));
+                }
             break;
 
             default:
+            DB::rollBack();
             return response()->json([
                     'success' => false,
                     'message' => 'Gagal Mengambil Data.',
                     'data' => $request->type,
-                ]);
+                ], 422);
          }
 
          DB::commit();
@@ -972,13 +1237,21 @@ class pengajuanKlaimController extends Controller
                 'message' => 'Berhasil memproses data.',
                 'data' => $request->type,
             ]);
-        } catch (\Exception $e) {
+        } catch (ModelNotFoundException $e) {
             DB::rollBack();
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal.' . $e->getMessage() ,
+                'message' => 'Data klaim tidak ditemukan.',
                 'data' => $request->type,
-            ]);
+            ], 404);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Rejection Failed: ' . $e->getMessage() . ' - Request: ' . json_encode($request->all()));
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memproses penolakan klaim.',
+                'data' => $request->type,
+            ], 500);
         }
     }
 }

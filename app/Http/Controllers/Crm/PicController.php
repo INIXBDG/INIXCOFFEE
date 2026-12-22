@@ -10,6 +10,7 @@ use App\Models\Contact;
 use App\Models\karyawan;
 use App\Models\Perusahaan;
 use App\Models\Peserta;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -25,28 +26,49 @@ class PicController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View PIC CRM', ['only' => ['index', 'indexJson']]);
+        $this->middleware('permission:View PIC CRM', ['only' => ['index', 'indexJson', 'exportData']]);
         $this->middleware('permission:Store PIC CRM', ['only' => ['store']]);
         $this->middleware('permission:Update PIC CRM', ['only' => ['updatePIC']]);
         $this->middleware('permission:Delete PIC CRM', ['only' => ['deletePIC']]);
     }
 
+    private function isSalesOnly(User $user): bool
+    {
+        return $user->hasRole('Sales') && !$user->hasAnyRole([
+            'Adm Sales',
+            'SPV Sales',
+            'GM',
+            'Direktur Utama',
+            'Direktur',
+            'Finance & Accounting',
+            'HRD',
+            'Super Admin',
+        ]);
+    }
+
+    private function ensureCanAccessContact(User $user, Contact $contact): void
+    {
+        if (!$this->isSalesOnly($user)) {
+            return;
+        }
+
+        $ownerSalesKey = $contact->perusahaan?->sales_key ?? $contact->sales_key;
+        if ((string) $ownerSalesKey !== (string) $user->id_sales) {
+            abort(403, 'Anda tidak memiliki akses ke kontak/PIC milik sales lain.');
+        }
+    }
+
     public function index(Request $request)
     {
         $user = Auth::user();
-        $allowedJabatan = ['Adm Sales', 'SPV Sales', 'HRD', 'Finance & Accounting', 'GM', 'Sales', 'Direktur Utama', 'Direktur'];
-        // dd($user);
-        if ($user->jabatan === 'Sales') {
+        if ($this->isSalesOnly($user)) {
             $salesKey = $user->id_sales;
             $perusahaans = Perusahaan::where('sales_key', $salesKey)->get();
-        } elseif (in_array($user->jabatan, $allowedJabatan)) {
-            $perusahaans = Perusahaan::all();
         } else {
-            abort(403, 'Anda tidak memiliki akses ke halaman ini.');
+            $perusahaans = Perusahaan::all();
         }
         $sales = karyawan::where('jabatan', 'Sales')->where('status_aktif', '1')->get();
 
-        // dd($perusahaans);
         return view('crm.pic.index', compact('perusahaans', 'sales'));
     }
 
@@ -54,18 +76,8 @@ class PicController extends Controller
     {
         try {
             $user = Auth::user();
-            $allowedJabatan = ['Adm Sales', 'SPV Sales', 'HRD', 'Finance & Accounting', 'GM', 'Sales', 'Direktur Utama', 'Direktur'];
-
-            Log::debug('User Jabatan: ' . ($user->jabatan ?? 'unknown'));
-
-            // Validasi akses jabatan
-            if ($user->jabatan === 'Sales') {
-                $salesFilter = $user->id_sales;
-            } elseif (!in_array($user->jabatan, $allowedJabatan)) {
-                return response()->json([
-                    'error' => 'Unauthorized access.',
-                ], 403);
-            }
+            $isSalesOnly = $this->isSalesOnly($user);
+            $salesFilter = $isSalesOnly ? $user->id_sales : null;
 
             $pesertaQuery = DB::table('pesertas as p')
                 ->selectRaw('
@@ -85,7 +97,7 @@ class PicController extends Controller
             ')
                 ->join('perusahaans as pr', 'p.perusahaan_key', '=', 'pr.id');
 
-            if ($user->jabatan === 'Sales') {
+            if ($isSalesOnly) {
                 $pesertaQuery->where('pr.sales_key', $salesFilter);
             }
 
@@ -112,7 +124,7 @@ class PicController extends Controller
             ')
                 ->join('perusahaans as pr', 'c.id_perusahaan', '=', 'pr.id');
 
-            if ($user->jabatan === 'Sales') {
+            if ($isSalesOnly) {
                 $contactQuery->where('pr.sales_key', $salesFilter);
             }
 
@@ -147,7 +159,7 @@ class PicController extends Controller
                 });
             }
 
-            if (!empty($salesFilterDropdown)) {
+            if (!$isSalesOnly && !empty($salesFilterDropdown)) {
                 $masterQuery->where('sales_key', $salesFilterDropdown);
             }
 
@@ -173,7 +185,7 @@ class PicController extends Controller
 
                 // JIKA INDEXNYA > 0 (Artinya bukan kolom nomor urut), maka terapkan pengurutan
                 if ($orderColumnIndex > 0 && array_key_exists($orderColumnIndex, $orderColumns)) {
-                    $orderDirection = $orderReq[0]['dir'] ?? 'desc';
+                    $orderDirection = strtolower((string) ($orderReq[0]['dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
                     $orderColumn = $orderColumns[$orderColumnIndex];
                     $masterQuery->orderBy($orderColumn, $orderDirection);
 
@@ -266,7 +278,14 @@ class PicController extends Controller
 
             $user = Auth::user();
 
-            if (in_array($user->jabatan, ['Adm Sales', 'SPV Sales']) && $request->filled('sales_key')) {
+            if ($this->isSalesOnly($user)) {
+                $perusahaan = Perusahaan::findOrFail($validated['id_perusahaan']);
+                if ((string) $perusahaan->sales_key !== (string) $user->id_sales) {
+                    abort(403, 'Anda tidak dapat menambahkan PIC ke perusahaan milik sales lain.');
+                }
+            }
+
+            if ($user->hasAnyRole(['Adm Sales', 'SPV Sales']) && $request->filled('sales_key')) {
                 $validated['sales_key'] = $request->input('sales_key');
             } else {
                 $validated['sales_key'] = $user->id_sales ?? null;
@@ -286,6 +305,8 @@ class PicController extends Controller
 
             return redirect()->back()->with('success', 'Contact berhasil ditambahkan.');
 
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+            throw $e;
         } catch (\Exception $e) {
             Log::error('Error saat menambahkan contact: ' . $e->getMessage());
             return redirect()->back()
@@ -296,30 +317,54 @@ class PicController extends Controller
     }
 
 
-    public function updatePIC(Request $request){
-        $contact = Contact::where('id', $request->contact_id)->first();
-        $contact->id_perusahaan = $request->id_perusahaan;
-        $contact->nama = $request->nama;
-        $contact->email = $request->email;
-        $contact->cp = $request->cp;
-        $contact->divisi = $request->divisi;
+    public function updatePIC(Request $request)
+    {
+        $validated = $request->validate([
+            'contact_id'    => ['required', 'integer', 'exists:contacts,id'],
+            'id_perusahaan' => ['required', 'integer', 'exists:perusahaans,id'],
+            'nama'          => ['required', 'string', 'max:255'],
+            'email'         => ['nullable', 'email', 'max:255'],
+            'cp'            => ['nullable', 'string', 'max:50'],
+            'divisi'        => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $user = Auth::user();
+        $contact = Contact::with('perusahaan')->findOrFail($validated['contact_id']);
+        $this->ensureCanAccessContact($user, $contact);
+
+        if ($this->isSalesOnly($user)) {
+            $targetCompany = Perusahaan::findOrFail($validated['id_perusahaan']);
+            if ((string) $targetCompany->sales_key !== (string) $user->id_sales) {
+                abort(403, 'Anda tidak dapat memindahkan kontak ke perusahaan milik sales lain.');
+            }
+        }
+
+        $contact->id_perusahaan = $validated['id_perusahaan'];
+        $contact->nama = $validated['nama'];
+        $contact->email = $validated['email'] ?? null;
+        $contact->cp = $validated['cp'] ?? null;
+        $contact->divisi = $validated['divisi'] ?? null;
         $contact->save();
+
         return back();
     }
 
-    public function deletePIC($id){
-        $contact = Contact::findOrFail($id);
+    public function deletePIC($id)
+    {
+        $contact = Contact::with('perusahaan')->findOrFail($id);
+        $this->ensureCanAccessContact(Auth::user(), $contact);
         $contact->delete();
+
+        return response()->json(['success' => true, 'message' => 'Contact berhasil dihapus.']);
     }
 
     public function exportData(Request $request)
     {
         $user = Auth::user();
-        $allowedJabatan = ['Adm Sales', 'SPV Sales', 'GM'];
 
-        if ($user->jabatan === 'Sales') {
+        if ($this->isSalesOnly($user)) {
             $salesKey = $user->id_sales;
-        } elseif (in_array($user->jabatan, $allowedJabatan)) {
+        } elseif ($user->hasAnyRole(['Adm Sales', 'SPV Sales', 'GM', 'Direktur Utama', 'Direktur', 'Super Admin'])) {
             $salesKey = $request->input('sales_key');
         } else {
             abort(403, 'Unauthorized access.');

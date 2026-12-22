@@ -188,7 +188,6 @@
 </style>
 
 @push('js')
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
@@ -295,8 +294,8 @@
             dataType: 'json',
             success: function(response) {
                 var html = '';
-                var jabatan = `{!! auth()->user()->jabatan !!}`.replace(/&amp;/g, "&").trim();
-                var listMateriSemua = {!! json_encode($dataMateri) !!};
+                var jabatan = @json(trim((string) auth()->user()->jabatan));
+                var listMateriSemua = @json($dataMateri);
                 response.data.forEach(function(monthData) {
                     monthData.weeksData.forEach(function(weekData) {
                         html += '<div class="card my-1">';
@@ -357,14 +356,14 @@
 
                             html += '<tr>';
                             html += '<td>' + (index + 1) + '</td>';
-                            html += '<td>' + rkm.materi.nama_materi + '</td>';
-                            html += '<td>' + tanggalText + '</td>';
-                            html += '<td>' + perusahaanText + '</td>';
+                            html += '<td>' + window.escapeHtml(rkm.materi.nama_materi) + '</td>';
+                            html += '<td>' + window.escapeHtml(tanggalText) + '</td>';
+                            html += '<td>' + window.escapeHtml(perusahaanText) + '</td>';
                             // TAMPILKAN NAMA MATERI DAN KETERANGAN
                             html += '<td>' + 
-                                        '<strong>' + rekomendasiNamaMateri + '</strong>' + 
+                                        '<strong>' + window.escapeHtml(rekomendasiNamaMateri) + '</strong>' + 
                                     '</td>';
-                            html += '<td>' + ketText + '</td>';
+                            html += '<td>' + window.escapeHtml(ketText) + '</td>';
                             
                             if (jabatan == 'Education Manager' || jabatan == 'Instruktur') {
                                 html += '<td>';
@@ -372,13 +371,13 @@
                                 html += '<button type="button" class="btn dropdown-toggle text-black" data-bs-toggle="dropdown">Actions</button>';
                                 html += '<div class="dropdown-menu">';
                                 html += '<a class="dropdown-item js-ajukan-rekomendasi" href="#" ' +
-                                    'data-id="' + rkm.id + '" ' +
-                                    'data-materi="' + rkm.materi.nama_materi + '" ' +
-                                    'data-tanggal="' + tanggalText + '" ' +
-                                    'data-perusahaan="' + perusahaanText + '" ' +
-                                    'data-keterangan="' + (ketText === '-' ? '' : ketText) + '" ' +
-                                    'data-rekomendasi-id="' + (rkm.rekomendasilanjutan ? rkm.rekomendasilanjutan.id : '') + '" ' +
-                                    'data-rekomendasi-materi-id="' + rawIds + '" ' + 
+                                    'data-id="' + window.escapeHtml(rkm.id) + '" ' +
+                                    'data-materi="' + window.escapeHtml(rkm.materi.nama_materi) + '" ' +
+                                    'data-tanggal="' + window.escapeHtml(tanggalText) + '" ' +
+                                    'data-perusahaan="' + window.escapeHtml(perusahaanText) + '" ' +
+                                    'data-keterangan="' + window.escapeHtml(ketText === '-' ? '' : ketText) + '" ' +
+                                    'data-rekomendasi-id="' + window.escapeHtml(rkm.rekomendasilanjutan ? rkm.rekomendasilanjutan.id : '') + '" ' +
+                                    'data-rekomendasi-materi-id="' + window.escapeHtml(rawIds) + '" ' + 
                                     'data-bs-toggle="modal" data-bs-target="#modalRekomendasiLanjutan">' +
                                     '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1">Ajukan Rekomendasi</a>';
                                 html += '</div></div></td>';

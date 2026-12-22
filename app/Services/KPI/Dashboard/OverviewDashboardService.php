@@ -11,10 +11,27 @@ use App\Services\KPI\Jabatan\SPVSalesKPIService;
 use App\Traits\KPIResolverTrait;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
+use App\Support\KPI\GradeCalculator;
+use App\Support\KPI\AchievementCalculator;
 
 class OverviewDashboardService
 {
-    use KPIResolverTrait; // Membawa getCalculationByRoute dan resolveProgress
+    use KPIResolverTrait;
+
+    protected function normalizeToAchievement($rawValue, $tipeTarget, $nilaiTarget, ?string $route = null, ?bool $hasData = null): float
+    {
+        return AchievementCalculator::toAchievement($rawValue, $tipeTarget, $nilaiTarget, $route, $hasData);
+    }
+
+    protected function normalizeToPercent($rawValue, $tipeTarget, $nilaiTarget, ?string $route = null, ?bool $hasData = null): float
+    {
+        return AchievementCalculator::toAchievement($rawValue, $tipeTarget, $nilaiTarget, $route, $hasData);
+    }
+
+    protected function clampSeries($value): float
+    {
+        return round(max(0, (float) $value), 1);
+    }
 
     public function getProgressDashboardData($currentUser, $idUser, $typeGet)
     {
@@ -89,20 +106,22 @@ class OverviewDashboardService
             $calculation = $this->getCalculationByRoute($target, $targetEmployeeId);
 
             $progress = $resolved['progress'];
-            $allProgressValues[] = $progress;
+            $allProgressValues[] = $resolved['achievement'];
 
             $tipeTarget = $detail->tipe_target ?? ($detail->dataTarget?->tipe_target ?? 'persen');
             $nilaiTarget = (float) ($detail->nilai_target ?? ($detail->dataTarget?->nilai_target ?? 0));
 
+            $route = strtolower($detail->dataTarget?->asistant_route ?? '');
+
             if (!empty($calculation['monthly_progress'])) {
                 foreach ($calculation['monthly_progress'] as $month => $val) {
-                    $monthly_progress[$month][] = $this->normalizeToPercent($val, $tipeTarget, $nilaiTarget);
+                    $monthly_progress[$month][] = $this->normalizeToAchievement($val, $tipeTarget, $nilaiTarget, $route);
                 }
             }
             if (!empty($calculation['daily_progress_per_month'])) {
                 foreach ($calculation['daily_progress_per_month'] as $month => $days) {
                     foreach ($days as $day => $val) {
-                        $daily_progress_per_month[$month][$day][] = $this->normalizeToPercent($val, $tipeTarget, $nilaiTarget);
+                        $daily_progress_per_month[$month][$day][] = $this->normalizeToAchievement($val, $tipeTarget, $nilaiTarget, $route);
                     }
                 }
             }
@@ -124,14 +143,14 @@ class OverviewDashboardService
                 $topPerformers[] = [
                     'kpi_title' => $target->judul,
                     'label' => $calculation['top_performer']['label'],
-                    'value' => $calculation['top_performer']['value'],
+                    'value' => $calculation['top_performer']['value'] ?? 0,
                 ];
             }
             if (!empty($calculation['lowest_performer']['label'])) {
                 $lowestPerformers[] = [
                     'kpi_title' => $target->judul,
                     'label' => $calculation['lowest_performer']['label'],
-                    'value' => $calculation['lowest_performer']['value'],
+                    'value' => $calculation['lowest_performer']['value'] ?? 0,
                 ];
             }
 
@@ -148,7 +167,7 @@ class OverviewDashboardService
             if (!empty($resolved['monthly_progress'])) {
                 $mp = [];
                 foreach ($resolved['monthly_progress'] as $month => $val) {
-                    $mp[$month] = $this->normalizeToPercent($val, $tipeTarget, $nilaiTarget);
+                    $mp[$month] = $this->normalizeToPercent($val, $tipeTarget, $nilaiTarget, $route);
                 }
                 ksort($mp);
                 $kpiCards[] = [
@@ -156,7 +175,7 @@ class OverviewDashboardService
                     'progress' => $progress,
                     'status' => $resolved['target_status'] ?? 'behind',
                     'trend' => $resolved['trend'] ?? 'stable',
-                    'trend_value' => $calculation['trend_value'] ?? 0,
+                    'trend_value' => round((float) ($calculation['trend_value'] ?? 0), 1),
                     'sparkline' => array_slice($mp, -6, 6, true),
                 ];
             }
@@ -180,13 +199,13 @@ class OverviewDashboardService
             $nilaiKpiAnda = 0;
             $titleGetData = 'Tidak ada data';
         } elseif ($avgTargetYearly == 0) {
-            $nilaiKpiAnda = round($avgPenilaianYearly * 0.4, 2);
+            $nilaiKpiAnda = round($avgPenilaianYearly * 0.4, 1);
             $titleGetData = 'Dari Penilaian';
         } elseif ($avgPenilaianYearly == 0) {
             $nilaiKpiAnda = $avgTargetYearly;
             $titleGetData = 'Dari Target KPI';
         } else {
-            $nilaiKpiAnda = round($avgTargetYearly * 0.6 + $avgPenilaianYearly * 0.4, 2);
+            $nilaiKpiAnda = round($avgTargetYearly * 0.6 + $avgPenilaianYearly * 0.4, 1);
             $titleGetData = 'Gabungan Target KPI & Penilaian';
         }
 
@@ -204,6 +223,7 @@ class OverviewDashboardService
         $personalDashboard = [
             'nilai_kpi_anda' => $nilaiKpiAnda,
             'rata_rata_target_kpi' => $avgTargetYearly,
+            'grade_target_kpi' => count($allProgressValues) > 0 ? GradeCalculator::fromScore($avgTargetYearly) : null,
             'progress_kpi_perbulan' => $kpiPerbulan,
             'performance' => 0,
             'performance_title' => 'Stabil',
@@ -277,18 +297,6 @@ class OverviewDashboardService
         return $result;
     }
 
-    protected function normalizeToPercent($rawValue, $tipeTarget, $nilaiTarget): float
-    {
-        $raw = (float) $rawValue;
-        $target = (float) $nilaiTarget;
-
-        if (in_array($tipeTarget, ['rupiah', 'angka']) && $target > 0) {
-            $raw = ($raw / $target) * 100;
-        }
-
-        return max(0, min(100, $raw));
-    }
-
     protected function getRouteCalculators(): array
     {
         return [
@@ -309,13 +317,15 @@ class OverviewDashboardService
 
         if ($calculator) {
             $rawValue = (float) $calculator($target, $personId);
-            $progress = $this->normalizeToPercent($rawValue, $tipeTarget, $nilaiTarget);
+            $progress    = $this->normalizeToPercent($rawValue, $tipeTarget, $nilaiTarget, $route);
+            $achievement = $this->normalizeToAchievement($rawValue, $tipeTarget, $nilaiTarget, $route);
 
             return [
                 'progress' => $progress,
+                'achievement' => $achievement,
                 'raw_value' => $rawValue,
                 'target_value' => $nilaiTarget,
-                'target_status' => $progress >= 100 ? 'on_track' : ($progress >= 70 ? 'at_risk' : 'behind'),
+                'target_status' => $achievement >= 100 ? 'on_track' : ($achievement >= 70 ? 'at_risk' : 'behind'),
                 'trend' => 'stable',
                 'monthly_progress' => [],
                 'insight' => null,
@@ -324,13 +334,16 @@ class OverviewDashboardService
 
         $calc = $this->getCalculationByRoute($target, $personId);
         $rawValue = (float) ($calc['progress'] ?? 0);
-        $progress = $this->normalizeToPercent($rawValue, $tipeTarget, $nilaiTarget);
+        $hasData     = isset($calc['jumlah_dinilai']) ? ((float) $calc['jumlah_dinilai'] > 0) : null;
+        $progress    = $this->normalizeToPercent($rawValue, $tipeTarget, $nilaiTarget, $route, $hasData);
+        $achievement = $this->normalizeToAchievement($rawValue, $tipeTarget, $nilaiTarget, $route, $hasData);
 
         return [
             'progress' => $progress,
+            'achievement' => $achievement,
             'raw_value' => $rawValue,
             'target_value' => $nilaiTarget,
-            'target_status' => $calc['target_status'] ?? 'behind',
+            'target_status' => $achievement >= 100 ? 'on_track' : ($achievement >= 70 ? 'at_risk' : 'behind'),
             'trend' => $calc['trend'] ?? 'stable',
             'monthly_progress' => $calc['monthly_progress'] ?? [],
             'insight' => $calc['insight'] ?? null,
@@ -382,8 +395,8 @@ class OverviewDashboardService
 
                     $resolved = $this->resolveProgressByRoute($target, $detail, $k->id);
 
-                    $bucket['progresses'][] = $resolved['progress'];
-                    $bucket['predictions'][] = $resolved['prediction'] ?? $resolved['progress'];
+                    $bucket['progresses'][] = $resolved['achievement'];
+                    $bucket['predictions'][] = $resolved['prediction'] ?? $resolved['achievement'];
                     $bucket['total_achieved'] += $resolved['raw_value'];
                     $bucket['total_target'] += $resolved['target_value'];
 
@@ -474,7 +487,7 @@ class OverviewDashboardService
 
                     $resolved = $this->resolveProgressByRoute($target, $detail, $empId);
 
-                    $teamMap[$empId]['progresses'][] = $resolved['progress'];
+                    $teamMap[$empId]['progresses'][] = $resolved['achievement'];
                     $teamMap[$empId]['total_achieved'] += $resolved['raw_value'];
                     $teamMap[$empId]['total_target'] += $resolved['target_value'];
 
@@ -485,8 +498,7 @@ class OverviewDashboardService
 
                     if (!empty($resolved['monthly_progress'])) {
                         foreach ($resolved['monthly_progress'] as $month => $val) {
-                            $monthlyProgress[$month][] = $this->normalizeToPercent($val, $detail->tipe_target, $resolved['target_value']);
-                        }
+                            $monthlyProgress[$month][] = $this->clampSeries($val);}
                     }
 
                     if (!$insightAdded && !empty($resolved['insight'])) {
@@ -608,7 +620,7 @@ class OverviewDashboardService
             }
         }
 
-        $query = targetKPI::with(['karyawan', 'detailTargetKPI.detailPersonKPI.karyawan']);
+        $query = targetKPI::with(['karyawan', 'detailTargetKPI.dataTarget', 'detailTargetKPI.detailPersonKPI.karyawan']);
         if ($idTargetFilter) {
             $query->where('id', $idTargetFilter);
         }
@@ -653,9 +665,13 @@ class OverviewDashboardService
             $tipeTarget  = $detail->tipe_target;
             $nilaiTarget = (float) $detail->nilai_target;
             $jabatan     = $detail->jabatan ?? 'Unknown';
-            $monthlyData = $calculationData['monthly_data'] ?? [];
+            $monthlyData = $calculationData['monthly_progress'] ?? [];
 
-            $progressPercent = $this->normalizeToPercent($rawProgress, $tipeTarget, $nilaiTarget);
+            $route = strtolower($detail->dataTarget?->asistant_route ?? '');
+            $hasData = isset($calculationData['jumlah_dinilai']) ? ((float) $calculationData['jumlah_dinilai'] > 0) : null;
+
+            $progressPercent    = $this->normalizeToPercent($rawProgress, $tipeTarget, $nilaiTarget, $route, $hasData);
+            $achievementPercent = $this->normalizeToAchievement($rawProgress, $tipeTarget, $nilaiTarget, $route, $hasData);
 
             $rawGap       = (float) ($calculationData['gap'] ?? 0);
             $gapPercent   = ($nilaiTarget > 0 && in_array($tipeTarget, ['rupiah', 'angka']))
@@ -663,7 +679,7 @@ class OverviewDashboardService
                 : $rawGap;
 
             $stats['total_targets']++;
-            if ($progressPercent >= 100) {
+            if ($achievementPercent >= 100) {
                 $stats['completed_targets']++;
                 $stats['achieved_targets']++;
             } else {
@@ -678,11 +694,11 @@ class OverviewDashboardService
                 'raw_progress'   => $rawProgress,                    
                 'target'         => $nilaiTarget,                     
                 'gap'            => round($gapPercent, 2),             
-                'asistant_route' => $target->asistant_route,
+                'asistant_route' => $route,
                 'tipe_target'    => $tipeTarget,                       
             ];
 
-            $jabatanAggregates[$jabatan][] = $progressPercent;
+            $jabatanAggregates[$jabatan][] = $achievementPercent;
 
             foreach ($monthlyData as $monthKey => $avgScore) {
                 if ($bulanFilter) {
@@ -690,7 +706,7 @@ class OverviewDashboardService
                     if ($monthPart !== (int) $bulanFilter) continue;
                 }
 
-                $monthlyScorePercent = $this->normalizeToPercent((float) $avgScore, $tipeTarget, $nilaiTarget);
+                $monthlyScorePercent = $this->normalizeToAchievement($avgScore, $tipeTarget, $nilaiTarget, $route);
 
                 $monthlyAggregates[$monthKey][]          = $monthlyScorePercent;
                 $jabatanMonthlyAggregates[$jabatan][$monthKey][] = $monthlyScorePercent;
@@ -848,22 +864,20 @@ class OverviewDashboardService
                         }
 
                         if ($monthNum !== null && $monthNum >= 1 && $monthNum <= 12) {
-                            $aggregatedMonthlyProgress[$monthNum] = ($aggregatedMonthlyProgress[$monthNum] ?? 0) + (float) $finalValue;
+                            $aggregatedMonthlyProgress[$monthNum] = ($aggregatedMonthlyProgress[$monthNum] ?? 0) + $this->normalizeToAchievement($finalValue, $tipeTarget, $nilaiTarget, $routeName);
                             $aggregatedMonthlyCount[$monthNum] = ($aggregatedMonthlyCount[$monthNum] ?? 0) + 1;
                         }
                     }
                 }
 
                 // --- Hitung Persen Progress ---
-                $percent = match ($tipeTarget) {
-                    'rupiah', 'angka' => $nilaiTarget > 0 ? ($rawProgress / $nilaiTarget) * 100 : 0,
-                    default => $rawProgress,
-                };
-                $percent = max(0, min(100, $percent));
+                $hasData     = isset($result['jumlah_dinilai']) ? ((float) $result['jumlah_dinilai'] > 0) : null;
+                $achievement = $this->normalizeToAchievement($rawProgress, $tipeTarget, $nilaiTarget, $routeName, $hasData);
+                $percent     = $achievement;
 
                 // --- Status ---
                 $status = match (true) {
-                    $tahunFilter < $currentYear => $percent >= 100 ? 'Selesai' : 'Gagal',
+                    $tahunFilter < $currentYear => $achievement >= 100 ? 'Selesai' : 'Gagal',
                     $tahunFilter == $currentYear => 'Sedang Berjalan',
                     default => 'Belum Mulai',
                 };
@@ -877,7 +891,7 @@ class OverviewDashboardService
 
                 $progressDisplay = match ($tipeTarget) {
                     'rupiah' => 'Rp ' . number_format($rawProgress, 0, ',', '.'),
-                    'persen' => round($rawProgress, 2) . '%',
+                    'persen' => number_format($rawProgress, 1, '.', '') . '%',
                     default => number_format($rawProgress, 0, ',', '.'),
                 };
 
@@ -888,9 +902,10 @@ class OverviewDashboardService
                     'periode' => $detail->jangka_target . ' ' . $detail->detail_jangka,
                     'tipe_target' => $tipeTarget,
                     'target' => $nilaiTarget,
-                    'progress' => round($rawProgress),
+                    'progress' => round($rawProgress, 1),
                     'progress_display' => $progressDisplay,
-                    'progress_percent' => round($percent, 2),
+                    'progress_percent' => round($percent, 1),
+                    'achievement_percent' => round($achievement, 1),
                     'status' => $status,
                     'status_badge' => $statusBadge,
                     'deskripsi' => $detail->deskripsi ?? '-',
@@ -899,18 +914,18 @@ class OverviewDashboardService
                     'data_detail' => $result['monthly_progress'] ?? ($result['monthly_data'] ?? []),
                 ]);
 
-                $progressPercentagesRaw->push($percent);
+                $progressPercentagesRaw->push($achievement);
             }
         }
 
         $rataRataProgress = $progressPercentagesRaw->isNotEmpty()
-            ? round($progressPercentagesRaw->sum() / $progressPercentagesRaw->count(), 2)
+            ? round($progressPercentagesRaw->sum() / $progressPercentagesRaw->count(), 1)
             : 0;
 
         $finalMonthlyProgress = [];
         for ($m = 1; $m <= 12; $m++) {
             $finalMonthlyProgress[$m] = isset($aggregatedMonthlyCount[$m]) && $aggregatedMonthlyCount[$m] > 0
-                ? round($aggregatedMonthlyProgress[$m] / $aggregatedMonthlyCount[$m], 2)
+                ? round($aggregatedMonthlyProgress[$m] / $aggregatedMonthlyCount[$m], 1)
                 : null;
         }
 
@@ -923,6 +938,7 @@ class OverviewDashboardService
             ],
             'total_target' => $processedTargets->count(),
             'rata_rata_progress' => $rataRataProgress,
+            'grade' => $processedTargets->isNotEmpty() ? GradeCalculator::fromScore($rataRataProgress) : null,
             'kpi_aktif' => $processedTargets->where('status', 'Sedang Berjalan')->count(),
             'kpi_selesai' => $processedTargets->where('status', 'Selesai')->count(),
             'statistik_per_target' => $processedTargets
@@ -933,6 +949,7 @@ class OverviewDashboardService
                     'target' => $t['target'],
                     'progress' => $t['progress'],
                     'status' => $t['status'],
+                    'achievement_percent' => $t['achievement_percent'],
                 ])
                 ->values(),
             'distribusi_status' => [
@@ -1075,25 +1092,21 @@ class OverviewDashboardService
                         }
 
                         if ($monthNum !== null && $monthNum >= 1 && $monthNum <= 12) {
-                            $aggregatedMonthlyProgress[$monthNum] = ($aggregatedMonthlyProgress[$monthNum] ?? 0) + (float) $value;
+                            $aggregatedMonthlyProgress[$monthNum] = ($aggregatedMonthlyProgress[$monthNum] ?? 0) + $this->normalizeToAchievement($value, $tipeTarget, $nilaiTarget, $routeName);
                             $aggregatedMonthlyCount[$monthNum] = ($aggregatedMonthlyCount[$monthNum] ?? 0) + 1;
                         }
                     }
                 }
 
-                // Konversi progress ke persen
-                $percent = 0.0;
-                if (($tipeTarget === 'rupiah' || $tipeTarget === 'angka') && $nilaiTarget > 0) {
-                    $percent = ($rawProgress / $nilaiTarget) * 100;
-                } else {
-                    $percent = $rawProgress;
-                }
-                $percent = max(0.0, min(100.0, $percent));
-                $roundedPercent = round($percent, 2);
+                $hasData     = isset($result['jumlah_dinilai']) ? ((float) $result['jumlah_dinilai'] > 0) : null;
+                $achievement = $this->normalizeToAchievement($rawProgress, $tipeTarget, $nilaiTarget, $routeName, $hasData);
+                $percent = $achievement;
+                $roundedPercent = round($percent, 1);
+
 
                 // Tentukan status target
                 if ($tahunFilter < $currentYear) {
-                    $statusTarget = $roundedPercent >= 100 ? 'Selesai' : 'Gagal';
+                    $statusTarget = $achievement >= 100 ? 'Selesai' : 'Gagal';
                 } elseif ($tahunFilter == $currentYear) {
                     $statusTarget = 'Sedang Berjalan';
                 } else {
@@ -1101,7 +1114,7 @@ class OverviewDashboardService
                 }
 
                 $employeeTargetStatusMap[$personId][$statusTarget]++;
-                $employeeProgressMap[$personId][] = $percent;
+                $employeeProgressMap[$personId][] = $achievement;
 
                 $statusBadge = match ($statusTarget) {
                     'Selesai' => 'bg-success',
@@ -1112,7 +1125,7 @@ class OverviewDashboardService
 
                 $progressDisplay = match ($tipeTarget) {
                     'rupiah' => 'Rp ' . number_format($rawProgress, 2, ',', '.'),
-                    'persen' => number_format($rawProgress, 2, ',', '.') . '%',
+                    'persen' => number_format($rawProgress, 1, ',', '.') . '%',
                     default => number_format($rawProgress, 2, ',', '.'),
                 };
 
@@ -1121,19 +1134,19 @@ class OverviewDashboardService
                     'periode' => $detail->jangka_target . ' ' . $detail->detail_jangka,
                     'tipe_target' => $tipeTarget,
                     'target' => $nilaiTarget,
-                    'progress' => round($rawProgress, 2),
+                    'progress' => round($rawProgress, 1),
                     'progress_display' => $progressDisplay,
                     'progress_percent' => $roundedPercent,
                     'status' => $statusTarget,
                     'status_badge' => $statusBadge,
                 ];
 
-                $targetProgressPercentagesRaw[] = $percent;
+                $targetProgressPercentagesRaw[] = $achievement;
             }
 
             // Rata-rata progress target ini (across all assigned persons in this division)
             $avgTarget = !empty($targetProgressPercentagesRaw)
-                ? round(array_sum($targetProgressPercentagesRaw) / count($targetProgressPercentagesRaw), 2)
+                ? round(array_sum($targetProgressPercentagesRaw) / count($targetProgressPercentagesRaw), 1)
                 : 0.0;
 
             // Status agregat target
@@ -1190,7 +1203,7 @@ class OverviewDashboardService
             ];
 
             $rataRataProgressKaryawan = !empty($rawProgressList)
-                ? round(array_sum($rawProgressList) / count($rawProgressList), 2)
+                ? round(array_sum($rawProgressList) / count($rawProgressList), 1)
                 : 0.0;
 
             if (!empty($rawProgressList)) {
@@ -1208,19 +1221,20 @@ class OverviewDashboardService
                 'total_target_belum_mulai' => $statusData['Belum Mulai'],
                 'jumlah_target' => count($rawProgressList),
                 'rata_rata_progress' => $rataRataProgressKaryawan,
+                'grade' => !empty($rawProgressList) ? GradeCalculator::fromScore($rataRataProgressKaryawan) : null,
                 'daftar_target_pribadi' => $employeeTargetsMap[$personId] ?? [],
             ];
         }
 
         $rataRataProgress = $totalEmployeeWithProgress > 0
-            ? round($totalProgressSum / $totalEmployeeWithProgress, 2)
+            ? round($totalProgressSum / $totalEmployeeWithProgress, 1)
             : 0.0;
 
         // Build monthly progress final
         $finalMonthlyProgress = [];
         for ($m = 1; $m <= 12; $m++) {
             $finalMonthlyProgress[$m] = isset($aggregatedMonthlyCount[$m]) && $aggregatedMonthlyCount[$m] > 0
-                ? round($aggregatedMonthlyProgress[$m] / $aggregatedMonthlyCount[$m], 2)
+                ? round($aggregatedMonthlyProgress[$m] / $aggregatedMonthlyCount[$m], 1)
                 : null;
         }
 

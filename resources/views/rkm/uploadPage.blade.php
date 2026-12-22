@@ -249,7 +249,6 @@
     </style>
 
     @push('js')
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment-with-locales.min.js"></script>
         <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
         <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
@@ -478,26 +477,26 @@
                                             html += `<tr style="${rowStyle}">`;
 
                                             html += '<td>' + (index + 1) + '</td>';
-                                            html += '<td>' + rkm.materi.nama_materi +
+                                            html += '<td>' + window.escapeHtml(rkm.materi.nama_materi) +
                                                 '</td>';
                                             if (rkm.tanggal_awal == rkm.tanggal_akhir) {
-                                                html += '<td>' + moment(rkm.tanggal_awal)
-                                                    .format('DD MMMM YYYY') + '</td>'
+                                                html += '<td>' + window.escapeHtml(moment(rkm.tanggal_awal)
+                                                    .format('DD MMMM YYYY')) + '</td>'
                                             } else {
-                                                html += '<td>' + moment(rkm.tanggal_awal)
-                                                    .format('DD MMMM YYYY') + ' s/d ' +
-                                                    moment(rkm.tanggal_akhir).format(
-                                                        'DD MMMM YYYY') + '</td>';
+                                                html += '<td>' + window.escapeHtml(moment(rkm.tanggal_awal)
+                                                    .format('DD MMMM YYYY')) + ' s/d ' +
+                                                    window.escapeHtml(moment(rkm.tanggal_akhir).format(
+                                                        'DD MMMM YYYY')) + '</td>';
                                             }
                                             html += '<td>';
                                             rkm.perusahaan.forEach(function(perusahaan) {
-                                                html += perusahaan.nama_perusahaan +
+                                                html += window.escapeHtml(perusahaan.nama_perusahaan) +
                                                     ', ';
                                             });
                                             html += '</td>';
                                             html += '<td>';
                                             rkm.sales.forEach(function(sales) {
-                                                html += sales.kode_karyawan + ', ';
+                                                html += window.escapeHtml(sales.kode_karyawan) + ', ';
                                             });
                                             html += '</td>';
                                             html += '<td>';
@@ -505,19 +504,19 @@
                                                 .trim() !== '') {
                                                 var instruktur_array = rkm.instruktur_all
                                                     .split(', ');
-                                                html += instruktur_array[0];
+                                                html += window.escapeHtml(instruktur_array[0]);
                                             } else {
                                                 html += 'Belum Ditentukan';
                                             }
                                             html += '</td>';
-                                            html += '<td>' + rkm.metode_kelas + '</td>';
-                                            html += '<td>' + rkm.event + '</td>';
+                                            html += '<td>' + window.escapeHtml(rkm.metode_kelas) + '</td>';
+                                            html += '<td>' + window.escapeHtml(rkm.event) + '</td>';
                                             if (rkm.ruang == null || rkm.ruang == "-") {
                                                 html += '<td>Belum Ditentukan</td>';
                                             } else {
-                                                html += '<td>' + rkm.ruang + '</td>';
+                                                html += '<td>' + window.escapeHtml(rkm.ruang) + '</td>';
                                             }
-                                            html += '<td>' + rkm.total_pax + '</td>';
+                                            html += '<td>' + window.escapeHtml(rkm.total_pax) + '</td>';
                                             if (jabatan == 'SPV Sales' || jabatan == 'GM' ||
                                                 jabatan == 'Sales' || jabatan ==
                                                 'Adm Sales' || jabatan ==

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CacheRegistry;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -54,6 +55,14 @@ class Peluang extends Model
     public function regis()
     {
         return $this->hasOne(RegisForm::class, 'id_peluang', 'id');
+    }
+
+    protected static function booted(): void
+    {
+        $bump = static fn () => CacheRegistry::bumpRkmVersion();
+
+        static::saved($bump);
+        static::deleted($bump);
     }
 
     // public static function updateNetSalesFromRkm(int $id_rkm): void

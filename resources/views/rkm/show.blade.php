@@ -65,13 +65,16 @@
                                                                 </a>
                                                             @endif
                                                         </div>
-                                                        @if ($kode_karyawan == $post->sales_key || auth()->user()->jabatan == 'SPV Sales' || auth()->user()->jabatan == 'Customer Care')
-                                                        @can('Edit RKM')
+                                                        @php
+                                                            $isWebinar = $post->event === 'Webinar' && in_array((int) $post->perusahaan_key, [479, 689], true);
+                                                            $isOwner = $kode_karyawan == $post->sales_key || in_array(auth()->user()->jabatan, ['SPV Sales', 'Customer Care']);
+                                                        @endphp
+                                                        @if(($isOwner && auth()->user()->can('Edit RKM')) || ($isWebinar && auth()->user()->can('Edit RKM Webinar')))
                                                         <a class="btn click-primary mx-1" href="{{ route('rkm.edit', $post->id) }}">
                                                             <img src="{{ asset('icon/edit.svg') }}" class="img-responsive" width="20px"> Edit RKM
                                                         </a>
-                                                        @endcan
-                                                        @can('Delete RKM')
+                                                        @endif
+                                                        @if(($isOwner && auth()->user()->can('Delete RKM')) || ($isWebinar && auth()->user()->can('Delete RKM Webinar')))
                                                         <form onsubmit="return confirm('Apakah Anda Yakin ?');" action="{{ route('rkm.destroy', $post->id) }}" method="POST">
                                                             @csrf
                                                             @method('DELETE')
@@ -79,7 +82,6 @@
                                                                 <img src="{{ asset('icon/trash.svg') }}" class="img-responsive" width="20px"> Hapus RKM
                                                             </button>
                                                         </form>
-                                                        @endcan
                                                         @endif
                                                         @can('Absensi RKM')
                                                         <div class="col-md-4 col-sm-4 col-xs-4">

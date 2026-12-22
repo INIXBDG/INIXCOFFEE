@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * Alur baru: Upload -> Scan garis bawah -> Review tebakan ML -> Simpan.
@@ -92,6 +93,7 @@ class ReportSmartController extends ReportController
                 'category' => $template->category,
                 'source_table' => $table,
                 'columns' => $columns,
+                'all_columns' => $this->getAllowedColumns(),
                 'fields' => $fields,
                 'blanks' => $blanks,
                 'template_url' => $template->template_file_path ? asset('storage/' . $template->template_file_path) : null,
@@ -199,14 +201,17 @@ class ReportSmartController extends ReportController
             'category' => 'nullable|string|max:100',
             'fields' => 'nullable|string',
             'items' => 'nullable|string',
+            'source_table' => ['required', 'string', Rule::in(array_keys($this->getAvailableTables()))],
         ], [
             'code.unique' => 'Kode Template sudah dipakai template lain.',
         ]);
 
-        $table = strtolower($template->source_table ?: 'karyawan');
+        $table = strtolower($v['source_table']);
         $columns = $this->getAllowedColumns()[$table] ?? [];
         $existing = $template->placeholders()->get();
         $existingKeys = $existing->pluck('placeholder_key')->all();
+        $currentTable = strtolower($template->source_table ?: 'karyawan');
+        $switched = $table !== $currentTable;
 
         $newPath = null;
         $oldPath = $template->template_file_path;
@@ -217,6 +222,25 @@ class ReportSmartController extends ReportController
                 throw new \InvalidArgumentException('Format data field tidak valid.');
             }
             $items = $this->parseItems($v['items'] ?? '[]', $columns, $existingKeys);
+
+            if ($switched) {
+                $chosen = collect($fields)->keyBy(fn ($f) => $f['key'] ?? '');
+
+                $unresolved = $existing
+                    ->filter(fn ($ph) => !$ph->is_manual && $ph->field_type === 'text')
+                    ->filter(function ($ph) use ($chosen, $columns) {
+                        $col = $chosen->get($ph->placeholder_key)['source_column'] ?? null;
+
+                        return !$col || !isset($columns[$col]);
+                    })
+                    ->map(fn ($ph) => $ph->placeholder_label)
+                    ->values()
+                    ->all();
+
+                if ($unresolved) {
+                    throw new \InvalidArgumentException('Sumber data diganti. Pilih kolom baru untuk field: ' . implode(', ', $unresolved) . '.');
+                }
+            }
 
             $extracted = [];
             if (!empty($items)) {
@@ -239,22 +263,33 @@ class ReportSmartController extends ReportController
                 );
             }
 
-            DB::transaction(function () use ($template, $v, $fields, $items, $extracted, $existing, $existingKeys, $columns, $newPath) {
+            DB::transaction(function () use ($template, $v, $table, $switched, $fields, $items, $extracted, $existing, $existingKeys, $columns, $newPath) {
                 $meta = [
                     'name' => $v['name'],
                     'code' => $v['code'],
                     'category' => $v['category'] ?? $template->category,
+                    'source_table' => $table,
                 ];
 
-                if ($newPath) {
-                    $available = (array) ($template->available_fields ?? array_keys($columns));
+                if ($newPath || $switched) {
+                    $available = $switched
+                        ? array_merge(
+                            array_keys($columns),
+                            $existing->filter(fn ($p) => $p->is_manual || $p->field_type !== 'text')->pluck('placeholder_key')->all()
+                        )
+                        : (array) ($template->available_fields ?? array_keys($columns));
+
                     foreach ($items as $it) {
                         if (!in_array($it['key'], $available, true)) {
                             $available[] = $it['key'];
                         }
                     }
-                    $meta['template_file_path'] = $newPath;
-                    $meta['available_fields'] = array_values($available);
+
+                    $meta['available_fields'] = array_values(array_unique($available));
+
+                    if ($newPath) {
+                        $meta['template_file_path'] = $newPath;
+                    }
                 }
 
                 $template->update($meta);
@@ -325,6 +360,68 @@ class ReportSmartController extends ReportController
 
             return response()->json(['success' => false, 'message' => 'Gagal memperbarui template: ' . $e->getMessage()], 500);
         }
+    }
+
+    // =========================================================
+    // NOMOR SURAT: daftar counter & reset
+    // =========================================================
+    public function counters(ReportTemplate $template): JsonResponse
+    {
+        $counters = ($template->settings ?? [])['counters'] ?? [];
+
+        $rows = $template->placeholders
+            ->where('field_type', 'formula')
+            ->filter(fn ($p) => str_contains((string) ($p->config['template'] ?? ''), 'urutan'))
+            ->map(function ($p) use ($template, $counters) {
+                $cfg = (array) $p->config;
+                $key = $this->generatorService->resolveCounterKey($cfg, $template);
+
+                return [
+                    'key'      => $p->placeholder_key,
+                    'label'    => $p->placeholder_label,
+                    'template' => $cfg['template'] ?? '',
+                    'period'   => $cfg['reset_period'] ?? (isset($cfg['counter_key']) ? 'never' : 'yearly'),
+                    'last'     => (int) ($counters[$key] ?? ($cfg['last_number'] ?? 0)),
+                ];
+            })
+            ->values();
+
+        return response()->json(['success' => true, 'data' => $rows]);
+    }
+
+    public function resetCounterSmart(Request $request, ReportTemplate $template): JsonResponse
+    {
+        if ($template->created_by !== Auth::id() && !Auth::user()->hasRole('admin')) {
+            return response()->json(['success' => false, 'message' => 'Tidak punya akses.'], 403);
+        }
+
+        $v = $request->validate([
+            'placeholder_key' => 'required|string',
+            'mode'            => 'required|in:zero,set,back,skip',
+            'value'           => 'nullable|integer|min:1|max:99999999',
+        ]);
+
+        if ($v['mode'] === 'set' && empty($v['value'])) {
+            return response()->json(['success' => false, 'message' => 'Isi nomor awal yang diinginkan.'], 422);
+        }
+
+        $ph = $template->placeholders()
+            ->where('placeholder_key', $v['placeholder_key'])
+            ->where('field_type', 'formula')
+            ->firstOrFail();
+
+        $cfg = (array) $ph->config;
+        $key = $this->generatorService->resolveCounterKey($cfg, $template);
+
+        $last = $this->generatorService->adjustCounter(
+            $template, $key, $v['mode'], $v['value'] ?? null, (int) ($cfg['last_number'] ?? 0)
+        );
+
+        Log::info('Counter nomor surat diubah', [
+            'template' => $template->id, 'key' => $key, 'mode' => $v['mode'], 'last' => $last, 'by' => Auth::id(),
+        ]);
+
+        return response()->json(['success' => true, 'message' => 'Nomor surat berhasil diatur.', 'last' => $last]);
     }
 
     // =========================================================

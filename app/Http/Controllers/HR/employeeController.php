@@ -12,6 +12,11 @@ use Illuminate\Support\Facades\Log;
 
 class employeeController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware(['auth', 'permission:View HR']);
+    }
+
     public function index()
     {
         return view('HR/employee/newActive');
@@ -1291,5 +1296,10 @@ class employeeController extends Controller
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             return response()->json(['success' => false, 'message' => 'Karyawan tidak ditemukan'], 404);
         }
+    }
+
+    public function submitItsm()
+    {
+        return response()->json(['success' => true, 'message' => 'Request submitted']);
     }
 }

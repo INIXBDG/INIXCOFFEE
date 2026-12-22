@@ -2,15 +2,17 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\ActivityLogRecorder;
 use Closure;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Support\Facades\Auth;
-use Jenssegers\Agent\Agent;
-use Carbon\Carbon;
 
 class SessionTimeout
 {
+    public function __construct(private readonly ActivityLogRecorder $recorder)
+    {
+    }
+
     /**
      * Handle an incoming request.
      *
@@ -18,6 +20,10 @@ class SessionTimeout
      */
     public function handle($request, Closure $next)
     {
+        if ($request instanceof Request && ($request->is('logout') || $request->routeIs('logout'))) {
+            return $next($request);
+        }
+
         $timeout = 1800;
         $now = time();
         $lastActivity = session('last_activity');
@@ -29,26 +35,32 @@ class SessionTimeout
         }
 
         if (Auth::check() && $inactiveSeconds > $timeout) {
-            $agent = new Agent();
             $user = Auth::user();
 
-            $agent->setUserAgent($request->header('User-Agent'));
+            if ($request instanceof Request) {
+                $request->attributes->set('_activity_logged_logout', true);
 
-            \App\Models\activityLog::create([
-                'user_id' => $user->id,
-                'status' => 'logout',
-                'url' => $request->fullUrl(),
-                'ip' => $request->ip(),
-                'user_agent' => $request->header('User-Agent'),
-                'platform' => $agent->platform(),
-                'browser' => $agent->browser(),
-                'device' => $agent->device(),
-                'method' => $request->method(),
-            ]);
+                if ($request->hasSession()) {
+                    $request->session()->forget('last_user_id');
+                }
+            }
+
+            $this->recorder->record(
+                $request instanceof Request ? $request : null,
+                $user->id,
+                'logout',
+                'Session timeout'
+            );
 
             Auth::logout();
             session()->invalidate();
             session()->regenerateToken();
+
+            if ($request instanceof Request && $request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Session habis karena tidak ada aktivitas',
+                ], 401);
+            }
 
             return redirect('/login')->withErrors(['Session habis karena tidak ada aktivitas']);
         }

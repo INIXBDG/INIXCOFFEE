@@ -23,4 +23,11 @@ class StockOpname extends Model
     {
         return ($this->stock_awal ?? 0) + ($this->stock_masuk ?? 0) - ($this->stock_keluar ?? 0);
     }
+
+    public function latestBukti()
+    {
+        return $this->hasOne(StockOpnameLog::class, 'barang_id')
+            ->whereNotNull('bukti')
+            ->latestOfMany();
+    }
 }

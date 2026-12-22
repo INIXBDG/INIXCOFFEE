@@ -251,7 +251,6 @@
     }
 </style>
 @push('js')
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
 <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment-with-locales.min.js"></script>
@@ -285,26 +284,33 @@
             },
             "columns": [{
                 "data": "tanggal_berangkat",
-                "visible": false
+                "visible": false,
+                "defaultContent": ""
             },
             {
-                "data": "karyawan.nama_lengkap"
+                "data": "karyawan.nama_lengkap",
+                "defaultContent": "-"
             },
             {
-                "data": "karyawan.divisi"
+                "data": "karyawan.divisi",
+                "defaultContent": "-"
             },
             {
                 "data": "karyawan.jabatan",
-                "visible": false
+                "visible": false,
+                "defaultContent": "-"
             },
             {
-                "data": "tipe"
+                "data": "tipe",
+                "defaultContent": "-"
             },
             {
-                "data": "tujuan"
+                "data": "tujuan",
+                "defaultContent": "-"
             },
             {
-                "data": "alasan"
+                "data": "alasan",
+                "defaultContent": "-"
             },
             {
                 "data": null,
@@ -339,7 +345,7 @@
 
                     // 2. Menunggu Manager Divisi / GM (untuk SPJ manager, SPV, koordinator)
                     if (data.approval_manager == '0') {
-                        var menunggu = jabatanAtasan.includes(data.karyawan.jabatan) ? 'GM' : 'Manager Divisi';
+                        var menunggu = jabatanAtasan.includes(data.karyawan?.jabatan) ? 'GM' : 'Manager Divisi';
                         return `<span class="badge rounded-pill bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i> Menunggu ${menunggu}</span>`;
                     }
 
@@ -395,7 +401,7 @@
 
                     // Jabatan yang approval-nya oleh GM (bukan Manager Divisi)
                     var jabatanAtasan = ['Office Manager', 'Education Manager', 'SPV Sales', 'Koordinator ITSM', 'Koordinator Office'];
-                    var pengajuAtasan = jabatanAtasan.includes(data.karyawan.jabatan);
+                    var pengajuAtasan = jabatanAtasan.includes(data.karyawan?.jabatan);
 
                     // Definisi global untuk aksi upload atau melihat bukti transfer bagi semua pengguna
                     var uploadBuktiActions = "";
@@ -413,7 +419,7 @@
                         actions += '<div class="dropdown"><button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown">Actions</button><div class="dropdown-menu">';
                         actions += uploadBuktiActions;
 
-                        if (data.approval_manager == '0' && (data.karyawan.divisi === 'Office' || pengajuAtasan)) {
+                        if (data.approval_manager == '0' && (data.karyawan?.divisi === 'Office' || pengajuAtasan)) {
                             actions += '<button type="button" class="dropdown-item" onclick="openApproveModal(' + row.id + ', \'Manager\')">Approve sbg Atasan (GM)</button>';
                         } else if (data.tipe == 'Internasional' && data.approval_manager == '1' && data.approval_hrd == '1' && data.approval_gm == '0') {
                             actions += '<button type="button" class="dropdown-item" onclick="openApproveModal(' + row.id + ', \'GM\')">Approve sbg GM & Direksi</button>';
@@ -434,7 +440,7 @@
                         actions += '<div class="dropdown"><button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown">Actions</button><div class="dropdown-menu">';
                         actions += uploadBuktiActions;
 
-                        if (data.approval_manager == '0' && data.karyawan.divisi === 'Office' && !pengajuAtasan) {
+                        if (data.approval_manager == '0' && data.karyawan?.divisi === 'Office' && !pengajuAtasan) {
                             actions += '<button type="button" class="dropdown-item" onclick="openApproveModal(' + row.id + ', \'Manager\')">Approve sbg Manager Divisi</button>';
                         } else if (data.approval_manager == '1' && data.approval_hrd == '0') {
                             actions += '<button type="button" class="dropdown-item" onclick="openApproveModal(' + row.id + ', \'HRD\')">Approve sbg HRD</button>';

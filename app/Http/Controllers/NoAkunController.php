@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\no_akun;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
 
 class NoAkunController extends Controller
@@ -11,6 +12,13 @@ class NoAkunController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View LaporanAnalisis Accounting|View Income Statement|Store LaporanAnalisis Accounting|Update LaporanAnalisis Accounting');
+        $this->middleware('permission:Store LaporanAnalisis Accounting|Update LaporanAnalisis Accounting|View Income Statement', [
+            'only' => ['store', 'edit', 'update', 'importExcel'],
+        ]);
+        $this->middleware('permission:Delete LaporanAnalisis Accounting|Update LaporanAnalisis Accounting|View Income Statement', [
+            'only' => ['destroy'],
+        ]);
     }
 
     /**
@@ -109,7 +117,9 @@ class NoAkunController extends Controller
 
             return response()->json(['success' => true, 'message' => 'Import No Akun berhasil.']);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => 'Gagal import: ' . $e->getMessage()], 500);
+            Log::error('Import No Akun gagal', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => 'Gagal mengimpor file No Akun. Periksa format file dan coba lagi.'], 500);
         }
     }
 }

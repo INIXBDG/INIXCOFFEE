@@ -225,8 +225,6 @@
         </div>
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/webcamjs/1.0.26/webcam.min.js"></script>
 
     <script>
@@ -388,7 +386,7 @@
             Swal.fire({
                 icon: 'success',
                 title: 'Berhasil',
-                text: {!! json_encode(session('success')) !!},
+                text: @json(session('success')),
                 confirmButtonText: 'Tutup'
             });
         @endif
@@ -397,7 +395,7 @@
             Swal.fire({
                 icon: 'error',
                 title: 'Gagal',
-                text: {!! json_encode(session('error')) !!},
+                text: @json(session('error')),
                 confirmButtonText: 'Tutup'
             });
         @endif

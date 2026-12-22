@@ -6,6 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="vapid-public-key" content="{{ config('services.vapid.public_key') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
+    <meta name="user-id" content="{{ auth()->id() }}">
+    <meta name="pusher-app-key" content="{{ config('broadcasting.connections.pusher.key') }}">
+    <meta name="pusher-app-cluster" content="{{ config('broadcasting.connections.pusher.options.cluster') }}">
     <title>INIXCOFFEE</title>
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
@@ -14,6 +18,8 @@
     <link rel="mask-icon" href="/safari-pinned-tab.svg" color="#5bbad5">
     <meta name="msapplication-TileColor" content="#2b5797">
     <meta name="theme-color" content="#333333">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css"
         integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg=="
         crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -24,911 +30,10 @@
         integrity="sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC" crossorigin="anonymous">
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" />
-    <style>
-        .card-body .img-responsive {
-            filter: brightness(0) saturate(100%);
-        }
-
-        .cube {
-            position: absolute;
-            width: 100px;
-            height: 100px;
-            top: 0;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            margin: auto;
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 6px;
-        }
-
-        .cube_item {
-            height: 40px;
-            width: 40px;
-            border-radius: 10px;
-            transition: all 0.2s ease-in;
-        }
-
-        .cube_x {
-            background-color: #182f51;
-            animation: animateLoaders 1s infinite;
-        }
-
-        .cube_y {
-            background-color: #962D2D;
-            animation: animateLoaders 1s 0.5s infinite;
-        }
-
-        .cube_z {
-            background-color: #A5C7EF;
-            animation: animateLoaders 1s 0.5s infinite;
-        }
-
-        @keyframes animateLoaders {
-            0% {
-                transform: scale(0.8);
-            }
-
-            50% {
-                transform: scale(1.2);
-            }
-
-            100% {
-                transform: scale(0.8);
-            }
-        }
-
-        .vr {
-            border-left: 1px solid white;
-            height: 40px;
-            margin-left: 4px;
-            margin-right: 4px;
-        }
-
-        .nav-pills .nav-link {
-            background-color: #182F51 !important;
-            color: #f9f9f9;
-            transition: background-color 0.3s ease, color 0.3s ease;
-        }
-
-        .nav-pills .nav-link:hover {
-            background-color: #A5C7EF !important;
-            color: #ffffff;
-        }
-
-        .nav-pills .nav-link.active {
-            background-color: #A5C7EF !important;
-            color: #ffffff;
-        }
-
-        .vr.vr-blurry {
-            border-left: 1px solid rgba(255, 255, 255, 0.3);
-            height: 40px;
-            margin: 0 10px;
-            filter: blur(1px);
-        }
-
-        body,
-        html {
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-        }
-
-        #bgsvg {
-            height: calc(100vh - 56px);
-            overflow-y: auto;
-            padding: 20px;
-            background-image: url('/css/background inix office-02.svg');
-            background-size: cover;
-            background-attachment: scroll;
-        }
-
-        .custom-radio {
-            width: 20px;
-            height: 20px;
-            border-radius: 50%;
-            background-color: #fff;
-            border: 2px solid #007bff;
-            appearance: none;
-            -webkit-appearance: none;
-            outline: none;
-            cursor: pointer;
-            transition: background-color 0.2s ease;
-        }
-
-        .custom-radio:checked {
-            background-color: #007bff;
-        }
-
-        .form-check-label {
-            font-size: 14px;
-            text-justify: inter-word;
-            margin-left: 5px;
-        }
-
-        #notif {
-            padding: 0.5rem;
-        }
-
-        #notif table {
-            width: 100%;
-        }
-
-        #notif table tr {
-            display: flex;
-        }
-
-        #notif table tr td a.btn {
-            font-size: 0.8rem;
-            padding: 3px;
-        }
-
-        #notif table tr td:nth-child(2) {
-            text-align: right;
-            justify-content: space-around;
-        }
-
-        .btn-custom {
-            background-color: #182F51;
-            color: white;
-        }
-
-        .btn-custom:hover {
-            background-color: #355C7C;
-            color: white;
-        }
-
-        .notification p {
-            margin: 0;
-            padding: 0;
-        }
-
-        .masonry-container {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 1rem;
-            padding: 0.5rem;
-        }
-
-        .masonry-column {
-            display: flex;
-            flex-direction: column;
-            gap: 1rem;
-            min-width: 0;
-        }
-
-        .masonry-item {
-            display: block;
-            width: 100%;
-        }
-
-        @media (max-width: 768px) {
-            .masonry-container {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        .notification {
-            background-color: #f9f9f9;
-            padding: 10px;
-            border-radius: 5px;
-        }
-
-        .link {
-            color: black;
-            background-color: transparent;
-            text-decoration: none;
-        }
-
-        .link:hover {
-            color: #182F51;
-            background-color: transparent;
-            text-decoration: none;
-        }
-
-        .link:active {
-            color: black;
-            background-color: transparent;
-            text-decoration: none;
-        }
-
-        .dropdown-menu {
-            position: absolute;
-            top: 100%;
-            left: 0;
-            z-index: 1000;
-            display: none;
-            float: left;
-            min-width: 10rem;
-            padding: .5rem 0;
-            margin: .125rem 0 0;
-            font-size: 1rem;
-            color: #212529;
-            text-align: left;
-            list-style: none;
-            background-color: #fff;
-            background-clip: padding-box;
-            border: 1px solid rgba(0, 0, 0, .15);
-            border-radius: .25rem;
-        }
-
-        .dropdown-menu.show {
-            display: block;
-        }
-
-        .card {
-            display: flex;
-            flex-direction: row;
-            justify-content: space-between;
-            width: auto;
-            height: auto;
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            border-radius: 18px;
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(240, 245, 255, 0.28) 100%);
-            box-shadow: 0 10px 22px rgba(24, 47, 81, 0.06);
-            backdrop-filter: blur(2px);
-            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-        }
-
-        .card:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 16px 30px rgba(24, 47, 81, 0.12);
-            border-color: rgba(24, 47, 81, 0.15);
-        }
-
-        .card img {
-            height: 60%;
-        }
-
-        #card-hover {
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            border-radius: 18px;
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(240, 245, 252, 0.24) 100%);
-            box-shadow: 0 12px 26px rgba(24, 47, 81, 0.05);
-            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-            overflow: hidden;
-        }
-
-        #card-hover:hover {
-            transform: translateY(-3px);
-            border-color: rgba(24, 47, 81, 0.18);
-            box-shadow: 0 18px 34px rgba(24, 47, 81, 0.12);
-        }
-
-        #card-hover .card-body {
-            padding: 1rem 1rem 0.9rem;
-        }
-
-        #card-hover .card-title {
-            color: #182F51;
-            font-weight: 700;
-            margin-bottom: 0.35rem;
-        }
-
-        #card-hover .card-text {
-            color: #4b5b74;
-            font-size: 0.88rem;
-            line-height: 1.5;
-            margin-bottom: 0;
-        }
-
-        #card-hover .card-body .col-md-2 {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        #card-hover .card-body img {
-            width: 30px;
-            height: 30px;
-            opacity: 0.95;
-        }
-
-        .circle {
-            background: #ffffff;
-            border-radius: 60%;
-            color: #fff;
-            height: 8.7em;
-            position: relative;
-            width: 8.7em;
-        }
-
-        .circle-content {
-            hyphens: auto;
-            margin: 0.75em;
-            text-align: center;
-        }
-
-        .click-primary {
-            border-radius: 5px;
-            padding: 5px 5px;
-            color: #ffffff;
-            display: inline-block;
-            font: normal bold 14px/1 "Open Sans", sans-serif;
-            text-align: center;
-            background: #182f51;
-            transition: color 0.1s linear, background-color 0.2s linear;
-        }
-
-        .click-primary:hover {
-            background: #A5C7EF;
-            color: #ffffff;
-        }
-
-        .click-warning {
-            background: #f8be00;
-            border-radius: 5px;
-            padding: 5px 10px;
-            color: #000000;
-            display: inline-block;
-            font: normal bold 18px/1 "Open Sans", sans-serif;
-            text-align: center;
-            transition: color 0.1s linear, background-color 0.2s linear;
-        }
-
-        .click-warning:hover {
-            background: #A5C7EF;
-        }
-
-        .click-warning-icon {
-            background: #f8be00;
-            border-radius: 1000px;
-            width: 45px;
-            height: 45px;
-            color: #ffffff;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            text-align: center;
-            text-decoration: none;
-        }
-
-        .click-warning-icon i {
-            line-height: 45px;
-        }
-
-        .click-danger {
-            background: #983A3A;
-            border-radius: 5px;
-            padding: 5px 10px;
-            color: #ffffff;
-            display: inline-block;
-            font: normal bold 14px/1 "Open Sans", sans-serif;
-            text-align: center;
-            transition: color 0.1s linear, background-color 0.2s linear;
-        }
-
-        .click-danger:hover {
-            background: #e05555;
-            color: #ffffff;
-        }
-
-        .click-danger-icon {
-            background: #983A3A;
-            border-radius: 1000px;
-            width: 45px;
-            height: 45px;
-            color: #ffffff;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            text-align: center;
-            text-decoration: none;
-        }
-
-        .click-danger-icon i {
-            line-height: 45px;
-        }
-
-        .click-secondary-icon {
-            background: #355C7C;
-            border-radius: 5px;
-            padding: 10px 20px;
-            color: #ffffff;
-            display: inline-block;
-            font: normal bold 12px/1 "Open Sans", sans-serif;
-            text-align: center;
-            justify-content: center;
-            align-items: center;
-            text-decoration: none;
-        }
-
-        .click-secondary-icon i {
-            line-height: 45px;
-        }
-
-        .click-secondary {
-            background: #355C7C;
-            border-radius: 5px;
-            padding: 5px 10px;
-            color: #ffffff;
-            display: inline-block;
-            font: normal bold 18px/1 "Open Sans", sans-serif;
-            text-align: center;
-            transition: color 0.1s linear, background-color 0.2s linear;
-        }
-
-        .click-secondary:hover {
-            color: #A5C7EF;
-        }
-
-        #logoinix {
-            width: 400px;
-        }
-
-        .alert-custom {
-            position: absolute;
-            top: 10px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 1050;
-            width: 100%;
-        }
-
-        #progress-container {
-            width: 100%;
-            height: 100px;
-            position: relative;
-            background-color: #e0e0e0;
-            border-radius: 5px;
-            margin-bottom: 10px;
-            overflow: hidden;
-        }
-
-        #progress-bar {
-            width: 0%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0);
-            background-position: left;
-            background-image: url("{{ asset('css/jalan_terang.png') }}");
-            background-repeat: repeat-x;
-            position: absolute;
-            transition: left 10s ease;
-        }
-
-        #car {
-            width: 110px;
-            height: 110px;
-            background-image: url("{{ asset('css/car.png') }}");
-            background-size: cover;
-            position: absolute;
-            top: 0;
-            left: 0%;
-            z-index: 2;
-            transition: left 10s ease-in-out;
-        }
-
-        .target-label-right {
-            position: absolute;
-            right: 0;
-            top: 0;
-            font-size: 20px;
-            font-weight: bold;
-            color: #000000;
-            z-index: 1;
-            transition: right 5s ease;
-        }
-
-        .horizontal-ruler-labels {
-            position: relative;
-            width: 100%;
-            height: 20px;
-            display: flex;
-            justify-content: space-between;
-            margin-top: 10px;
-            padding-left: 0;
-            padding-right: 10px;
-        }
-
-        .horizontal-ruler-labels .label {
-            font-size: 14px;
-            text-align: center;
-            transform: translateX(-50%);
-            white-space: nowrap;
-        }
-
-        #progress-container-project {
-            width: 100%;
-            height: 100px;
-            position: relative;
-            background-color: #e0e0e0;
-            border-radius: 5px;
-            margin-bottom: 10px;
-            overflow: hidden;
-        }
-
-        #progress-bar-project {
-            width: 0%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0);
-            background-image: url("{{ asset('css/jalan_terang.png') }}");
-            background-repeat: repeat-x;
-            background-position: left;
-            position: absolute;
-            transition: width 10s ease;
-        }
-
-        #car-project {
-            width: 110px;
-            height: 110px;
-            background-image: url("{{ asset('css/car.png') }}");
-            background-size: cover;
-            position: absolute;
-            top: 0;
-            left: 0;
-            z-index: 2;
-            transition: left 10s ease-in-out;
-        }
-
-        .target-label-right-project {
-            position: absolute;
-            top: 0;
-            font-size: 20px;
-            font-weight: bold;
-            color: #000;
-            z-index: 1;
-        }
-
-        .horizontal-ruler-labels-project {
-            position: relative;
-            width: 100%;
-            height: 20px;
-            margin-top: 10px;
-        }
-
-        .horizontal-ruler-labels-project .label {
-            position: absolute;
-            font-size: 14px;
-            transform: translateX(-50%);
-            white-space: nowrap;
-        }
-
-        .tab-pane {
-            position: relative;
-            transition: opacity 0.5s ease-in-out;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-        }
-
-        #chartjs {
-            height: 500px;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            padding: 40px;
-        }
-
-        canvas {
-            width: 100%;
-        }
-
-        .btn.active {
-            background-color: #007bff !important;
-            border-color: #007bff !important;
-        }
-
-        #btngroupnavbar {
-            border-radius: 50px;
-            overflow: hidden;
-        }
-
-        #btngroupnavbar .btn-primary {
-            transition: all 0.3s ease;
-            background-color: #f0f0f0;
-            color: #555;
-            border-color: #ddd;
-        }
-
-        #btngroupnavbar .btn-check:checked+.btn-primary {
-            background-color: #DC2525;
-            color: white;
-            box-shadow: 0 0 10px rgba(40, 167, 69, 0.5);
-            border-color: #ff1111ff;
-            z-index: 1;
-        }
-
-        #btngroupnavbar .btn-check:not(:checked)+.btn-primary {
-            background-color: #e9ecef;
-            color: #495057;
-            border-color: #ced4da;
-        }
-
-        @media (max-width: 576px) {
-            #navbarkanan {
-                order: 2;
-            }
-
-            #btngroupnavbar {
-                padding: 6px;
-                width: 100%;
-            }
-
-            #btngroupnavbar .btn-primary {
-                font-size: 0.72rem;
-                padding: 0.45rem 0.6rem;
-            }
-
-            #navbarpalingkanan {
-                order: 0;
-            }
-
-            body {
-                overflow-y: auto;
-            }
-
-            #bgsvg {
-                background-image: url('/css/background inix office-02.svg');
-                background-repeat: repeat-y;
-                overflow-y: scroll;
-                padding: 12px 14px;
-            }
-
-            .navbar-nav {
-                flex-direction: row;
-                padding-top: 4px;
-            }
-
-            #auth {
-                display: none;
-            }
-
-            .nav-item {
-                text-align: center;
-                width: auto;
-                margin: 0;
-            }
-
-            .navbar-brand {
-                text-align: center;
-                width: 100%;
-                margin: 0;
-            }
-
-            .navbar-brand img {
-                margin-right: 0;
-            }
-
-            #logoinix {
-                width: 180px;
-            }
-
-            .card,
-            #card-hover {
-                border-radius: 14px;
-            }
-
-            #card-hover .card-body {
-                padding: 0.7rem;
-            }
-
-            #card-hover .card-title {
-                font-size: 0.9rem;
-            }
-
-            #card-hover .card-text {
-                font-size: 0.76rem;
-            }
-
-            .row>[class*='col-'] {
-                padding-left: 0.55rem;
-                padding-right: 0.55rem;
-            }
-        }
-
-        @media (min-width: 577px) and (max-width: 991px) {
-            #bgsvg {
-                background-image: url('/css/background inix office-02.svg');
-                background-repeat: repeat-y;
-            }
-
-            .navbar-nav {
-                flex-direction: column;
-                padding-top: 10px;
-            }
-
-            #auth {
-                display: none;
-            }
-
-            .nav-item {
-                text-align: center;
-                width: 100%;
-                margin: 5px 0;
-            }
-
-            .navbar-brand {
-                text-align: center;
-                width: 100%;
-                margin: 5px 0;
-            }
-
-            .navbar-brand img {
-                margin-right: 0;
-            }
-
-            #logoinix {
-                width: 250px;
-            }
-        }
-
-        @media (max-width: 400px) {
-            body {
-                overflow-y: auto;
-            }
-
-            #bgsvg {
-                background-image: url('/css/background inix office-02.svg');
-                background-repeat: repeat-y;
-                overflow-y: scroll;
-                padding: 10px 12px;
-            }
-
-            .navbar-nav {
-                flex-direction: column;
-                padding-top: 5px;
-            }
-
-            #auth {
-                display: none;
-            }
-
-            .nav-item {
-                text-align: center;
-                width: 100%;
-                margin: 2px 0;
-            }
-
-            .navbar-brand {
-                text-align: center;
-                width: 100%;
-                margin: 0;
-            }
-
-            .navbar-brand img {
-                margin-right: 0;
-                max-width: 180px;
-            }
-
-            #logoinix {
-                width: 180px;
-            }
-
-            #btngroupnavbar {
-                padding: 4px;
-            }
-
-            #btngroupnavbar .btn-primary {
-                font-size: 0.68rem;
-                padding: 0.4rem 0.5rem;
-            }
-
-            #card-hover .card-body {
-                padding: 0.6rem;
-            }
-
-            #card-hover .card-title {
-                font-size: 0.85rem;
-            }
-
-            #card-hover .card-text {
-                font-size: 0.72rem;
-            }
-
-            h1,
-            h2,
-            h3,
-            h4,
-            h5,
-            h6 {
-                font-size: smaller;
-            }
-
-            p {
-                font-size: 13px;
-            }
-
-            button {
-                font-size: 11px;
-            }
-        }
-
-        @media only screen and (max-width: 768px) {
-            a {
-                width: auto;
-                max-width: 100%;
-            }
-
-            .nav-tabs {
-                display: flex;
-                flex-wrap: nowrap;
-                overflow-x: auto;
-            }
-
-            .nav-item {
-                white-space: nowrap;
-            }
-
-            .tab-pane {
-                position: relative;
-                transition: opacity 0.5s ease-in-out;
-            }
-
-            #chartjs {
-                height: 300px;
-                padding: 20px;
-            }
-
-            #PenjualanPerSalesPerQuartalChart,
-            #PenjualanPerSalesPerTahunChart {
-                width: 100% !important;
-                height: auto !important;
-            }
-
-            #salesKeySelect {
-                width: 100% !important;
-            }
-
-            #progress-bar-container {
-                height: 30px;
-            }
-
-            #car {
-                top: -5px;
-            }
-
-            .horizontal-ruler-labels .label {
-                font-size: 10px;
-            }
-
-            .horizontal-ruler-labels .label:nth-child(odd) {
-                display: none;
-            }
-        }
-
-        input[type="radio"].btn-check:disabled+label.btn {
-            background-color: #bfc3c6 !important;
-            color: #fff !important;
-            border-color: #aeb6bd !important;
-            pointer-events: none !important;
-            opacity: 1 !important;
-        }
-
-        #subscribe-floating {
-            position: fixed;
-            top: 80px;
-            left: 15px;
-            z-index: 1000;
-            pointer-events: auto;
-        }
-
-        #subscribe-floating button {
-            all: unset;
-            background: #0d6efd;
-            color: #fff;
-            padding: 10px 16px;
-            border-radius: 8px;
-            cursor: pointer;
-            font-size: 14px;
-            font-weight: 500;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-        }
-
-        #subscribe-floating button:hover {
-            background: #0b5ed7;
-        }
-
-        .swal2-container {
-            z-index: 999999 !important;
-        }
-    </style>
+    @vite(['resources/css/pages/menus.css', 'resources/js/app.js', 'resources/js/pages/menus.js'])
+    @stack('styles')
 </head>
 
 <body>
@@ -943,18 +48,11 @@
         $canManageNotif = in_array($jabatanUser, ['HRD', 'Koordinator Office', 'Office Manager']);
         $notifikasi = $notifikasi ?? [];
         $absenHariIni = $absenHariIni ?? null;
-        $filteredNotif = collect($notifikasi)
-            ->sortByDesc('created_at')
-            ->filter(function ($notif) {
-                return \Carbon\Carbon::parse($notif->tanggal_akhir)->lt(
-                    \Carbon\Carbon::parse($notif->tanggal_akhir)->addWeek(),
-                );
-            });
-        $isEvening = \Carbon\Carbon::now()->between(
-            \Carbon\Carbon::createFromTimeString('17:00:00'),
-            \Carbon\Carbon::createFromTimeString('23:59:59'),
-        );
+        $filteredNotif = collect($notifikasi)->sortByDesc('created_at');
+        $nowTime = \Carbon\Carbon::now();
+        $isEvening = $nowTime->hour >= 17;
         $hasAbsenPulang = !empty($absenHariIni) ? !empty($absenHariIni->jam_keluar) : false;
+        $unreadNotifCount = $globalUnreadNotifCount ?? 0;
     @endphp
 
     <div id="app">
@@ -967,10 +65,10 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
-                        @include('partials.notifications')
+                        @include('partials.notification-modal-body')
                     </div>
                     <div class="modal-footer">
-                        @if (auth()->user()->unreadNotifications->count() > 0)
+                        @if ($unreadNotifCount > 0)
                             <form action="{{ route('notifications.markAllAsRead') }}" method="POST" class="d-inline">
                                 @csrf
                                 @method('PUT')
@@ -1136,7 +234,7 @@
     </div>
 
     <div class="modal fade" id="loadingModal" tabindex="-1" aria-labelledby="spinnerModalLabel"
-        aria-hidden="true">
+        data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="cube">
                 <div class="cube_item cube_x"></div>
@@ -1159,10 +257,10 @@
                         <a class="nav-link position-relative" style="margin: 7px 3px 0px 3px" href="#"
                             data-bs-toggle="modal" data-bs-target="#notificationModal">
                             <img src="{{ asset('icon/whitebell.svg') }}" class="img-responsive" width="30px">
-                            @if (auth()->user()->unreadNotifications->count() > 0)
-                                <span
+                            @if ($unreadNotifCount > 0)
+                                <span id="notifBadge"
                                     class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
-                                    {{ auth()->user()->unreadNotifications->count() }}
+                                    {{ $unreadNotifCount }}
                                     <span class="visually-hidden">unread notifications</span>
                                 </span>
                             @endif
@@ -1204,11 +302,12 @@
             <div class="col-md-1 col-sm-1 col-xs-1 d-flex justify-content-end" id="navbarpalingkanan">
                 <ul class="navbar-nav">
                     <li class="nav-item mx-1">
-                        <a class="nav-link" href="#" id="logout-link" data-bs-toggle="tooltip"
-                            data-bs-placement="top" title="Logout">
+                        <button type="submit" form="logout-form" class="nav-link border-0 bg-transparent"
+                            id="logout-link" data-bs-toggle="tooltip" data-bs-placement="top" title="Logout"
+                            aria-label="Logout">
                             <img src="{{ asset('icon/power.svg') }}" class="img-responsive" width="30px">
-                        </a>
-                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+                        </button>
+                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none" data-no-loading="true">
                             @csrf
                         </form>
                     </li>
@@ -1221,11 +320,10 @@
         <div class="tab-content" id="pills-tabContent">
             <div class="tab-pane fade" id="pills-home" role="tabpanel" aria-labelledby="pills-home-tab">
                 @php
+                    $cachedLayouts = \App\Models\DashboardLayout::cachedAll();
                     if (!isset($visibleSections)) {
                         $user = auth()->user();
-                        $globalOrder = \App\Models\DashboardLayout::orderBy('sort_order', 'asc')
-                            ->pluck('section_key')
-                            ->toArray();
+                        $globalOrder = $cachedLayouts->pluck('section_key')->toArray();
                         if (empty($globalOrder)) {
                             $globalOrder = [
                                 'karyawan',
@@ -1244,30 +342,10 @@
                         $sectionRules = [
                             'karyawan' => true,
                             'peserta' => $user ? $user->can('Fitur Menu Peserta') : false,
-                            'itsm' => $user
-                                ? $user->hasAnyPermission([
-                                    'Fitur Webinar',
-                                    'Fitur Content',
-                                    'Fitur Penilaian Exam',
-                                    'Fitur Registry Feature',
-                                    'View ITSM Only',
-                                ])
-                                : false,
+                            'itsm' => true,
                             'rkm' => $user ? $user->can('Fitur Menu RKM') : false,
                             'finance' => $user ? $user->can('Fitur Menu Finance') : false,
-                            'performance' => $user
-                                ? $user->can('View KPI Penilaian') ||
-                                    in_array($user->jabatan, [
-                                        'Koordinator ITSM',
-                                        'HRD',
-                                        'Education Manager',
-                                        'GM',
-                                        'SPV Sales',
-                                        'Direktur',
-                                        'Direktur Utama',
-                                        'Komisaris',
-                                    ])
-                                : false,
+                            'performance' => true,
                             'education' => $user ? $user->can('Fitur Menu Education') : false,
                             'office' => $user ? $user->can('Fitur Menu Office') : false,
                             'crm' => $user ? ($user->can('Fitur CRM') || $user->can('View MOM') || $user->can('View Todo Administrasi') || in_array(strtolower(trim($user->jabatan ?? '')), ['spv sales', 'adm sales', 'admin sales', 'super admin', 'programmer'])) : false,
@@ -1279,7 +357,7 @@
                         );
                     }
                     if (!isset($dashboardLayouts)) {
-                        $dashboardLayouts = \App\Models\DashboardLayout::all()->keyBy('section_key');
+                        $dashboardLayouts = $cachedLayouts->keyBy('section_key');
                     }
                     $savedCardOrders = [];
                     foreach ($dashboardLayouts as $secKey => $layoutRow) {
@@ -1610,6 +688,27 @@
                                                     </div>
                                                 </div>
                                             </div>
+                                            @php
+                                                $jabatanAuth = auth()->user()->karyawan->jabatan ?? auth()->user()->jabatan ?? '';
+                                            @endphp
+                                            @if(in_array(strtolower($jabatanAuth), ['koordinator itsm', 'spv sales', 'education manager', 'gm', 'general manager']))
+                                                <div class="col-sm-6 mt-2" data-card-id="persetujuan_pengajuan_divisi">
+                                                    <div class="card" id="card-hover">
+                                                        <div class="card-body d-flex">
+                                                            <div class="col-md-2"><img
+                                                                    src="{{ asset('icon/check-circle.svg') }}"
+                                                                    class="img-responsive" width="30px"></div>
+                                                            <div class="col-md-10" style="margin-left: 10px"><a
+                                                                    href="{{ route('laporan-pending.index') }}"
+                                                                    class="link stretched-link text-decoration-none">
+                                                                    <h5 class="card-title">Persetujuan Pengajuan Divisi</h5>
+                                                                </a>
+                                                                <p class="card-text">Kelola persetujuan cuti, barang & SPJ divisi yang menunggu approval.</p>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            @endif
                                         </div>
                                     </div>
                                 </div>
@@ -1699,13 +798,11 @@
                                 </div>
                             @endcan
                         @elseif ($key == 'itsm')
-                            @canany(['Fitur Webinar', 'Fitur Content', 'Fitur Penilaian Exam', 'Fitur Registry Feature',
-                                'View ITSM Only'])
-                                <div class="masonry-item">
-                                    <div class="card">
-                                        <div class="card-body">
-                                            <h5 class="text-center card-title">IT Service Management</h5>
-                                            <div class="row dashboard-section-row" data-section="itsm">
+                            <div class="masonry-item">
+                                <div class="card">
+                                    <div class="card-body">
+                                        <h5 class="text-center card-title">IT Service Management</h5>
+                                        <div class="row dashboard-section-row" data-section="itsm">
                                                 @can('Fitur Webinar')
                                                     <div class="col-sm-6 mt-2" data-card-id="timeline_webinar">
                                                         <div class="card" id="card-hover">
@@ -1725,6 +822,21 @@
                                                     </div>
                                                 @endcan
                                                 @can('Fitur Content')
+                                                    <!-- <div class="col-sm-6 mt-2" data-card-id="dashboard_content_harian">
+                                                        <div class="card" id="card-hover">
+                                                            <div class="card-body d-flex">
+                                                                <div class="col-md-2"><i class="fa-solid fa-chart-line"
+                                                                        style="font-size: 30px;"></i></div>
+                                                                <div class="col-md-10" style="margin-left: 10px"><a
+                                                                        href="{{ route('content-schedules.dashboard') }}"
+                                                                        class="link stretched-link text-decoration-none">
+                                                                        <h5 class="card-title">Dashboard Konten</h5>
+                                                                    </a>
+                                                                    <p class="card-text">monitoring performa dan analitik konten</p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div> -->
                                                     <div class="col-sm-6 mt-2" data-card-id="content_harian">
                                                         <div class="card" id="card-hover">
                                                             <div class="card-body d-flex">
@@ -1886,6 +998,22 @@
                                                         </div>
                                                     </div>
                                                 </div>
+                                                <div class="col-sm-6 mt-2" data-card-id="pengajuan_subs">
+                                                    <div class="card" id="card-hover">
+                                                        <div class="card-body d-flex">
+                                                            <div class="col-md-2"><i class="fa-solid fa-receipt"
+                                                                    style="font-size: 30px;"></i></div>
+                                                            <div class="col-md-10" style="margin-left: 10px"><a
+                                                                    href="{{ route('pengajuansubs.index') }}"
+                                                                    class="link stretched-link text-decoration-none">
+                                                                    <h5 class="card-title">Pengajuan Subs</h5>
+                                                                </a>
+                                                                <p class="card-text">pengajuan dan manajemen
+                                                                    subscriptions</p>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
                                                 <div class="col-sm-6 mt-2" data-card-id="survey_kepuasan">
                                                     <div class="card" id="card-hover">
                                                         <div class="card-body d-flex">
@@ -1924,7 +1052,6 @@
                                         </div>
                                     </div>
                                 </div>
-                            @endcanany
                         @elseif ($key == 'rkm')
                             @can('Fitur Menu RKM')
                                 <div class="masonry-item">
@@ -2004,6 +1131,25 @@
                                                         </div>
                                                     </div>
                                                 @endcan
+                                              @can('View Exam')
+                                                    <div class="col-sm-6 mt-2">
+                                                        <div class="card" id="card-hover">
+                                                            <div class="card-body d-flex">
+                                                                <div class="col-md-2">
+                                                                    <img src="{{ asset('icon/assept-document.svg') }}"
+                                                                        class="img-responsive" width="30px">
+                                                                </div>
+                                                                <div class="col-md-10" style="margin-left: 10px">
+                                                                    <a href="/exam"
+                                                                        class="link stretched-link text-decoration-none">
+                                                                        <h5 class="card-title">Pengajuan Exam</h5>
+                                                                    </a>
+                                                                    <p class="card-text">Pengajuan Exam.</p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                @endcan
                                                 @can('View CC')
                                                     <div class="col-sm-6 mt-2" data-card-id="credit_card_rkm">
                                                         <div class="card" id="card-hover">
@@ -2060,6 +1206,22 @@
                                                     </div>
                                                 @endcan
                                                 @can('Daftar Peserta Exam')
+                                                    <div class="col-sm-6 mt-2" data-card-id="operasional_exam">
+                                                        <div class="card" id="card-hover">
+                                                            <div class="card-body d-flex">
+                                                                <div class="col-md-2"><img
+                                                                        src="{{ asset('icon/calendar.svg') }}"
+                                                                        class="img-responsive" width="30px"></div>
+                                                                <div class="col-md-10" style="margin-left: 10px"><a
+                                                                        href="{{ route('exam.operasional') }}"
+                                                                        class="link stretched-link text-decoration-none">
+                                                                        <h5 class="card-title">Operasional Exam</h5>
+                                                                    </a>
+                                                                    <p class="card-text">Assign peserta &amp; set tanggal pelaksanaan exam.</p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                     <div class="col-sm-6 mt-2" data-card-id="daftar_peserta_exam">
                                                         <div class="card" id="card-hover">
                                                             <div class="card-body d-flex">
@@ -2454,24 +1616,6 @@
                                                         </div>
                                                     </div>
                                                 @endcan
-                                                @if (auth()->user()->karyawan && auth()->user()->karyawan->jabatan === 'Koordinator ITSM')
-                                                    <div class="col-sm-6 mt-2" data-card-id="pengajuan_subs">
-                                                        <div class="card" id="card-hover">
-                                                            <div class="card-body d-flex">
-                                                                <div class="col-md-2"><i class="fa-solid fa-receipt"
-                                                                        style="font-size: 30px;"></i></div>
-                                                                <div class="col-md-10" style="margin-left: 10px"><a
-                                                                        href="{{ route('pengajuansubs.index') }}"
-                                                                        class="link stretched-link text-decoration-none">
-                                                                        <h5 class="card-title">Pengajuan Subs</h5>
-                                                                    </a>
-                                                                    <p class="card-text">pengajuan dan manajemen
-                                                                        subscriptions</p>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                @endif
                                                 @can('Fitur cv instruktur')
                                                     <div class="col-sm-6 mt-2" data-card-id="cv_instruktur">
                                                         <div class="card" id="card-hover">
@@ -2752,55 +1896,22 @@
                                                         </div>
                                                     </div>
                                                 </div>
-                                                @endcan
-
-                                                {{-- Card MoM (Minutes of Meeting) --}}
-                                                @can('View MOM')
-                                                <div class="col-sm-6 mt-2" data-card-id="laporan_mom">
-                                                    <div class="card" id="card-hover">
-                                                        <div class="card-body d-flex">
-                                                            <div class="col-md-2"><img
-                                                                    src="{{ asset('icon/file-text.svg') }}"
-                                                                    class="img-responsive" width="30px"></div>
-                                                            <div class="col-md-10" style="margin-left: 10px"><a
-                                                                    href="{{ route('mom.index') }}"
-                                                                    class="link stretched-link text-decoration-none">
-                                                                    <h5 class="card-title">Laporan MoM</h5>
-                                                                </a>
-                                                                <p class="card-text">Minutes of Meeting & Catatan Rapat Sales</p>
+                                                @can('View Kelengkapan Data Penjualan')
+                                                    <div class="col-sm-6 mt-2" data-card-id="rencana_pembelian">
+                                                        <div class="card" id="card-hover">
+                                                            <div class="card-body d-flex">
+                                                                <div class="col-md-2"><i class="fa-solid fa-clipboard-check" style="font-size: 30px;"></i></div>
+                                                                <div class="col-md-10" style="margin-left: 10px"><a
+                                                                        href="{{ route('kelengkapan-data.index') }}"
+                                                                        class="link stretched-link text-decoration-none">
+                                                                        <h5 class="card-title">Kelengkapan Data Penjualan</h5>
+                                                                    </a>
+                                                                    <p class="card-text">periksa kelengkapan data penjualan.</p>
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     </div>
-                                                </div>
                                                 @endcan
-
-                                                {{-- Card To Do List Sales --}}
-                                                @php
-                                                    $userJabatan = strtolower(trim($user->jabatan ?? ''));
-                                                    $canSeeTodoList = $user && (
-                                                        in_array($userJabatan, ['spv sales', 'adm sales', 'admin sales', 'super admin', 'programmer']) ||
-                                                        $user->hasAnyRole(['SPV Sales', 'Adm Sales', 'Admin Sales', 'Super Admin', 'Programmer']) ||
-                                                        $user->can('View Todo Administrasi')
-                                                    );
-                                                @endphp
-                                                @if ($canSeeTodoList)
-                                                <div class="col-sm-6 mt-2" data-card-id="todo_list_sales">
-                                                    <div class="card" id="card-hover">
-                                                        <div class="card-body d-flex">
-                                                            <div class="col-md-2"><img
-                                                                    src="{{ asset('icon/calendar.svg') }}"
-                                                                    class="img-responsive" width="30px"></div>
-                                                            <div class="col-md-10" style="margin-left: 10px"><a
-                                                                    href="{{ route('todo-list.index') }}"
-                                                                    class="link stretched-link text-decoration-none">
-                                                                    <h5 class="card-title">To Do List</h5>
-                                                                </a>
-                                                                <p class="card-text">Jadwal & Agenda Aktivitas Sales</p>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                @endif
                                             </div>
                                         </div>
                                     </div>
@@ -2935,57 +2046,7 @@
                 </div>
 
                 <script>
-                    document.addEventListener('DOMContentLoaded', function() {
-                        const savedCardOrders = @json($savedCardOrders);
-                        if (savedCardOrders && Object.keys(savedCardOrders).length > 0) {
-                            document.querySelectorAll('.dashboard-section-row').forEach(function(row) {
-                                const orderList = savedCardOrders[row.getAttribute('data-section')];
-                                if (Array.isArray(orderList) && orderList.length > 0) {
-                                    const cardMap = new Map();
-                                    Array.from(row.querySelectorAll(':scope > [data-card-id]')).forEach(function(el) {
-                                        cardMap.set(el.getAttribute('data-card-id'), el);
-                                    });
-                                    orderList.forEach(function(cardId) {
-                                        if (cardMap.has(cardId)) {
-                                            row.appendChild(cardMap.get(cardId));
-                                            cardMap.delete(cardId);
-                                        }
-                                    });
-                                    cardMap.forEach(function(el) {
-                                        row.appendChild(el);
-                                    });
-                                }
-                            });
-                        }
-
-                        const container = document.querySelector('#pills-home .masonry-container');
-                        if (!container) return;
-                        const items = Array.from(container.querySelectorAll('.masonry-item'));
-                        const mobileLayout = window.matchMedia('(max-width: 768px)');
-
-                        function arrangeSections() {
-                            container.replaceChildren();
-                            if (mobileLayout.matches) {
-                                items.forEach(function(item) {
-                                    container.appendChild(item);
-                                });
-                                return;
-                            }
-                            const columns = [document.createElement('div'), document.createElement('div')];
-                            columns.forEach(function(column) {
-                                column.classList.add('masonry-column');
-                            });
-                            items.forEach(function(item, index) {
-                                columns[index % 2].appendChild(item);
-                            });
-                            columns.forEach(function(column) {
-                                container.appendChild(column);
-                            });
-                        }
-
-                        arrangeSections();
-                        mobileLayout.addEventListener('change', arrangeSections);
-                    });
+                    window.savedCardOrders = @json($savedCardOrders);
                 </script>
             </div>
 
@@ -3072,22 +2133,21 @@
                                                 </div>
                                             </div>
                                         </div>
-                                    @endcan
-                                    <div class="col-sm-6 mt-2">
-                                        <div class="card" id="card-hover">
-                                            <div class="card-body d-flex">
-                                                <div class="col-md-2"><img src="{{ asset('icon/zap.svg') }}"
-                                                        class="img-responsive" width="30px"></div>
-                                                <div class="col-md-10" style="margin-left: 10px"><a
-                                                        href="/user-dropdown"
-                                                        class="link stretched-link text-decoration-none">
-                                                        <h5 class="card-title">Shortcut</h5>
-                                                    </a>
-                                                    <p class="card-text">shortcut.</p>
+                                        <div class="col-sm-6 mt-2">
+                                            <div class="card" id="card-hover">
+                                                <div class="card-body d-flex">
+                                                    <div class="col-md-2"><img src="{{ asset('icon/zap.svg') }}"
+                                                            class="img-responsive" width="30px"></div>
+                                                    <div class="col-md-10" style="margin-left: 10px"><a
+                                                            href="/user-dropdown"
+                                                            class="link stretched-link text-decoration-none">
+                                                            <h5 class="card-title">Shortcut</h5>
+                                                        </a>
+                                                        <p class="card-text">shortcut.</p>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
                                     <div class="col-sm-6 mt-2">
                                         <div class="card" id="card-hover">
                                             <div class="card-body d-flex">
@@ -3118,6 +2178,7 @@
                                             </div>
                                         </div>
                                     </div>
+                                    @endcan
                                 </div>
                             </div>
                         </div>
@@ -3127,16 +2188,13 @@
 
             <div class="tab-pane fade" id="pills-dashboard" role="tabpanel"
                 aria-labelledby="pills-dashboard-tab">
-                @include('partials.dashboard')
+                <div id="dashboard-content" class="w-100"></div>
             </div>
         </div>
     </main>
     <audio id="notifSound" src="{{ asset('bell.mp3') }}" preload="auto"></audio>
 
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/umd/popper.min.js"
-        integrity="sha384-9/reFTGAW83EW2RDu2S0VKaIzap3H66lZH81PoYlFhbGU+6BZp6G7niu735Sk7lN" crossorigin="anonymous">
-    </script>
+    <script src="{{ asset('assets/vendor/libs/jquery/jquery.js') }}"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/js/bootstrap.bundle.min.js"
         integrity="sha384-MrcW6ZMFYlzcLA8Nl+NtUVF0sA7MsXsP1UyJoMp4YLEuNSfAP+JcXn/tWtIaxVXM" crossorigin="anonymous">
     </script>
@@ -3148,867 +2206,24 @@
     <script src="//cdnjs.cloudflare.com/ajax/libs/timepicker/1.3.5/jquery.timepicker.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script>
-        window.vapidPublicKey = '{{ env('VAPID_PUBLIC_KEY') }}';
+        window.vapidPublicKey = '{{ config('services.vapid.public_key') }}';
         window.csrfToken = '{{ csrf_token() }}';
         window.subscribeUrl = '{{ route('webpush.subscribe') }}';
-    </script>
-    <script type="module" src="{{ asset('js/app.js') }}"></script>
-    <script src="https://js.pusher.com/8.2/pusher.min.js"></script>
-
-    <script>
-        const publicVapidKey = document.querySelector('meta[name="vapid-public-key"]')?.content;
-        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-        const subscribeRoute = '/webpush/subscribe';
-        const unsubscribeRoute = '/webpush/unsubscribe';
-        const statusRoute = '/webpush/status';
-        const swPath = '/service-worker.js';
-        let currentSubscription = null;
-
-        function urlBase64ToUint8Array(base64String) {
-            const padding = '='.repeat((4 - base64String.length % 4) % 4);
-            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-            const rawData = window.atob(base64);
-            const outputArray = new Uint8Array(rawData.length);
-            for (let i = 0; i < rawData.length; ++i) {
-                outputArray[i] = rawData.charCodeAt(i);
+        window.menusConfig = {
+            jabatan: @json(auth()->user()->jabatan),
+            idKaryawan: @json(auth()->user()->karyawan_id),
+            csrfToken: "{{ csrf_token() }}",
+            urls: {
+                cekip: "{{ route('cekip') }}",
+                activityLogChart: "{{ route('activity.log.chart') }}",
+                absensiMasuk: "{{ route('absensi.masuk') }}",
+                absensiKeluar: "{{ route('absensi.keluar') }}",
+                absensiKaryawan: "{{ route('absensi.karyawan') }}"
             }
-            return outputArray;
-        }
-
-        async function registerServiceWorker() {
-            if (!('serviceWorker' in navigator)) {
-                throw new Error('Browser tidak mendukung Service Worker');
-            }
-            const existingRegistration = await navigator.serviceWorker.getRegistration(swPath);
-            if (existingRegistration) {
-                return existingRegistration;
-            }
-            return await navigator.serviceWorker.register(swPath);
-        }
-
-        async function toggleSubscription() {
-            const btn = document.getElementById('toggle-subscribe-btn');
-            const statusEl = document.getElementById('status');
-
-            if (!publicVapidKey) {
-                alert('Error: VAPID Public Key tidak ditemukan di meta tag!');
-                return;
-            }
-            if (!window.isSecureContext) {
-                alert('Error: Web Push memerlukan HTTPS atau localhost!');
-                return;
-            }
-
-            try {
-                if (statusEl) statusEl.textContent = 'Memproses...';
-                btn.disabled = true;
-
-                const registration = await registerServiceWorker();
-                const statusRes = await fetch(statusRoute, {
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    }
-                });
-                if (!statusRes.ok) throw new Error('Status HTTP: ' + statusRes.status);
-                const statusData = await statusRes.json();
-                if (!statusData.success) throw new Error('Respon status tidak valid');
-
-                const isSubscribedOnServer = statusData.subscribed;
-                currentSubscription = await registration.pushManager.getSubscription();
-
-                if (isSubscribedOnServer) {
-                    if (statusEl) statusEl.textContent = 'Menonaktifkan...';
-                    const res = await fetch(unsubscribeRoute, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken,
-                            'Accept': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            endpoint: currentSubscription?.endpoint || ''
-                        })
-                    });
-                    const result = await res.json();
-                    if (res.ok && result.success) {
-                        if (currentSubscription) {
-                            await currentSubscription.unsubscribe();
-                        }
-                        currentSubscription = null;
-                        btn.textContent = 'Aktifkan Notifikasi';
-                        btn.style.background = '#0d6efd';
-                        if (statusEl) statusEl.textContent = 'Notifikasi dinonaktifkan';
-                    } else {
-                        throw new Error(result.message || 'Gagal unsubscribe di server');
-                    }
-                } else {
-                    if (statusEl) statusEl.textContent = 'Meminta izin...';
-                    const permission = await Notification.requestPermission();
-                    if (permission !== 'granted') {
-                        if (statusEl) statusEl.textContent = 'Izin ditolak user';
-                        btn.disabled = false;
-                        return;
-                    }
-                    if (statusEl) statusEl.textContent = 'Membuat subscription...';
-                    currentSubscription = await registration.pushManager.subscribe({
-                        userVisibleOnly: true,
-                        applicationServerKey: urlBase64ToUint8Array(publicVapidKey)
-                    });
-                    if (statusEl) statusEl.textContent = 'Menyimpan ke server...';
-                    const res = await fetch(subscribeRoute, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken,
-                            'Accept': 'application/json'
-                        },
-                        body: JSON.stringify(currentSubscription.toJSON())
-                    });
-                    const result = await res.json();
-                    if (res.ok && result.success) {
-                        btn.textContent = 'Nonaktifkan Notifikasi';
-                        btn.style.background = '#dc3545';
-                        if (statusEl) statusEl.textContent = 'Notifikasi aktif';
-                    } else {
-                        await currentSubscription.unsubscribe();
-                        currentSubscription = null;
-                        throw new Error(result.message || 'Gagal menyimpan subscription');
-                    }
-                }
-            } catch (err) {
-                console.error('Toggle Error:', err);
-                if (statusEl) statusEl.textContent = 'Error: ' + err.message;
-                alert('Error: ' + err.message);
-            } finally {
-                btn.disabled = false;
-            }
-        }
-
-        async function updateButtonStatus() {
-            const btn = document.getElementById('toggle-subscribe-btn');
-            const statusEl = document.getElementById('status');
-            if (!btn) return;
-            try {
-                const res = await fetch(statusRoute, {
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    }
-                });
-                if (!res.ok) throw new Error('Gagal mengambil status');
-                const data = await res.json();
-                if (data.success && data.subscribed) {
-                    btn.textContent = 'Nonaktifkan Notifikasi';
-                    btn.style.background = '#dc3545';
-                    if (statusEl) statusEl.textContent = 'Notifikasi aktif';
-                } else {
-                    btn.textContent = 'Aktifkan Notifikasi';
-                    btn.style.background = '#0d6efd';
-                    if (statusEl) statusEl.textContent = 'Notifikasi belum aktif';
-                }
-            } catch (e) {
-                if (statusEl) statusEl.textContent = 'Status tidak diketahui';
-            }
-        }
-
-        window.addEventListener('load', updateButtonStatus);
-    </script>
-
-    <script>
-        const pusher = new Pusher("{{ env('PUSHER_APP_KEY') }}", {
-            cluster: "{{ env('PUSHER_APP_CLUSTER') }}",
-            forceTLS: true,
-            authEndpoint: '/pusher/auth',
-            auth: {
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
-                }
-            }
-        });
-
-        const channel = pusher.subscribe('private-notifikasi.{{ auth()->id() }}');
-
-        channel.bind('notifikasi-event', function(data) {
-            const toast = document.createElement('div');
-            toast.innerHTML = `
-    <div class="rt-toast" style="position:fixed;top:90px;left:20px;z-index:99999;background:#10b981;color:white;padding:18px 32px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.3);font-family:system-ui;min-width:320px;">
-      <div style="font-weight:700;font-size:16px;">Notifikasi Baru!</div>
-      <div class="rt-toast-text" style="margin-top:6px;font-size:14px;opacity:0.9;"></div>
-    </div>`;
-            toast.querySelector('.rt-toast-text').textContent = data.message?.message?.tipe ||
-                'Ada pemberitahuan baru';
-            document.body.appendChild(toast);
-
-            setTimeout(function() {
-                toast.style.transition = 'opacity 0.5s ease';
-                toast.style.opacity = '0';
-                setTimeout(function() {
-                    toast.remove();
-                }, 500);
-            }, 3000);
-
-            document.getElementById('notifSound')?.play().catch(function() {});
-
-            const badge = document.getElementById('notifBadge');
-            if (badge) {
-                badge.textContent = (parseInt(badge.textContent) || 0) + 1;
-                badge.classList.add('animate__animated', 'animate__bounceIn');
-                setTimeout(function() {
-                    badge.classList.remove('animate__bounceIn');
-                }, 1000);
-            }
-
-            const modalBody = document.querySelector('#notificationModal .modal-body');
-            if (modalBody) {
-                const item = document.createElement('div');
-                item.className = 'notification p-3 border-bottom animate__animated animate__fadeIn';
-                item.innerHTML =
-                    '<p class="mb-1 fw-bold text-danger">Baru!</p><p class="mb-1"><strong class="n-user"></strong></p><p class="mb-1 n-tipe"></p><small class="text-muted">Baru saja</small>';
-                item.querySelector('.n-user').textContent = data.message?.user || 'System';
-                item.querySelector('.n-tipe').textContent = data.message?.message?.tipe || 'Notifikasi';
-                modalBody.insertBefore(item, modalBody.firstChild);
-            }
-        });
-    </script>
-
-    <script>
-        document.getElementById('logout-link').addEventListener('click', function(e) {
-            e.preventDefault();
-            Swal.fire({
-                title: 'Apakah Anda yakin?',
-                text: 'Anda akan keluar dari aplikasi',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#3085d6',
-                cancelButtonColor: '#d33',
-                confirmButtonText: 'Ya, keluar',
-                cancelButtonText: 'Batal',
-                showClass: {
-                    popup: 'animate__animated animate__fadeInDown animate__faster'
-                },
-                hideClass: {
-                    popup: 'animate__animated animate__fadeOutUp animate__faster'
-                }
-            }).then(function(result) {
-                if (result.isConfirmed) {
-                    document.getElementById('logout-form').submit();
-                }
-            });
-        });
-    </script>
-
-    <script>
-        let chartDataCache = null;
-        let isLoaded = false;
-        let isLoading = false;
-        let uptimeLoadStarted = false;
-
-        const services = {
-            coffee: 'https://inixcoffee.inixindobdg.co.id/',
-            latte: 'https://latte.inixindobdg.co.id/'
         };
-
-        function showPane(selector, callback) {
-            $('#pills-tabContent > .tab-pane.show').fadeOut(100).promise().done(function() {
-                $('#pills-tabContent > .tab-pane').removeClass('show active');
-                $(selector).stop(true, true).fadeIn(100).addClass('show active');
-                if (callback) callback();
-            });
-        }
-
-        function finishLoading() {
-            isLoading = false;
-            $('#loadingModal').modal('hide');
-            $('#pills-dashboard-tab').prop('disabled', false);
-        }
-
-        function loadDashboard() {
-            if (isLoading) return Promise.resolve({
-                status: 'busy'
-            });
-            if (isLoaded) {
-                showPane('#pills-dashboard');
-                return Promise.resolve({
-                    status: 'cached'
-                });
-            }
-            isLoading = true;
-            $('#pills-dashboard-tab').prop('disabled', true);
-            $('#loadingModal').modal('show');
-
-            return new Promise(function(resolve, reject) {
-                const $contentContainer = $('#dashboard-content');
-                $.ajax({
-                        url: '/partials/dashboard',
-                        type: 'GET',
-                        dataType: 'html'
-                    })
-                    .done(function(html) {
-                        $contentContainer.html(html);
-                        $.getScript('{{ asset('js/dashboard.js') }}')
-                            .done(function() {
-                                if (typeof initializeYearlySales === 'function') {
-                                    initializeYearlySales();
-                                }
-                                isLoaded = true;
-                                finishLoading();
-                                showPane('#pills-dashboard');
-                                resolve({
-                                    status: 'loaded'
-                                });
-                            })
-                            .fail(function() {
-                                $contentContainer.append('<p>Terjadi kesalahan saat memuat dashboard.</p>');
-                                finishLoading();
-                                reject(new Error('getScript_failed'));
-                            });
-                    })
-                    .fail(function() {
-                        $contentContainer.html('<p>Terjadi kesalahan saat memuat dashboard.</p>');
-                        finishLoading();
-                        reject(new Error('ajax_failed'));
-                    });
-            });
-        }
-
-        function cekjabatan() {
-            const jabatan = @json(auth()->user()->jabatan);
-            if (jabatan === 'Direktur' || jabatan === 'Direktur Utama') {
-                $('#pills-dashboard-tab').prop('checked', true);
-                loadDashboard().catch(function(err) {
-                    console.error(err);
-                });
-            } else {
-                showPane('#pills-home');
-                setTimeout(function() {
-                    $('#loadingModal').modal('hide');
-                    $('#modalPemberitahuan').modal('show');
-                }, 1000);
-            }
-        }
-
-        function cekip() {
-            $.ajax({
-                url: "{{ route('cekip') }}",
-                type: 'GET',
-                success: function(response) {
-                    const data = response.success;
-                    if (data === 'Absen Normal') {
-                        $('#inhouse').prop('disabled', true);
-                        $('#spj').prop('disabled', true);
-                        $('#normal').prop('checked', true).prop('disabled', false);
-                    } else if (data === 'Absen Luar') {
-                        $('#normal').prop('disabled', true);
-                        $('#inhouse').prop('disabled', false);
-                        $('#spj').prop('disabled', false).prop('checked', true);
-                    } else {
-                        $('#normal').prop('disabled', false);
-                        $('#inhouse').prop('disabled', false);
-                        $('#spj').prop('disabled', false);
-                    }
-                    $('#absen').show();
-                },
-                error: function(xhr) {
-                    alert((xhr.responseJSON && xhr.responseJSON.error) || 'Gagal memeriksa lokasi absen');
-                }
-            });
-        }
-
-        function hitungShift(jabatan, now, tipe) {
-            const jam = now.toTimeString().split(' ')[0];
-            const hari = now.getDay();
-            if (jabatan !== 'Office Boy') return 1;
-            if (tipe === 'masuk') {
-                if (hari === 6 || hari === 0) {
-                    if (jam >= '03:00:00' && jam < '08:00:00') return 1;
-                    if (jam >= '08:00:00' && jam < '23:00:00') return 2;
-                    return 'Tidak Sesuai Shift';
-                }
-                if (jam >= '03:00:00' && jam < '10:00:00') return 1;
-                if (jam >= '14:00:00' && jam < '23:00:00') return 2;
-                return 'Tidak Sesuai Shift';
-            }
-            if (jam >= '14:00:00' && jam <= '23:59:59') return 1;
-            if (jam >= '00:00:00' && jam < '09:00:00') return 2;
-            return 'Tidak Sesuai Shift';
-        }
-
-        function updateSummary(prefix, period, data) {
-            const uptimePerc = parseFloat(data.overall) || 0;
-            const downtimePerc = (100 - uptimePerc).toFixed(2);
-            const hasData = uptimePerc > 0 || data.downtime > 0;
-            $(`#${prefix}-${period}-uptime`).text(uptimePerc.toFixed(2) + '%');
-            $(`#${prefix}-${period}-downtime-mins`).text(data.downtime);
-            $(`#${prefix}-${period}-ms`).text(data.averageMs || 0);
-            $(`#${prefix}-${period}-uptime-bar`).css('width', (hasData ? uptimePerc : 0) + '%');
-            $(`#${prefix}-${period}-downtime-bar`).css('width', (hasData ? downtimePerc : 0) + '%');
-        }
-
-        function calculateWeeklyUptime(data) {
-            const weekAgo = Date.now() - (7 * 24 * 60 * 60 * 1000);
-            const responseTimes = data.response_times || [];
-            const recentIndexes = data.statuses.map(function(_, i) {
-                return i;
-            }).filter(function(i) {
-                const timestamp = data.timestamps && data.timestamps[i] ? Date.parse(data.timestamps[i]) : NaN;
-                return isNaN(timestamp) || timestamp >= weekAgo;
-            });
-            const recentStatuses = recentIndexes.map(function(i) {
-                return data.statuses[i];
-            });
-            const recentTimes = recentIndexes.map(function(i) {
-                return Number(responseTimes[i] || 0);
-            }).filter(function(v) {
-                return v > 0;
-            });
-            const upCount = recentStatuses.filter(function(s) {
-                return s === true;
-            }).length;
-            const percentage = recentStatuses.length > 0 ? (upCount / recentStatuses.length) * 100 : 0;
-            const averageMs = (typeof data.avg_response_ms === 'number' && data.avg_response_ms > 0) ?
-                data.avg_response_ms :
-                (recentTimes.length ? Math.round(recentTimes.reduce(function(sum, v) {
-                    return sum + v;
-                }, 0) / recentTimes.length) : 0);
-            return {
-                overall: percentage.toFixed(2),
-                downtime: (recentStatuses.length - upCount) * 5,
-                averageMs: averageMs
-            };
-        }
-
-        function calculateMonthlyUptime(data) {
-            const now = new Date();
-            const responseTimes = data.response_times || [];
-            const monthlyIndexes = data.statuses.map(function(_, i) {
-                return i;
-            }).filter(function(i) {
-                const timestamp = data.timestamps && data.timestamps[i] ? new Date(data.timestamps[i]) : null;
-                return !timestamp || (timestamp.getFullYear() === now.getFullYear() && timestamp.getMonth() === now
-                    .getMonth());
-            });
-            const monthlyStatuses = monthlyIndexes.map(function(i) {
-                return data.statuses[i];
-            });
-            const monthlyTimes = monthlyIndexes.map(function(i) {
-                return Number(responseTimes[i] || 0);
-            }).filter(function(v) {
-                return v > 0;
-            });
-            const upCount = monthlyStatuses.filter(function(s) {
-                return s === true;
-            }).length;
-            const percentage = monthlyStatuses.length > 0 ? (upCount / monthlyStatuses.length) * 100 : 0;
-            const averageMs = monthlyTimes.length ?
-                Math.round(monthlyTimes.reduce(function(sum, v) {
-                    return sum + v;
-                }, 0) / monthlyTimes.length) :
-                ((typeof data.avg_response_ms === 'number' && data.avg_response_ms > 0) ? data.avg_response_ms : 0);
-            return {
-                overall: percentage.toFixed(2),
-                downtime: (monthlyStatuses.length - upCount) * 5,
-                averageMs: averageMs
-            };
-        }
-
-        function processService(type, data) {
-            if (data && data.is_dummy) {
-                $(`#${type}-data-source`).text('Data dummy');
-            } else if (data) {
-                $(`#${type}-data-source`).text('Activity log');
-            }
-            if (!data || !Array.isArray(data.labels) || !Array.isArray(data.statuses) || data.labels.length === 0) {
-                updateSummary(type, 'weekly', {
-                    overall: 0,
-                    downtime: 0,
-                    averageMs: 0
-                });
-                updateSummary(type, 'monthly', {
-                    overall: 0,
-                    downtime: 0,
-                    averageMs: 0
-                });
-                return;
-            }
-            updateSummary(type, 'weekly', calculateWeeklyUptime(data));
-            updateSummary(type, 'monthly', calculateMonthlyUptime(data));
-        }
-
-        function showError(message) {
-            $('#uptime-loading').removeClass('d-none').html(`
-    <div class="text-center py-5">
-      <i class="fas fa-exclamation-triangle text-danger fa-3x mb-3"></i>
-      <h5>Gagal Memuat Data</h5>
-      <p class="text-muted">${message}</p>
-    </div>`);
-            $('#uptime-content').addClass('d-none');
-        }
-
-        function renderChartIfNeeded(canvasId, url) {
-            const ctx = document.getElementById(canvasId);
-            if (!ctx || !chartDataCache || !chartDataCache[url]) return;
-            if (ctx.chartInstance) return;
-
-            const data = chartDataCache[url];
-            if (!data || !Array.isArray(data.labels) || !Array.isArray(data.response_times) || !Array.isArray(data
-                .statuses)) return;
-
-            const upData = data.statuses.map(function(s) {
-                return s === true ? 1 : null;
-            });
-            const downData = data.statuses.map(function(s) {
-                return s === false ? 1 : null;
-            });
-
-            ctx.chartInstance = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: data.labels,
-                    datasets: [{
-                            label: 'Response Time (ms)',
-                            data: data.response_times,
-                            backgroundColor: 'rgba(54,162,235,0.5)',
-                            borderColor: 'rgba(54,162,235,1)',
-                            borderWidth: 1,
-                            yAxisID: 'y'
-                        },
-                        {
-                            label: 'UP',
-                            type: 'line',
-                            data: upData,
-                            borderColor: 'rgba(40,167,69,1)',
-                            borderWidth: 2,
-                            tension: 0.3,
-                            fill: false,
-                            yAxisID: 'y1'
-                        },
-                        {
-                            label: 'DOWN',
-                            type: 'line',
-                            data: downData,
-                            borderColor: 'rgba(220,53,69,1)',
-                            borderWidth: 2,
-                            tension: 0.3,
-                            fill: false,
-                            yAxisID: 'y1'
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            title: {
-                                display: true,
-                                text: 'Response Time (ms)'
-                            }
-                        },
-                        y1: {
-                            beginAtZero: true,
-                            position: 'right',
-                            grid: {
-                                drawOnChartArea: false
-                            },
-                            title: {
-                                display: true,
-                                text: 'Status'
-                            },
-                            ticks: {
-                                stepSize: 1,
-                                callback: function(v) {
-                                    return v === 1 ? 'UP' : '';
-                                }
-                            }
-                        },
-                        x: {
-                            title: {
-                                display: true,
-                                text: 'Waktu'
-                            }
-                        }
-                    },
-                    plugins: {
-                        legend: {
-                            display: true,
-                            position: 'top',
-                            labels: {
-                                usePointStyle: true,
-                                generateLabels: function(chart) {
-                                    return chart.data.datasets.map(function(dataset, i) {
-                                        const label = dataset.label || '';
-                                        return {
-                                            text: label,
-                                            fillStyle: dataset.backgroundColor || dataset.borderColor,
-                                            strokeStyle: dataset.borderColor,
-                                            lineWidth: 2,
-                                            hidden: !chart.isDatasetVisible(i),
-                                            index: i,
-                                            pointStyle: (label === 'UP' || label === 'DOWN') ?
-                                                'circle' : 'rect',
-                                            fontColor: '#000'
-                                        };
-                                    });
-                                }
-                            }
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: function(c) {
-                                    if (c.dataset.label === 'Response Time (ms)') return 'Response Time: ' + c
-                                        .parsed.y + ' ms';
-                                    if (c.dataset.label === 'UP') return 'Status: UP';
-                                    if (c.dataset.label === 'DOWN') return 'Status: DOWN';
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        function loadUptimePercentage() {
-            if (uptimeLoadStarted) return;
-            uptimeLoadStarted = true;
-            const $content = $('#uptime-content');
-            const $loading = $('#uptime-loading');
-            $loading.removeClass('d-none');
-            $content.addClass('d-none');
-
-            $.ajax({
-                url: '/activity-log/data',
-                method: 'GET',
-                dataType: 'json',
-                success: function(response) {
-                    if (!response || typeof response !== 'object' || response.error) {
-                        showError('Respons dari server tidak valid.');
-                        uptimeLoadStarted = false;
-                        return;
-                    }
-                    processService('coffee', response[services.coffee] || null);
-                    processService('latte', response[services.latte] || null);
-                    chartDataCache = response;
-                    renderChartIfNeeded('uptimeChartInixcoffee', services.coffee);
-                    renderChartIfNeeded('uptimeChartInixlatte', services.latte);
-                    $loading.addClass('d-none');
-                    $content.removeClass('d-none');
-                },
-                error: function(xhr) {
-                    uptimeLoadStarted = false;
-                    $('#coffee-data-source').text('Gagal memuat data: HTTP ' + xhr.status);
-                    $('#latte-data-source').text('Gagal memuat data: HTTP ' + xhr.status);
-                    $loading.addClass('d-none');
-                    $content.removeClass('d-none');
-                }
-            });
-        }
-
-        function ajaxUptime() {
-            $.ajax({
-                url: "{{ route('activity.log.chart') }}",
-                method: 'GET',
-                dataType: 'json',
-                success: function(response) {
-                    if (!response || typeof response !== 'object' || response.error) return;
-                    chartDataCache = response;
-                    const activeTab = $('.nav-link.active').attr('data-bs-target');
-                    if (activeTab === '#nav-inixcoffee') {
-                        renderChartIfNeeded('uptimeChartInixcoffee', services.coffee);
-                    } else if (activeTab === '#nav-inixlatte') {
-                        renderChartIfNeeded('uptimeChartInixlatte', services.latte);
-                    }
-                }
-            });
-        }
-
-        window.loadUptimePercentage = loadUptimePercentage;
-
-        function handleNotificationDismissal() {
-            $(this).closest('.card-body').hide();
-            if ($('#modalPemberitahuan .card-body:visible').length === 0) {
-                $('#modalPemberitahuan hr').hide();
-            }
-        }
-
-        $(document).ready(function() {
-            $('#pills-home-tab').on('click', function() {
-                $('#loadingModal').modal('show');
-                showPane('#pills-home');
-                cekip();
-                setTimeout(function() {
-                    $('#loadingModal').modal('hide');
-                }, 1000);
-            });
-
-            $('#pills-admin-tab').on('click', function() {
-                $('#loadingModal').modal('show');
-                showPane('#pills-admin');
-                setTimeout(function() {
-                    $('#loadingModal').modal('hide');
-                }, 1000);
-            });
-
-            $('#pills-dashboard-tab').on('click', function() {
-                loadDashboard().catch(function(err) {
-                    console.error(err);
-                });
-            });
-
-            $('button[data-bs-toggle="tab"]').on('shown.bs.tab', function(e) {
-                const target = $(e.target).attr('data-bs-target');
-                if (target === '#nav-inixcoffee' || target === '#nav-inixlatte') {
-                    ajaxUptime();
-                }
-            });
-
-            $(document).on('shown.bs.tab', '#pills-uptime-presentase-tab', function() {
-                loadUptimePercentage();
-                let activeBtn = $('#uptimeServiceTabs button.active');
-                if (!activeBtn.length) {
-                    $('#uptime-coffee-tab').addClass('active').attr('aria-selected', 'true');
-                    $('#uptime-coffee').addClass('show active');
-                    activeBtn = $('#uptime-coffee-tab');
-                }
-                const activeTarget = activeBtn.attr('data-bs-target') || '#uptime-coffee';
-                $(activeTarget).addClass('show active').css('display', '');
-                const isCoffee = activeTarget === '#uptime-coffee';
-                const canvasId = isCoffee ? 'uptimeChartInixcoffee' : 'uptimeChartInixlatte';
-                const canvas = document.getElementById(canvasId);
-                if (canvas && canvas.chartInstance) {
-                    canvas.chartInstance.resize();
-                } else if (chartDataCache) {
-                    renderChartIfNeeded(canvasId, isCoffee ? services.coffee : services.latte);
-                }
-            });
-
-            $(document).on('shown.bs.tab', '#uptimeServiceTabs button[data-bs-toggle="tab"]', function(e) {
-                const isCoffee = e.target.id === 'uptime-coffee-tab';
-                const canvasId = isCoffee ? 'uptimeChartInixcoffee' : 'uptimeChartInixlatte';
-                const targetSelector = $(e.target).attr('data-bs-target') || (isCoffee ? '#uptime-coffee' :
-                    '#uptime-latte');
-                $(targetSelector).addClass('show active').css('display', '');
-                const canvas = document.getElementById(canvasId);
-                if (canvas && canvas.chartInstance) {
-                    canvas.chartInstance.resize();
-                } else if (chartDataCache) {
-                    renderChartIfNeeded(canvasId, isCoffee ? services.coffee : services.latte);
-                }
-            });
-
-            if ($('#pills-uptime-presentase').hasClass('show') && $('#pills-uptime-presentase').hasClass(
-                'active')) {
-                loadUptimePercentage();
-            }
-            setTimeout(loadUptimePercentage, 500);
-
-            $(document).on('click', '.btn-absen', function() {
-                Webcam.set({
-                    width: 320,
-                    height: 320,
-                    image_format: 'jpeg',
-                    jpeg_quality: 50,
-                    force_flash: false,
-                    flip_horiz: true,
-                    constraints: {
-                        facingMode: 'user',
-                        width: {
-                            ideal: 320
-                        },
-                        height: {
-                            ideal: 320
-                        }
-                    }
-                });
-                Webcam.attach('#camera');
-
-                $('#takeSnapshot').off('click').on('click', function() {
-                    Webcam.snap(function(data_uri) {
-                        $('#result').html('<img src="' + data_uri + '"/>');
-                        const now = new Date();
-                        const jabatan = @json(auth()->user()->jabatan);
-                        $.ajax({
-                            url: "{{ route('absensi.masuk') }}",
-                            type: 'POST',
-                            data: {
-                                _token: "{{ csrf_token() }}",
-                                id_karyawan: @json(auth()->user()->karyawan_id),
-                                tanggal: now.toISOString().split('T')[0],
-                                jabatan: jabatan,
-                                jam_masuk: now.toTimeString().split(' ')[0],
-                                keterangan: $('input[name="keterangan"]:checked')
-                                    .val(),
-                                shift: hitungShift(jabatan, now, 'masuk'),
-                                foto: data_uri
-                            },
-                            success: function() {
-                                $('#modalAbsen').modal('hide');
-                                window.location.href =
-                                    "{{ route('absensi.karyawan') }}";
-                            },
-                            error: function(xhr) {
-                                alert((xhr.responseJSON && xhr.responseJSON
-                                        .error) ||
-                                    'Terjadi kesalahan. Silakan coba lagi.');
-                                location.reload();
-                            }
-                        });
-                    });
-                });
-            });
-
-            $('#pulang').off('click').on('click', function() {
-                const now = new Date();
-                const jabatan = @json(auth()->user()->jabatan);
-                const keteranganPulang = $('input[name="keterangan"]:checked').val();
-                if (!keteranganPulang) {
-                    alert('Silakan pilih keterangan pulang.');
-                    return;
-                }
-                $.ajax({
-                    url: "{{ route('absensi.keluar') }}",
-                    type: 'POST',
-                    data: {
-                        _token: "{{ csrf_token() }}",
-                        id_karyawan: @json(auth()->user()->karyawan_id),
-                        tanggal: now.toISOString().split('T')[0],
-                        jam_keluar: now.toTimeString().split(' ')[0],
-                        shift: hitungShift(jabatan, now, 'pulang'),
-                        keterangan_pulang: keteranganPulang,
-                        jabatan: jabatan,
-                        client_time: now.toISOString()
-                    },
-                    success: function(response) {
-                        if (response.success) {
-                            window.location.href = "{{ route('absensi.karyawan') }}";
-                        } else {
-                            alert('Respons tidak valid dari server. Silakan coba lagi.');
-                        }
-                    },
-                    error: function(xhr) {
-                        let errorMsg = 'Terjadi kesalahan. Silakan coba lagi.';
-                        if (xhr.responseJSON && xhr.responseJSON.errors) {
-                            errorMsg = Object.values(xhr.responseJSON.errors).flat().join('\n');
-                        } else if (xhr.responseJSON && xhr.responseJSON.error) {
-                            errorMsg = xhr.responseJSON.error;
-                        }
-                        alert(errorMsg);
-                        window.location.href = "{{ route('absensi.karyawan') }}";
-                    }
-                });
-            });
-
-            $('#modalAbsen').on('hidden.bs.modal', function() {
-                Webcam.reset();
-            });
-
-            $('#modalPemberitahuan').on('click', '.btn-danger', handleNotificationDismissal);
-
-            cekip();
-            cekjabatan();
-        });
     </script>
+    @stack('js')
+    @stack('scripts')
 
     @if (session('success') || session('error') || $errors->any())
         @php

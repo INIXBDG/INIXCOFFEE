@@ -14,6 +14,25 @@ class karyawan extends Model
     use Notifiable;
     protected $appends = ['hashids'];
 
+    protected $hidden = [
+        'gaji',
+        'tunjangan_jabatan',
+        'nik',
+        'NPWP',
+        'rekening_maybank',
+        'rekening_bca',
+        'KTP',
+        'KK',
+        'SIM_A',
+        'SIM_B',
+        'SIM_C',
+        'Ijazah',
+        'CV',
+        'doc_kontrak',
+        'doc_probation',
+        'skema_gaji',
+    ];
+
     protected $casts = [
         'bpjs_status_changed_at' => 'datetime',
         'bpjs_deleted_at' => 'datetime',
@@ -58,6 +77,8 @@ class karyawan extends Model
         'ttd',
         'cuti',
         'whatsapp',
+        'telegram_id',
+        'telegram_pic_name',
         'Telepon',
         'gaji',
         'tunjangan_jabatan',
@@ -167,11 +188,10 @@ class karyawan extends Model
         return $this->hasMany(ThrItem::class, 'karyawan_id');
     }
 
-    // ada double relationship dengan bonus tahunan, jadi di comment dulu "yendra"
-    // public function bonusTahunan()
-    // {
-    //     return $this->hasMany(BonusTahunan::class, 'karyawan_id');
-    // }
+    public function bonusTahunan()
+    {
+        return $this->hasMany(BonusTahunan::class, 'karyawan_id');
+    }
 
     public function specializations()
     {
@@ -249,5 +269,10 @@ class karyawan extends Model
                 'year_period' => $minYear . '-now',
             ];
         })->values();
+    }
+
+    public function timelineItems()
+    {
+        return $this->hasMany(TimelineItem::class, 'id_karyawan', 'id');
     }
 }

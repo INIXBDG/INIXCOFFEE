@@ -461,7 +461,7 @@
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
-                    text: {!! json_encode(session('success')) !!},
+                    text: @json(session('success')),
                     confirmButtonColor: '#6366f1',
                     timer: 1500,
                     timerProgressBar: true,
@@ -475,7 +475,7 @@
                 Swal.fire({
                     icon: 'error',
                     title: 'Gagal',
-                    text: {!! json_encode(session('error')) !!},
+                    text: @json(session('error')),
                     confirmButtonColor: '#ef4444'
                 });
             </script>

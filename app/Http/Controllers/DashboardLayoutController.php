@@ -28,6 +28,7 @@ class DashboardLayoutController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:Akses Development');
     }
 
     /**
@@ -149,10 +150,10 @@ class DashboardLayoutController extends Controller
         $rolePermissionsMap[$roleName] = [
             'karyawan'    => true,
             'peserta'     => in_array('Fitur Menu Peserta', $rolePerms),
-            'itsm'        => !empty(array_intersect(['Fitur Webinar', 'Fitur Content', 'Fitur Penilaian Exam', 'Fitur Registry Feature', 'View ITSM Only'], $rolePerms)),
+            'itsm'        => true,
             'rkm'         => in_array('Fitur Menu RKM', $rolePerms),
             'finance'     => in_array('Fitur Menu Finance', $rolePerms),
-            'performance' => in_array('View KPI Penilaian', $rolePerms) || in_array($roleName, ['Koordinator ITSM', 'HRD', 'Education Manager', 'GM', 'SPV Sales', 'Direktur', 'Direktur Utama', 'Komisaris']),
+            'performance' => true,
             'education'   => in_array('Fitur Menu Education', $rolePerms),
             'office'      => in_array('Fitur Menu Office', $rolePerms),
             'crm'         => in_array('Fitur CRM', $rolePerms),
@@ -230,6 +231,8 @@ private function permissionsFromJabatan(string $jabatan): array
                 }
             }
         }
+
+        DashboardLayout::clearCache();
 
         return response()->json([
             'success'      => true,
@@ -309,6 +312,8 @@ private function permissionsFromJabatan(string $jabatan): array
                 $message = 'Seluruh urutan section dan kartu (Global) berhasil dikembalikan ke default.';
             }
         }
+
+        DashboardLayout::clearCache();
 
         return response()->json([
             'success'      => true,

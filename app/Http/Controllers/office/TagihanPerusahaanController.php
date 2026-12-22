@@ -278,7 +278,7 @@ class TagihanPerusahaanController extends Controller
     public function importTagihanPerusahaan(Request $request)
     {
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+            'file' => 'required|file|mimes:xlsx,xls|max:10240',
             'tipe' => 'nullable|in:bulanan,tahunan',
         ]);
 

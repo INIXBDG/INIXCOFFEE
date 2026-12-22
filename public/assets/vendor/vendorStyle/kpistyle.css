@@ -505,18 +505,54 @@ body {
 }
 
 /* Modal & Dropdown Fixes */
-.modal { overflow: hidden !important; }
-.modal.show { overflow-x: hidden !important; overflow-y: auto !important; }
-.modal-dialog { margin: 1.75rem auto; max-height: none !important; pointer-events: none; }
-.modal.show .modal-dialog { pointer-events: all; }
-.modal-content { overflow: visible; }
-.modal-body { overflow-y: auto !important; max-height: 65vh; }
-.dropdown-menu { z-index: 1055 !important; }
-.card, .table-responsive, .card-trafic { overflow: visible !important; }
+.modal {
+    overflow: hidden !important;
+}
+
+.modal.show {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+}
+
+.modal-dialog {
+    pointer-events: none;
+}
+
+.modal.show .modal-dialog {
+    pointer-events: all;
+}
+
+.modal-content {
+    overflow: hidden;
+    height: 100%;
+}
+
+.modal-body {
+    overflow-y: auto !important;
+    max-height: none !important;
+    min-height: 0;
+}
+
+.dropdown-menu {
+    z-index: 1055 !important;
+}
+
+.card,
+.table-responsive,
+.card-trafic {
+    overflow: visible !important;
+}
 
 /* SweetAlert2 Fix */
 .swal2-container, .swal2-backdrop-show { z-index: 999999 !important; }
 
+
+#detailTargetModal #bodyContentDetailTarget > .modal-body {
+    max-height: none !important;
+    height: auto !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+}
 
 /* ==========================================================================
    9. SIDEBAR & MENU

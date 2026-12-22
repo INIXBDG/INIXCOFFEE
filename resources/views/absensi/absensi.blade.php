@@ -7,26 +7,25 @@
 <div class="modal fade" id="modalApproveCancelLeave{{ $data->id }}" tabindex="-1" aria-labelledby="modalLabel{{ $data->id }}" aria-hidden="true" data-bs-backdrop="false" data-bs-keyboard="false" style="background-color: transparent !important;">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
-            <form id="formApproval{{ $data->id }}" action="{{ route('absensi.approveCancelLeave') }}" method="POST">
+            <form id="formApprovalCancelLeave{{ $data->id }}" action="{{ route('pengajuanklaim.approval') }}" method="POST">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title" id="modalLabel{{ $data->id }}">Approve</h5>
                 </div>
                 <div class="modal-body text-start">
                     @if($data->bukti_gambar)
-                    <input type="hidden" name="id_absen" id="id_absen" value="{{ $data->id }}">
-                    <input type="hidden" name="id_karyawan" id="id_karyawan" value="{{ $data->id_karyawan }}">
-                    <input type="hidden" name="approval" id="approvalInput{{ $data->id }}">
+                    <input type="hidden" name="id" value="{{ $data->id }}">
+                    <input type="hidden" name="type" value="cancelLeave">
 
                     <div class="btn-group mb-3" role="group">
-                        <input type="button" class="btn btn-primary" value="Ya" onclick="submitApproval('{{ $data->id }}', 1)">
-                        <input type="button" class="btn btn-danger" value="Tidak" onclick="showTextarea('{{ $data->id }}')">
+                        <input type="button" class="btn btn-primary" value="Ya" onclick="submitApproval('cancelLeave', '{{ $data->id }}', 'approve')">
+                        <input type="button" class="btn btn-danger" value="Tidak" onclick="showTextarea('cancelLeave', '{{ $data->id }}')">
                     </div>
 
-                    <div class="form-group d-none" id="textareaDiv{{ $data->id }}">
-                        <label for="alasan_approval{{ $data->id }}">Keterangan</label>
-                        <textarea class="form-control" name="alasan_approval" id="alasan_approval{{ $data->id }}" placeholder="Keterangan"></textarea>
-                        <button type="button" class="btn btn-success mt-2 text-end" onclick="submitApproval('{{ $data->id }}', 2)">Kirim</button>
+                    <div class="form-group d-none" id="textareaDivCancelLeave{{ $data->id }}">
+                        <label for="rejectReasonCancelLeave{{ $data->id }}">Keterangan</label>
+                        <textarea class="form-control" name="reject_reason" id="rejectReasonCancelLeave{{ $data->id }}" placeholder="Keterangan"></textarea>
+                        <button type="button" class="btn btn-success mt-2 text-end" onclick="submitApproval('cancelLeave', '{{ $data->id }}', 'reject')">Kirim</button>
                     </div>
                     @endif
                 </div>
@@ -42,26 +41,36 @@
 <div class="modal fade" id="modalApproveSchemeWork{{ $data->id }}" tabindex="-1" aria-labelledby="modalLabel{{ $data->id }}" aria-hidden="true" data-bs-backdrop="false" data-bs-keyboard="false" style="background-color: transparent !important;">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
-            <form id="formApproval{{ $data->id }}" action="{{ route('absensi.approveSchemeWork') }}" method="POST">
+            <form id="formApprovalSchemeWork{{ $data->id }}" action="{{ route('pengajuanklaim.approval') }}" method="POST">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title" id="modalLabel{{ $data->id }}">Approve</h5>
                 </div>
                 <div class="modal-body text-start">
                     @if($data->bukti_gambar)
-                    <input type="hidden" name="id_absen" id="id_absen" value="{{ $data->id_absen }}">
-                    <input type="hidden" name="id_karyawan" id="id_karyawan" value="{{ $data->id_karyawan }}">
-                    <input type="hidden" name="approval" id="approvalInput{{ $data->id }}">
+                    <input type="hidden" name="id" value="{{ $data->id }}">
+                    <input type="hidden" name="type" value="schemeWork">
 
-                    <div class="btn-group mb-3" role="group">
-                        <input type="button" class="btn btn-primary" value="Ya" onclick="submitApproval('{{ $data->id }}', 1)">
-                        <input type="button" class="btn btn-danger" value="Tidak" onclick="showTextarea('{{ $data->id }}')">
+                    <div class="row mb-3">
+                        <div class="col">
+                            <label for="jamMasukSchemeWork{{ $data->id }}">Jam masuk yang disetujui</label>
+                            <input type="time" class="form-control" name="jam_masuk" id="jamMasukSchemeWork{{ $data->id }}" required>
+                        </div>
+                        <div class="col">
+                            <label for="jamPulangSchemeWork{{ $data->id }}">Jam pulang yang disetujui</label>
+                            <input type="time" class="form-control" name="jam_pulang" id="jamPulangSchemeWork{{ $data->id }}" required>
+                        </div>
                     </div>
 
-                    <div class="form-group d-none" id="textareaDiv{{ $data->id }}">
-                        <label for="alasan_approval{{ $data->id }}">Keterangan</label>
-                        <textarea class="form-control" name="alasan_approval" id="alasan_approval{{ $data->id }}" placeholder="Keterangan"></textarea>
-                        <button type="button" class="btn btn-success mt-2 text-end" onclick="submitApproval('{{ $data->id }}', 2)">Kirim</button>
+                    <div class="btn-group mb-3" role="group">
+                        <input type="button" class="btn btn-primary" value="Ya" onclick="submitApproval('schemeWork', '{{ $data->id }}', 'approve')">
+                        <input type="button" class="btn btn-danger" value="Tidak" onclick="showTextarea('schemeWork', '{{ $data->id }}')">
+                    </div>
+
+                    <div class="form-group d-none" id="textareaDivSchemeWork{{ $data->id }}">
+                        <label for="rejectReasonSchemeWork{{ $data->id }}">Keterangan</label>
+                        <textarea class="form-control" name="reject_reason" id="rejectReasonSchemeWork{{ $data->id }}" placeholder="Keterangan"></textarea>
+                        <button type="button" class="btn btn-success mt-2 text-end" onclick="submitApproval('schemeWork', '{{ $data->id }}', 'reject')">Kirim</button>
                     </div>
                     @endif
                 </div>
@@ -77,26 +86,25 @@
 <div class="modal fade" id="modalApproveNoRecord{{ $data->id }}" tabindex="-1" aria-labelledby="modalLabel{{ $data->id }}" aria-hidden="true" data-bs-backdrop="false" data-bs-keyboard="false" style="background-color: transparent !important;">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
-            <form id="formApproval{{ $data->id }}" action="{{ route('absensi.approveNoRecord') }}" method="POST">
+            <form id="formApprovalNoRecord{{ $data->id }}" action="{{ route('pengajuanklaim.approval') }}" method="POST">
                 @csrf
                 <div class="modal-header">
                     <h5 class="modal-title" id="modalLabel{{ $data->id }}">Approve</h5>
                 </div>
                 <div class="modal-body text-start">
                     @if($data->bukti_gambar)
-                    <input type="hidden" name="id_absen" id="id_absen" value="{{ $data->id_absen }}">
-                    <input type="hidden" name="id_karyawan" id="id_karyawan" value="{{ $data->id_karyawan }}">
-                    <input type="hidden" name="approval" id="approvalInput{{ $data->id }}">
+                    <input type="hidden" name="id" value="{{ $data->id }}">
+                    <input type="hidden" name="type" value="noRecord">
 
                     <div class="btn-group mb-3" role="group">
-                        <input type="button" class="btn btn-primary" value="Ya" onclick="submitApproval('{{ $data->id }}', 1)">
-                        <input type="button" class="btn btn-danger" value="Tidak" onclick="showTextarea('{{ $data->id }}')">
+                        <input type="button" class="btn btn-primary" value="Ya" onclick="submitApproval('noRecord', '{{ $data->id }}', 'approve')">
+                        <input type="button" class="btn btn-danger" value="Tidak" onclick="showTextarea('noRecord', '{{ $data->id }}')">
                     </div>
 
-                    <div class="form-group d-none" id="textareaDiv{{ $data->id }}">
-                        <label for="alasan_approval{{ $data->id }}">Keterangan</label>
-                        <textarea class="form-control" name="alasan_approval" id="alasan_approval{{ $data->id }}" placeholder="Keterangan"></textarea>
-                        <button type="button" class="btn btn-success mt-2 text-end" onclick="submitApproval('{{ $data->id }}', 2)">Kirim</button>
+                    <div class="form-group d-none" id="textareaDivNoRecord{{ $data->id }}">
+                        <label for="rejectReasonNoRecord{{ $data->id }}">Keterangan</label>
+                        <textarea class="form-control" name="reject_reason" id="rejectReasonNoRecord{{ $data->id }}" placeholder="Keterangan"></textarea>
+                        <button type="button" class="btn btn-success mt-2 text-end" onclick="submitApproval('noRecord', '{{ $data->id }}', 'reject')">Kirim</button>
                     </div>
                     @endif
                 </div>
@@ -526,13 +534,15 @@
                                                         <button class="dropdown-item" data-toggle="modal" data-toggle="tooltip" title="Lihat Bukti" data-target="#modalNoRecord{{ $data->id }}">
                                                             <span><img src="{{ asset('icon/eye.svg') }}" alt="eye.png" width="20px" height="20px"></span> Bukti Gambar
                                                         </button>
-                                                        <form action="{{ route('absensi.deleteNoRecord') }}" method="POST">
-                                                            @csrf
-                                                            <input type="hidden" value="{{ $data->id }}" name="id_noRecord">
-                                                            <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Lihat Bukti">
-                                                                <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="eye.png" width="20px" height="20px"></span> Hapus Data
-                                                            </button>
-                                                        </form>
+                                                        @if((int) $data->approval === 0 && (auth()->user()->jabatan === 'HRD' || (int) auth()->user()->karyawan_id === (int) $data->id_karyawan))
+                                                            <form action="{{ route('pengajuanklaim.deleteNoRecord') }}" method="POST">
+                                                                @csrf
+                                                                <input type="hidden" value="{{ $data->id }}" name="id_noRecord">
+                                                                <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data">
+                                                                    <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="eye.png" width="20px" height="20px"></span> Hapus Data
+                                                                </button>
+                                                            </form>
+                                                        @endif
                                                         @if(auth()->user()->jabatan === 'HRD')
                                                         @if($data->approval === 1)
                                                         @elseif($data->approval === 0)
@@ -600,13 +610,15 @@
                                                         <button class="dropdown-item" data-toggle="modal" data-toggle="tooltip" title="Lihat Bukti" data-target="#schemeWorkModal{{ $data->id }}">
                                                             <span><img src="{{ asset('icon/eye.svg') }}" alt="eye.png" width="20px" height="20px"></span> Bukti Gambar
                                                         </button>
-                                                        <form action="{{ route('absensi.deleteSchemeWork') }}" method="POST">
-                                                            @csrf
-                                                            <input type="hidden" value="{{ $data->id }}" name="id_scheme_work">
-                                                            <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Lihat Bukti">
-                                                                <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="eye.png" width="20px" height="20px"></span> Hapus Data
-                                                            </button>
-                                                        </form>
+                                                        @if((int) $data->approval === 0 && (auth()->user()->jabatan === 'HRD' || (int) auth()->user()->karyawan_id === (int) $data->id_karyawan))
+                                                            <form action="{{ route('pengajuanklaim.deleteSchemeWork') }}" method="POST">
+                                                                @csrf
+                                                                <input type="hidden" value="{{ $data->id }}" name="id_scheme_work">
+                                                                <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data">
+                                                                    <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="eye.png" width="20px" height="20px"></span> Hapus Data
+                                                                </button>
+                                                            </form>
+                                                        @endif
                                                         @if(auth()->user()->jabatan === 'HRD')
                                                         @if($data->approval === 1)
                                                         @elseif($data->approval === 0)
@@ -677,13 +689,15 @@
                                                             <span><img src="{{ asset('icon/eye.svg') }}" alt="eye.png" width="20px" height="20px"></span> Detail
                                                         </button>
 
-                                                        <form action="{{ route('absensi.deleteCancelLeave') }}" method="POST">
-                                                            @csrf
-                                                            <input type="hidden" value="{{ $data->id }}" name="id_cancel_leave">
-                                                            <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Lihat Bukti">
-                                                                <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="eye.png" width="20px" height="20px"></span> Hapus Data
-                                                            </button>
-                                                        </form>
+                                                        @if((int) $data->approval === 0 && (auth()->user()->jabatan === 'HRD' || (int) auth()->user()->karyawan_id === (int) $data->id_karyawan))
+                                                            <form action="{{ route('pengajuanklaim.deleteCancelLeave') }}" method="POST">
+                                                                @csrf
+                                                                <input type="hidden" value="{{ $data->id }}" name="id_cancel_leave">
+                                                                <button type="submit" class="dropdown-item" data-toggle="tooltip" title="Hapus Data">
+                                                                    <span><img src="{{ asset('icon/trash-danger.svg') }}" alt="eye.png" width="20px" height="20px"></span> Hapus Data
+                                                                </button>
+                                                            </form>
+                                                        @endif
                                                         @if(auth()->user()->jabatan === 'HRD')
                                                         @if($data->approval === 1)
                                                         @elseif($data->approval === 0)
@@ -1338,10 +1352,8 @@
             }
         </style>
         @push('js')
-        <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
         <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
         <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
-        <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/popper.js@1.16.1/dist/umd/popper.min.js"></script>
 
 
@@ -1353,22 +1365,44 @@
                 }
             });
 
-            function submitApproval(id, value) {
-                document.getElementById('approvalInput' + id).value = value;
+            function submitApproval(type, id, action) {
+                const form = document.getElementById('formApproval' + type.charAt(0).toUpperCase() + type.slice(1) + id);
+                const url = action === 'reject'
+                    ? "{{ route('pengajuanklaim.reject') }}"
+                    : "{{ route('pengajuanklaim.approval') }}";
 
-                if (value == 2) {
-                    const alasan = document.getElementById('alasan_approval' + id).value.trim();
-                    if (alasan === '') {
+                if (action === 'reject') {
+                    const reason = document.getElementById('rejectReason' + type.charAt(0).toUpperCase() + type.slice(1) + id).value.trim();
+                    if (reason === '') {
                         alert('Silakan isi alasan terlebih dahulu.');
                         return;
                     }
                 }
 
-                document.getElementById('formApproval' + id).submit();
+                $.ajax({
+                    url: url,
+                    method: 'POST',
+                    data: $(form).serialize() + '&action=' + encodeURIComponent(action),
+                    success: function(response) {
+                        if (response.success) {
+                            window.location.reload();
+                            return;
+                        }
+
+                        alert(response.message || 'Pengajuan gagal diproses.');
+                    },
+                    error: function(xhr) {
+                        const message = xhr.responseJSON && xhr.responseJSON.message
+                            ? xhr.responseJSON.message
+                            : 'Terjadi kesalahan saat memproses pengajuan.';
+                        alert(message);
+                    }
+                });
             }
 
-            function showTextarea(id) {
-                document.getElementById('textareaDiv' + id).classList.remove('d-none');
+            function showTextarea(type, id) {
+                const prefix = type.charAt(0).toUpperCase() + type.slice(1);
+                document.getElementById('textareaDiv' + prefix + id).classList.remove('d-none');
             }
 
             document.addEventListener('DOMContentLoaded', function() {

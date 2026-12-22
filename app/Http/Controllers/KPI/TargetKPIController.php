@@ -31,6 +31,26 @@ use App\Exports\KPI\DepartemenKPIExport;
 use App\Services\KPI\Dashboard\ExecutiveAnalyticsService;
 use App\Services\KPI\Dashboard\PerformanceDashboardService;
 use App\Services\KPI\Dashboard\OverviewDashboardService;
+use App\Support\KPI\AchievementCalculator;
+use App\Services\KPI\Jabatan\GMKPIService;
+use App\Services\KPI\Jabatan\CustomerCareKPIService;
+use App\Services\KPI\Jabatan\FinanceAccountingKPIService;
+use App\Services\KPI\Jabatan\HRDKPIService;
+use App\Services\KPI\Jabatan\DriverKPIService;
+use App\Services\KPI\Jabatan\OfficeBoyKPIService;
+use App\Services\KPI\Jabatan\DivisiITSMKPIService;
+use App\Services\KPI\Jabatan\KoordinatorITSMKPIService;
+use App\Services\KPI\Jabatan\ProgrammerKPIService;
+use App\Services\KPI\Jabatan\TimDigitalKPIService;
+use App\Services\KPI\Jabatan\ProjectAdminKPIService;
+use App\Services\KPI\Jabatan\TechnicalSupportKPIService;
+use App\Services\KPI\Jabatan\InstrukturKPIService;
+use App\Services\KPI\Jabatan\EducationManagerKPIService;
+use App\Services\KPI\Jabatan\SalesKPIService;
+use App\Services\KPI\Jabatan\SPVSalesKPIService;
+use App\Services\KPI\Jabatan\ADMSalesKPIService;
+use App\Services\KPI\Jabatan\AdminHoldingKPIService;
+use App\Services\KPI\Jabatan\ProjectKPIService;
 
 // Trait
 use App\Traits\KPIFormatTrait;
@@ -79,126 +99,19 @@ class TargetKPIController extends Controller
 
         $jabatanList = array_map(fn($jabatan) => trim(strtolower($jabatan)), $jabatanList);
 
-        $routeMapping = [
-            'gm' => [
-                'pemasukan kotor',
-                'pemasukan bersih',
-                'target penjualan project tahunan',
-                'kepuasan pelanggan',
-                'rasio biaya operasional terhadap revenue',
-                'performa kpi departemen'
-            ],
-
-            'customer care' => [
-                'peserta puas dengan pelayanan dan fasilitas training',
-                'dorong inovasi pelayanan',
-                'penanganan komplain perseta',
-                'report persiapan kelas'
-            ],
-
-            'finance & accounting' => [
-                'outstanding',
-                'inisiatif efisiensi keuangan',
-                'mengurangi manual work dan error',
-                'laporan analisis keuangan',
-                'pencairan biaya operasional',
-                'penyelesaian tagihan perusahaan',
-                'akurasi pencatatan masuk'
-            ],
-
-            'hrd' => [
-                'pelaksanaan kegiatan karyawan',
-                'pengeluaran biaya karyawan',
-                'administrasi karyawan'
-            ],
-
-            'driver' => [
-                'perbaikan kendaraan',
-                'report kondisi kendaraan',
-                'kontrol pengeluaran transportasi',
-                'feedback kenyamanan berkendaran'
-            ],
-
-            'office boy' => [
-                'feedback kebersihan dan kenyamanan',
-                'penyelesaian tugas harian'
-            ],
-
-            'koordinator itsm' => [
-                'meningkatkan kepuasan dan loyalitas peserta/client',
-                'availability sistem internal kritis',
-                'persentase gap kompetensi tim terhadap standar skill'
-            ],
-
-            'programmer' => [
-                'ketepatan waktu penyelesaian fitur',
-                'mengukur kualitas aplikasi agar minim bug'
-            ],
-
-            'tim digital' => [
-                'konsistensi campaign digital',
-            ],
-
-            'project administrator & business support' => [
-                'efektifitas digital marketing',
-                'timeline webinar'
-            ],
-
-            'technical support' => [
-                'keberhasilan support memenuhi sla',
-                'kualitas layanan exam'
-            ],
-
-            'instruktur' => [
-                'presentase kinerja instruktur',
-                'kepuasan peserta pelatihan',
-                'upseling lanjutan materi',
-                'sertifikasi kompetensi internal',
-                'pelatihan kompetensi eksternal'
-            ],
-
-            'education manager' => [
-                'pengembangan kurikulum pelatihan',
-                'peningkatan knowledge sharing',
-                'peningkatan kontribusi pelatihan',
-                'evaluasi kinerja instruktur',
-                'pembuatan artikel'
-            ],
-
-            'sales' => [
-                'target penjualan tahunan',
-                'biaya akuisisi perclient',
-                'peningkatan kemampuan kompetensi sales'
-            ],
-
-            'spv sales' => [
-                'meningkatkan revenue perusahaan',
-                'customer acquisition cost',
-                'evaluasi kinerja sales',
-                'pendapatan penjualan project',
-                'leads project'
-            ],
-
-            'adm sales' => [
-                'laporan mom',
-                'akurasi kelengkapan data penjualan',
-                'todo administrasi'
-            ],
-
-            'admin holding' => [
-                'ketepatan waktu po',
-                'kualitas dokumentasi support dan proctor'
-            ],
-        ];
+        $routeMapping = $this->routeMapping();
 
         $kombinasiIT = ['programmer', 'tim digital', 'technical support'];
         $kombinasiSales = ['sales', 'spv sales', 'adm sales'];
+        $kombinasiProject = ['spv sales', 'project administrator & business support'];
 
         $availableRoutes = [];
         if (count(array_intersect($jabatanList, $kombinasiIT)) === 3) {
             $availableRoutes = ['kepuasan client itsm', 'inovation adaption rate'];
         } elseif (count(array_intersect($jabatanList, $kombinasiSales)) === 3) {
             $availableRoutes = ['peningkatan kemampuan kompetensi sales'];
+        } elseif (count(array_intersect($jabatanList, $kombinasiProject)) === 2) {
+            $availableRoutes = ['pendapatan penjualan project', 'leads project'];
         } else {
             foreach ($jabatanList as $jabatan) {
                 if (isset($routeMapping[$jabatan])) $availableRoutes = array_merge($availableRoutes, $routeMapping[$jabatan]);
@@ -214,6 +127,8 @@ class TargetKPIController extends Controller
 
     public function cleaningDatabase()
     {
+        abort_unless(auth()->check() && auth()->user()->can('Akses Development'), 403, 'Unauthorized action.');
+
         try {
             DB::beginTransaction();
             DB::statement('SET FOREIGN_KEY_CHECKS=0;');
@@ -269,8 +184,7 @@ class TargetKPIController extends Controller
                 'status'         => '0',
             ]);
 
-            $detail_jangka_value = ($dataTarget->jangka_target === 'Tahunan' && !empty($validated['detail_jangka']))
-                ? $validated['detail_jangka'] : null;
+            $detail_jangka_value = !empty($validated['detail_jangka']) ? $validated['detail_jangka'] : null;
 
             $isGapKompetensi = strtolower($dataTarget->asistant_route) === 'persentase gap kompetensi tim terhadap standar skill';
 
@@ -364,14 +278,117 @@ class TargetKPIController extends Controller
         return response()->json(['status' => true, 'message' => 'Data berhasil diupdate']);
     }
 
+    public function updateTarget(Request $request, $id)
+    {
+        $target = targetKPI::with('detailTargetKPI.detailPersonKPI')->find($id);
+        if (!$target) return response()->json(['message' => 'Target tidak ditemukan'], 404);
+
+        $user = auth()->user();
+        $superRoles = ['GM', 'HRD', 'Direktur Utama', 'Direktur'];
+        if ($target->id_pembuat != $user->id && !in_array($user->jabatan, $superRoles)) {
+            return response()->json(['message' => 'Anda tidak memiliki akses untuk mengubah target ini'], 403);
+        }
+
+        $validated = $request->validate([
+            'judul_kpi'     => 'required|string|max:255',
+            'deskripsi_kpi' => 'nullable|string',
+            'detail_jangka' => 'nullable|integer|min:2000|max:' . (now()->year + 5),
+            'karyawan'      => 'required|array|min:1',
+            'karyawan.*'    => 'required|integer|distinct',
+        ], [
+            'karyawan.required' => 'Minimal satu karyawan harus dipilih.',
+            'karyawan.min'      => 'Minimal satu karyawan harus dipilih.',
+        ]);
+
+        $jabatanTarget = $target->detailTargetKPI->pluck('jabatan')->unique()->values();
+
+        // Karyawan baru hanya boleh dari jabatan yang sudah ada di target
+        $karyawanBaru = karyawan::whereIn('id', $validated['karyawan'])
+            ->whereIn('jabatan', $jabatanTarget)
+            ->get(['id', 'jabatan', 'divisi']);
+
+        if ($karyawanBaru->count() !== count(array_unique($validated['karyawan']))) {
+            return response()->json(['message' => 'Ada karyawan yang jabatannya tidak sesuai dengan target ini'], 422);
+        }
+
+        DB::transaction(function () use ($target, $validated, $karyawanBaru) {
+            $target->update([
+                'judul'     => $validated['judul_kpi'],
+                'deskripsi' => $validated['deskripsi_kpi'] ?? null,
+            ]);
+
+            if (!empty($validated['detail_jangka'])) {
+                foreach ($target->detailTargetKPI as $detail) {
+                    if (strtolower((string) $detail->jangka_target) === 'tahunan') {
+                        $detail->update(['detail_jangka' => $validated['detail_jangka']]);
+                    }
+                }
+            }
+
+            $idBaru = $karyawanBaru->pluck('id')->all();
+
+            // 1. Hapus karyawan yang dikurangi
+            foreach ($target->detailTargetKPI as $detail) {
+                $detail->detailPersonKPI()->whereNotIn('id_karyawan', $idBaru)->delete();
+            }
+
+            // 2. Tambah karyawan baru
+            $idLama   = $target->detailTargetKPI->flatMap->detailPersonKPI->pluck('id_karyawan')->all();
+            $template = $target->detailTargetKPI->first();
+
+            foreach ($karyawanBaru->whereNotIn('id', $idLama) as $k) {
+                $detail = $target->detailTargetKPI
+                    ->first(fn($d) => $d->jabatan === $k->jabatan && $d->divisi === $k->divisi);
+
+                if (!$detail) {
+                    $detail = DetailTargetKPI::create([
+                        'id_targetKPI'   => $target->id,
+                        'jabatan'        => $k->jabatan,
+                        'divisi'         => $k->divisi,
+                        'id_data_target' => $template->id_data_target,
+                        'jangka_target'  => $template->jangka_target,
+                        'detail_jangka'  => $template->detail_jangka,
+                        'tipe_target'    => $template->tipe_target,
+                        'nilai_target'   => $template->nilai_target,
+                        'manual_value'   => $template->manual_value,
+                    ]);
+                    $target->detailTargetKPI->push($detail);
+                }
+
+                detailPersonKPI::create([
+                    'id_target'       => $target->id,
+                    'detailTargetKey' => $detail->id,
+                    'id_karyawan'     => $k->id,
+                ]);
+            }
+
+            // 3. Bersihkan detail yang sudah kosong
+            DetailTargetKPI::where('id_targetKPI', $target->id)
+                ->whereDoesntHave('detailPersonKPI')
+                ->delete();
+        });
+
+        \Illuminate\Support\Facades\Cache::flush();
+
+        return response()->json(['message' => 'Data target berhasil diperbarui']);
+    }
+
     public function hapusTarget($id)
     {
         $target = targetKPI::with('detailTargetKPI.detailPersonKPI')->find($id);
         if (!$target) return response()->json(['message' => 'Target tidak ditemukan'], 404);
 
+        $user = auth()->user();
+        $superRoles = ['GM', 'HRD', 'Direktur Utama', 'Direktur'];
+        if ($target->id_pembuat != $user->id && !in_array($user->jabatan, $superRoles)) {
+            return response()->json(['message' => 'Anda tidak memiliki akses untuk menghapus target ini'], 403);
+        }
+
         foreach ($target->detailTargetKPI as $detail) $detail->detailPersonKPI()->delete();
         $target->detailTargetKPI()->delete();
         $target->delete();
+
+        \Illuminate\Support\Facades\Cache::flush();
 
         return response()->json(['message' => 'Berhasil menghapus target']);
     }
@@ -530,7 +547,7 @@ class TargetKPIController extends Controller
         $query = targetKPI::with([
             'karyawan', 
             'detailTargetKPI.dataTarget', 
-            'detailTargetKPI.detailPersonKPI'
+            'detailTargetKPI.detailPersonKPI.karyawan'
         ])->whereYear('created_at', now()->year);
 
         if (filled($idUser) && filled($typeGet)) {
@@ -566,8 +583,11 @@ class TargetKPIController extends Controller
         if (filled($searchKeyword)) {
             $query->where(function ($q) use ($searchKeyword) {
                 $q->where('judul', 'like', "%{$searchKeyword}%")
-                  ->orWhere('deskripsi', 'like', "%{$searchKeyword}%")
-                  ->orWhereHas('karyawan', fn($sq) => $sq->where('nama_lengkap', 'like', "%{$searchKeyword}%"));
+                ->orWhere('deskripsi', 'like', "%{$searchKeyword}%")
+                ->orWhereHas('karyawan', fn($sq) => $sq->where('nama_lengkap', 'like', "%{$searchKeyword}%"))
+                ->orWhereHas('detailTargetKPI', fn($sq) => $sq
+                    ->where('divisi', 'like', "%{$searchKeyword}%")
+                    ->orWhere('jabatan', 'like', "%{$searchKeyword}%"));
             });
         }
 
@@ -593,11 +613,33 @@ class TargetKPIController extends Controller
             if (!$detail) return null;
 
             $personId = filled($idUser) ? (int) $idUser : null;
-            $progress = $this->resolveProgress($item, $personId);
+            $progress = round((float) $this->resolveProgress($item, $personId), 1);
 
             $totalPeserta = $item->detailTargetKPI->flatMap(function ($detailItem) {
                 return $detailItem->detailPersonKPI->pluck('id_karyawan');
             })->unique()->count();
+
+            $karyawanTerpilih = $item->detailTargetKPI
+                ->flatMap(fn($d) => $d->detailPersonKPI)
+                ->unique('id_karyawan')
+                ->map(fn($p) => [
+                    'id'   => $p->id_karyawan,
+                    'text' => ($p->karyawan->nama_lengkap ?? '-') . ' (' . ($p->karyawan->jabatan ?? '-') . ')',
+                ])->values();
+
+            $route       = strtolower($detail->dataTarget?->asistant_route ?? '');
+            $tipe        = $detail->dataTarget?->tipe_target ?? $detail->tipe_target;
+            $nilaiTarget = (float) ($detail->dataTarget?->nilai_target ?? $detail->nilai_target ?? 0);
+
+            $targetEfektif = in_array($route, ['sertifikasi kompetensi internal', 'pelatihan kompetensi eksternal'], true) && $totalPeserta > 0
+                ? $totalPeserta * $nilaiTarget
+                : $nilaiTarget;
+
+            $hasData = AchievementCalculator::isInverse($route)
+                ? $this->inverseHasData($route, $this->getCalculationByRouteCached($item, filled($idUser) ? (int) $idUser : null))
+                : null;
+
+            $achievement = AchievementCalculator::toAchievement($progress, $tipe, $targetEfektif, $route, $hasData);
 
             return [
                 'id' => $item->id,
@@ -616,8 +658,11 @@ class TargetKPIController extends Controller
                 'status' => $item->status ?? '0',
                 'created_at' => $item->created_at?->format('Y-m-d H:i:s') ?? '-',
                 'tenggat_waktu' => $this->formatTenggatWaktuExport($detail->dataTarget?->jangka_target ?? '', $detail->detail_jangka ?? ''),
-                'progress' => $progress,
+                'progress'    => $progress,
+                'achievement' => $achievement,
+                'is_inverse'  => AchievementCalculator::isInverse($route),
                 'total_peserta' => $totalPeserta,
+                'karyawan_terpilih' => $karyawanTerpilih,
             ];
         })->filter()->values();
 
@@ -653,6 +698,9 @@ class TargetKPIController extends Controller
         $userJabatan = strtolower($user->jabatan ?? '');
         $isUserKoordinatorItsm = str_contains($userJabatan, 'koordinator itsm') || str_contains($userJabatan, 'koordinator');
 
+        $rolesLihatGap = ['gm', 'hrd', 'direktur utama', 'direktur'];
+        $canViewGap = $isUserKoordinatorItsm || in_array($userJabatan, $rolesLihatGap, true);
+
         $target = targetKPI::find($idTarget);
         $detailTarget = $target?->detailTargetKPI->first();
         $routeName = $detailTarget?->dataTarget?->asistant_route ?? '';
@@ -664,7 +712,7 @@ class TargetKPIController extends Controller
             'detailTargetKPI.dataTarget'
         ])->where('id', $idTarget);
 
-        $shouldFilterByPerson = !($isUserKoordinatorItsm && $isGapKompetensiTarget);
+        $shouldFilterByPerson = !($canViewGap && $isGapKompetensiTarget);
 
         if ($personId !== null && $shouldFilterByPerson) {
             $query->whereHas('detailTargetKPI.detailPersonKPI', fn($q) => $q->where('id_karyawan', $personId));
@@ -673,13 +721,13 @@ class TargetKPIController extends Controller
         $detailList = $query->get();
 
         $data = [
-            'detail' => $detailList->map(function ($itemDetail) use ($personId, $isUserKoordinatorItsm, $isGapKompetensiTarget) {
+            'detail' => $detailList->map(function ($itemDetail) use ($personId, $isUserKoordinatorItsm, $canViewGap, $isGapKompetensiTarget) {
                 $detail = $itemDetail->detailTargetKPI->first();
                 if (!$detail) {
                     return null;
                 }
 
-                if ($isUserKoordinatorItsm && $isGapKompetensiTarget) {
+                if ($canViewGap && $isGapKompetensiTarget) {
                     $divisi = $detail->divisi;
 
                     $karyawanDiDivisi = karyawan::where('divisi', $divisi)
@@ -738,6 +786,24 @@ class TargetKPIController extends Controller
                     })->values();
                 }
 
+                $dataDetail = $this->getCalculationByRoute(
+                    $itemDetail,
+                    ($canViewGap && $isGapKompetensiTarget) ? null : $personId
+                );
+
+                $routeLower  = strtolower($detail->dataTarget?->asistant_route ?? '');
+                $nilaiTarget = (float) $detail->nilai_target;
+                $perPeserta  = in_array($routeLower, ['sertifikasi kompetensi internal', 'pelatihan kompetensi eksternal'], true);
+                $targetEfektif = ($perPeserta && $personId === null && $karyawanCollection->count() > 0)
+                    ? $karyawanCollection->count() * $nilaiTarget
+                    : $nilaiTarget;
+
+                $hasData = $this->inverseHasData($routeLower, $dataDetail);
+
+                $achievement = AchievementCalculator::toAchievement(
+                    $dataDetail['progress'] ?? 0, $detail->tipe_target, $targetEfektif, $routeLower, $hasData
+                );
+
                 $dataOutput = [
                     'pembuat'        => $itemDetail->karyawan->nama_lengkap ?? null,
                     'judul'          => $itemDetail->judul,
@@ -754,10 +820,9 @@ class TargetKPIController extends Controller
                         $detail->jangka_target ?? '',
                         $detail->detail_jangka ?? ''
                     ),
-                    'data_detail'    => $this->getCalculationByRoute(
-                        $itemDetail,
-                        ($isUserKoordinatorItsm && $isGapKompetensiTarget) ? null : $personId
-                    ),
+                    'data_detail'    => $dataDetail,
+                    'achievement'    => $achievement,
+                    'is_inverse'     => AchievementCalculator::isInverse($routeLower),
                     'can_edit'       => $isUserKoordinatorItsm,
                 ];
 
@@ -825,101 +890,8 @@ class TargetKPIController extends Controller
     {
         $allRoutes = DataTarget::pluck('asistant_route')->unique()->sort()->values();
         // Gunakan pemetaan langsung untuk memotong kode panjang map di controller
-    $routeMapping = [
-        'gm' => [
-            'pemasukan kotor',
-            'pemasukan bersih',
-            'kepuasan pelanggan',
-            'target penjualan project tahunan',
-            'rasio biaya operasional terhadap revenue',
-            'performa kpi departemen'
-        ],
-        'customer care' => [
-            'peserta puas dengan pelayanan dan fasilitas training',
-            'dorong inovasi pelayanan',
-            'penanganan komplain perseta',
-            'report persiapan kelas'
-        ],
-        'finance & accounting' => [
-            'outstanding',
-            'inisiatif efisiensi keuangan',
-            'mengurangi manual work dan error',
-            'laporan analisis keuangan',
-            'pencairan biaya operasional',
-            'penyelesaian tagihan perusahaan',
-            'akurasi pencatatan masuk'
-        ],
-        'hrd' => [
-            'pelaksanaan kegiatan karyawan',
-            'pengeluaran biaya karyawan',
-            'administrasi karyawan'
-        ],
-        'driver' => [
-            'perbaikan kendaraan',
-            'report kondisi kendaraan',
-            'kontrol pengeluaran transportasi',
-            'feedback kenyamanan berkendaran'
-        ],
-        'office boy' => [
-            'feedback kebersihan dan kenyamanan',
-            'penyelesaian tugas harian'
-        ],
-        'koordinator itsm' => [
-            'meningkatkan kepuasan dan loyalitas peserta/client',
-            'availability sistem internal kritis',
-            'persentase gap kompetensi tim terhadap standar skill'
-        ],
-        'programmer' => [
-            'ketepatan waktu penyelesaian fitur',
-            'mengukur kualitas aplikasi agar minim bug'
-        ],
-        'tim digital' => [
-            'konsistensi campaign digital',
-        ],
-        'project administrator & business support' => [
-            'efektifitas digital marketing',
-            'timeline webinar'
-        ],
-        'technical support' => [
-            'keberhasilan support memenuhi sla',
-            'kualitas layanan exam'
-        ],
-        'instruktur' => [
-            'presentase kinerja instruktur',
-            'kepuasan peserta pelatihan',
-            'upseling lanjutan materi',
-            'sertifikasi kompetensi internal',
-            'pelatihan kompetensi eksternal'
-        ],
-        'education manager' => [
-            'pengembangan kurikulum pelatihan',
-            'peningkatan knowledge sharing',
-            'peningkatan kontribusi pelatihan',
-            'evaluasi kinerja instruktur',
-            'pembuatan artikel'
-        ],
-        'sales' => [
-            'target penjualan tahunan',
-            'biaya akuisisi perclient',
-            'peningkatan kemampuan kompetensi sales'
-        ],
-        'spv sales' => [
-            'meningkatkan revenue perusahaan',
-            'customer acquisition cost',
-            'evaluasi kinerja sales',
-            'pendapatan penjualan project',
-            'leads project'
-        ],
-        'adm sales' => [
-            'laporan mom',
-            'akurasi kelengkapan data penjualan',
-            'todo administrasi'
-        ],
-        'admin holding' => [
-            'ketepatan waktu po',
-            'kualitas dokumentasi support dan proctor'
-        ]
-    ];
+        $routeMapping = $this->routeMapping();
+
         return Excel::download(new KpiTargetTemplateExport($allRoutes, $routeMapping), 'template_import_kpi_' . date('Y-m-d') . '.xlsx');
     }
 
@@ -1499,5 +1471,611 @@ class TargetKPIController extends Controller
             ->whereNotNull('divisi')
             ->where('divisi', '!=', '')
             ->where('divisi', '!=', 'Direksi');
+    }
+
+    private function routeMapping(): array
+    {
+        return [
+            'gm' => ['pemasukan kotor', 'pemasukan bersih', 'target penjualan project tahunan', 'kepuasan pelanggan', 'rasio biaya operasional terhadap revenue', 'performa kpi departemen'],
+            'customer care' => ['peserta puas dengan pelayanan dan fasilitas training', 'dorong inovasi pelayanan', 'penanganan komplain perseta', 'report persiapan kelas'],
+            'finance & accounting' => ['outstanding', 'inisiatif efisiensi keuangan', 'mengurangi manual work dan error', 'laporan analisis keuangan', 'pencairan biaya operasional', 'penyelesaian tagihan perusahaan', 'akurasi pencatatan masuk'],
+            'hrd' => ['pelaksanaan kegiatan karyawan', 'pengeluaran biaya karyawan', 'administrasi karyawan'],
+            'driver' => ['perbaikan kendaraan', 'report kondisi kendaraan', 'kontrol pengeluaran transportasi', 'feedback kenyamanan berkendaran'],
+            'office boy' => ['feedback kebersihan dan kenyamanan', 'penyelesaian tugas harian'],
+            'koordinator itsm' => ['meningkatkan kepuasan dan loyalitas peserta/client', 'availability sistem internal kritis', 'persentase gap kompetensi tim terhadap standar skill'],
+            'programmer' => ['ketepatan waktu penyelesaian fitur', 'mengukur kualitas aplikasi agar minim bug'],
+            'tim digital' => ['konsistensi campaign digital'],
+            'project administrator & business support' => ['efektifitas digital marketing', 'timeline webinar'],
+            'technical support' => ['keberhasilan support memenuhi sla', 'kualitas layanan exam'],
+            'instruktur' => ['presentase kinerja instruktur', 'kepuasan peserta pelatihan', 'upseling lanjutan materi', 'sertifikasi kompetensi internal', 'pelatihan kompetensi eksternal'],
+            'education manager' => ['pengembangan kurikulum pelatihan', 'peningkatan knowledge sharing', 'peningkatan kontribusi pelatihan', 'evaluasi kinerja instruktur', 'pembuatan artikel'],
+            'sales' => ['target penjualan tahunan', 'biaya akuisisi perclient', 'peningkatan kemampuan kompetensi sales'],
+            'spv sales' => ['meningkatkan revenue perusahaan', 'customer acquisition cost', 'evaluasi kinerja sales', 'pendapatan penjualan project', 'leads project'],
+            'adm sales' => ['laporan mom', 'akurasi kelengkapan data penjualan', 'konsistensi webinar admin sales'],
+            'admin holding' => ['ketepatan waktu po', 'kualitas dokumentasi support dan proctor'],
+        ];
+    }
+
+    private function barisBermasalah(
+        string $jenis,
+        $id,
+        string $judul,
+        string $route,
+        string $jabatan,
+        string $keterangan,
+        bool $bisaHapus,
+        bool $bisaEdit = false
+    ): array {
+        return [
+            'jenis' => $jenis,
+            'id' => $id,
+            'judul' => $judul,
+            'route' => $route,
+            'jabatan' => $jabatan,
+            'keterangan' => $keterangan,
+            'bisa_hapus' => $bisaHapus && $id !== null,
+            'bisa_edit' => $bisaEdit && $id !== null,
+        ];
+    }
+
+    private function cekFungsiPerhitungan(string $route): array
+    {
+        $route = strtolower(trim($route));
+
+        $mapping = [
+            // GENERAL MANAGER
+            'kepuasan pelanggan' => [
+                'class' => GMKPIService::class,
+                'progress' => 'calculateProgressKepuasanPelanggan',
+                'detail' => 'calculateProgressKepuasanPelangganDetail',
+            ],
+            'pemasukan kotor' => [
+                'class' => GMKPIService::class,
+                'progress' => 'calculatePemasukanKotor',
+                'detail' => 'calculatePemasukanKotorDetail',
+            ],
+            'pemasukan bersih' => [
+                'class' => GMKPIService::class,
+                'progress' => 'calculatePemasukanBersih',
+                'detail' => 'calculatePemasukanBersihDetail',
+            ],
+            'target penjualan project tahunan' => [
+                'class' => GMKPIService::class,
+                'progress' => 'calculateTargetPenjualanProjectTahunan',
+                'detail' => 'calculateTargetPenjualanProjectTahunanDetail',
+            ],
+            'rasio biaya operasional terhadap revenue' => [
+                'class' => GMKPIService::class,
+                'progress' => 'calculateRasioBiayaOperasionalTerhadapRevenue',
+                'detail' => 'calculateRasioBiayaOperasionalTerhadapRevenueDetail',
+            ],
+            'performa kpi departemen' => [
+                'class' => GMKPIService::class,
+                'progress' => 'calculatePerformaKPIDepartemen',
+                'detail' => 'calculatePerformaKPIDepartemenDetail',
+            ],
+
+            // CUSTOMER CARE
+            'peserta puas dengan pelayanan dan fasilitas training' => [
+                'class' => CustomerCareKPIService::class,
+                'progress' => 'calculatePesertaPuasDenganPelayananDanFasilitasTraining',
+                'detail' => 'calculatePesertaPuasDenganPelayananDanFasilitasTrainingDetail',
+            ],
+            'dorong inovasi pelayanan' => [
+                'class' => CustomerCareKPIService::class,
+                'progress' => 'calculateDorongInovasiPelayanan',
+                'detail' => 'calculateDorongInovasiPelayananDetail',
+            ],
+            'penanganan komplain peserta' => [
+                'class' => CustomerCareKPIService::class,
+                'progress' => 'calculatePenangananKomplainPerseta',
+                'detail' => 'calculatePenangananKomplainPersetaDetail',
+            ],
+            'penanganan komplain perseta' => [
+                'class' => CustomerCareKPIService::class,
+                'progress' => 'calculatePenangananKomplainPerseta',
+                'detail' => 'calculatePenangananKomplainPersetaDetail',
+            ],
+            'report persiapan kelas' => [
+                'class' => CustomerCareKPIService::class,
+                'progress' => 'calculateReportPersiapanKelas',
+                'detail' => 'calculateReportPersiapanKelasDetail',
+            ],
+
+            // FINANCE & ACCOUNTING
+            'outstanding' => [
+                'class' => FinanceAccountingKPIService::class,
+                'progress' => 'calculateOutstanding',
+                'detail' => 'calculateOutstandingDetail',
+            ],
+            'inisiatif efisiensi keuangan' => [
+                'class' => FinanceAccountingKPIService::class,
+                'progress' => 'calculateInisiatifEfisiensiKeuangan',
+                'detail' => 'calculateInisiatifEfisiensiKeuanganDetail',
+            ],
+            'mengurangi manual work dan error' => [
+                'class' => FinanceAccountingKPIService::class,
+                'progress' => 'calculateMengurangiManualWorkDanError',
+                'detail' => 'calculateMengurangiManualWorkDanErrorDetail',
+            ],
+            'laporan analisis keuangan' => [
+                'class' => FinanceAccountingKPIService::class,
+                'progress' => 'calculateLaporanAnalisisKeuangan',
+                'detail' => 'calculateLaporanAnalisisKeuanganDetail',
+            ],
+            'pencairan biaya operasional' => [
+                'class' => FinanceAccountingKPIService::class,
+                'progress' => 'calculatePencairanBiayaOperasional',
+                'detail' => 'calculatePencairanBiayaOperasionalDetail',
+            ],
+            'penyelesaian tagihan perusahaan' => [
+                'class' => FinanceAccountingKPIService::class,
+                'progress' => 'calculatePenyelesaianTagihanPerusahaan',
+                'detail' => 'calculatePenyelesaianTagihanPerusahaanDetail',
+            ],
+            'akurasi pencatatan masuk' => [
+                'class' => FinanceAccountingKPIService::class,
+                'progress' => 'calculateAkurasiPencatatanMasuk',
+                'detail' => 'calculateAkurasiPencatatanMasukDetail',
+            ],
+
+            // HRD
+            'pelaksanaan kegiatan karyawan' => [
+                'class' => HRDKPIService::class,
+                'progress' => 'calculatePelaksanaanKegiatanKaryawan',
+                'detail' => 'calculatePelaksanaanKegiatanKaryawanDetail',
+            ],
+            'pengeluaran biaya karyawan' => [
+                'class' => HRDKPIService::class,
+                'progress' => 'calculatePengeluaranBiayaKaryawan',
+                'detail' => 'calculatePengeluaranBiayaKaryawanDetail',
+            ],
+            'administrasi karyawan' => [
+                'class' => HRDKPIService::class,
+                'progress' => 'calculateAdministrasiKaryawan',
+                'detail' => 'calculateAdministrasiKaryawanDetail',
+            ],
+
+            // DRIVER
+            'perbaikan kendaraan' => [
+                'class' => DriverKPIService::class,
+                'progress' => 'calculatePerbaikanKendaraan',
+                'detail' => 'calculatePerbaikanKendaraanDetail',
+            ],
+            'kontrol pengeluaran transportasi' => [
+                'class' => DriverKPIService::class,
+                'progress' => 'calculateKontrolPengeluaranTransportasi',
+                'detail' => 'calculateKontrolPengeluaranTransportasiDetail',
+            ],
+            'report kondisi kendaraan' => [
+                'class' => DriverKPIService::class,
+                'progress' => 'calculateReportKondisiKendaraan',
+                'detail' => 'calculateReportKondisiKendaraanDetail',
+            ],
+            'feedback kenyamanan berkendara' => [
+                'class' => DriverKPIService::class,
+                'progress' => 'calculateFeedbackKenyamananBerkendara',
+                'detail' => 'calculateFeedbackKenyamananBerkendaraDetail',
+            ],
+            'feedback kenyamanan berkendaran' => [
+                'class' => DriverKPIService::class,
+                'progress' => 'calculateFeedbackKenyamananBerkendara',
+                'detail' => 'calculateFeedbackKenyamananBerkendaraDetail',
+            ],
+
+            // ADMIN HOLDING
+            'ketepatan waktu po' => [
+                'class' => AdminHoldingKPIService::class,
+                'progress' => 'calculateKetepatanWaktuPo',
+                'detail' => 'calculateKetepatanWaktuPoDetail',
+            ],
+            'kualitas dokumentasi support dan proctor' => [
+                'class' => AdminHoldingKPIService::class,
+                'progress' => 'calculatekualitasDokumentasiSupportDanProctor',
+                'detail' => 'calculatekualitasDokumentasiSupportDanProctorDetail',
+            ],
+
+            // OFFICE BOY
+            'feedback kebersihan dan kenyamanan' => [
+                'class' => OfficeBoyKPIService::class,
+                'progress' => 'calculateFeedbackKebersihanDanKenyamanan',
+                'detail' => 'calculateFeedbackKebersihanDanKenyamananDetail',
+            ],
+            'penyelesaian tugas harian' => [
+                'class' => OfficeBoyKPIService::class,
+                'progress' => 'calculatePenyelesaianTugasHarian',
+                'detail' => 'calculatePenyelesaianTugasHarianDetail',
+            ],
+
+            // DIVISI ITSM
+            'kepuasan client itsm' => [
+                'class' => DivisiITSMKPIService::class,
+                'progress' => 'calculateProgressKepuasanClientITSM',
+                'detail' => 'calculateProgressKepuasanClientITSMDetail',
+            ],
+            'inovation adaption rate' => [
+                'class' => DivisiITSMKPIService::class,
+                'progress' => 'calculateInovationAdaptionRate',
+                'detail' => 'calculateInovationAdaptionRateDetail',
+            ],
+
+            // KOORDINATOR ITSM
+            'availability sistem internal kritis' => [
+                'class' => KoordinatorITSMKPIService::class,
+                'progress' => 'calculateAvailabilitySistemInternalKritis',
+                'detail' => 'calculateAvailabilitySistemInternalKritisDetail',
+            ],
+            'meningkatkan kepuasan dan loyalitas peserta/client' => [
+                'class' => KoordinatorITSMKPIService::class,
+                'progress' => 'calculateMeningkatkanKepuasanDanLoyalitasPeserta',
+                'detail' => 'calculateMeningkatkanKepuasanDanLoyalitasPesertaDetail',
+            ],
+            'persentase gap kompetensi tim terhadap standar skill' => [
+                'class' => KoordinatorITSMKPIService::class,
+                'progress' => 'calculatePersentaseGapKompetensi',
+                'detail' => 'calculatePersentaseGapKompetensiDetail',
+            ],
+
+            // PROGRAMMER
+            'ketepatan waktu penyelesaian fitur' => [
+                'class' => ProgrammerKPIService::class,
+                'progress' => 'calculateProgressKetepatanWaktuPenyelesaianFitur',
+                'detail' => 'calculateProgressKetepatanWaktuPenyelesaianFiturDetail',
+            ],
+            'mengukur kualitas aplikasi agar minim bug' => [
+                'class' => ProgrammerKPIService::class,
+                'progress' => 'calculateMengukurKualitasAplikasiAgarMinimBug',
+                'detail' => 'calculateMengukurKualitasAplikasiAgarMinimBugDetail',
+            ],
+
+            // TIM DIGITAL
+            'konsistensi campaign digital' => [
+                'class' => TimDigitalKPIService::class,
+                'progress' => 'calculateKonsistensiCampaignDigital',
+                'detail' => 'calculateKonsistensiCampaignDigitalDetail',
+            ],
+            'konsistensi campaign diital' => [
+                'class' => TimDigitalKPIService::class,
+                'progress' => 'calculateKonsistensiCampaignDigital',
+                'detail' => 'calculateKonsistensiCampaignDigitalDetail',
+            ],
+
+            // PROJECT ADMIN
+            'timeline webinar' => [
+                'class' => ProjectAdminKPIService::class,
+                'progress' => 'calculateWebinar',
+                'detail' => 'calculateWebinarDetail',
+            ],
+            'efektifitas digital marketing' => [
+                'class' => ProjectAdminKPIService::class,
+                'progress' => 'calculateEfektifitasDiitalMarketing',
+                'detail' => 'calculateEfektifitasDiitalMarketingDetail',
+            ],
+
+            // TECHNICAL SUPPORT
+            'keberhasilan support memenuhi sla' => [
+                'class' => TechnicalSupportKPIService::class,
+                'progress' => 'calculateTingkatKeberhasilanSupportMemenuhiSLA',
+                'detail' => 'calculateTingkatKeberhasilanSupportMemenuhiSLADetail',
+            ],
+            'kualitas layanan exam' => [
+                'class' => TechnicalSupportKPIService::class,
+                'progress' => 'calculateKualitasLayananExam',
+                'detail' => 'calculateKualitasLayananExamDetail',
+            ],
+
+            // INSTRUKTUR
+            'kepuasan peserta pelatihan' => [
+                'class' => InstrukturKPIService::class,
+                'progress' => 'calculateKepuasanPesertaPelatihan',
+                'detail' => 'calculateKepuasanPesertaPelatihanDetail',
+            ],
+            'upseling lanjutan materi' => [
+                'class' => InstrukturKPIService::class,
+                'progress' => 'calculateUpselingLanjutanMateri',
+                'detail' => 'calculateUpselingLanjutanMateriDetail',
+            ],
+            'sertifikasi kompetensi internal' => [
+                'class' => InstrukturKPIService::class,
+                'progress' => 'calculateSertifikasiKompetensiInternal',
+                'detail' => 'calculateSertifikasiKompetensiInternalDetail',
+            ],
+            'pelatihan kompetensi eksternal' => [
+                'class' => InstrukturKPIService::class,
+                'progress' => 'calculatePelatihanKompetensiEksternal',
+                'detail' => 'calculatePelatihanKompetensiEksternalDetail',
+            ],
+            'presentase kinerja instruktur' => [
+                'class' => InstrukturKPIService::class,
+                'progress' => 'calculatePresentaseKinerjaInstruktur',
+                'detail' => 'calculatePresentaseKinerjaInstrukturDetail',
+            ],
+
+            // EDUCATION MANAGER
+            'pengembangan kurikulum pelatihan' => [
+                'class' => EducationManagerKPIService::class,
+                'progress' => 'calculatePengembanganKurikulumPelatihan',
+                'detail' => 'calculatePengembanganKurikulumPelatihanDetail',
+            ],
+            'peningkatan knowledge sharing' => [
+                'class' => EducationManagerKPIService::class,
+                'progress' => 'calculatePeningkatanKnowledgeSharing',
+                'detail' => 'calculatePeningkatanKnowledgeSharingDetail',
+            ],
+            'peningkatan kontribusi pelatihan' => [
+                'class' => EducationManagerKPIService::class,
+                'progress' => 'calculatePeningkatanKontribusiPelatihan',
+                'detail' => 'calculatePeningkatanKontribusiPelatihanDetail',
+            ],
+            'evaluasi kinerja instruktur' => [
+                'class' => EducationManagerKPIService::class,
+                'progress' => 'calculateEvaluasiKinerjaInstruktur',
+                'detail' => 'calculateEvaluasiKinerjaInstrukturDetail',
+            ],
+            'pembuatan artikel' => [
+                'class' => EducationManagerKPIService::class,
+                'progress' => 'calculatePembuatanArtikel',
+                'detail' => 'calculatePembuatanArtikelDetail',
+            ],
+
+            // SALES
+            'target penjualan tahunan' => [
+                'class' => SalesKPIService::class,
+                'progress' => 'calculateTargetPenjualanTahunan',
+                'detail' => 'calculateTargetPenjualanTahunanDetail',
+            ],
+            'peningkatan kemampuan kompetensi sales' => [
+                'class' => SalesKPIService::class,
+                'progress' => 'calculatePeningkatanKemampuanKompetensiSales',
+                'detail' => 'calculatePeningkatanKemampuanKompetensiSalesDetail',
+            ],
+            'biaya akuisisi perclient' => [
+                'class' => SalesKPIService::class,
+                'progress' => 'calculateBiayaAkuisisiClient',
+                'detail' => 'calculateBiayaAkuisisiClientDetail',
+            ],
+
+            // SPV SALES
+            'meningkatkan revenue perusahaan' => [
+                'class' => SPVSalesKPIService::class,
+                'progress' => 'calculateMeningkatkanRevenuePerusahaan',
+                'detail' => 'calculateMeningkatkanRevenuePerusahaanDetail',
+            ],
+            'evaluasi kinerja sales' => [
+                'class' => SPVSalesKPIService::class,
+                'progress' => 'calculateEvaluasiKinerjaSales',
+                'detail' => 'calculateEvaluasiKinerjaSalesDetail',
+            ],
+            'customer acquisition cost' => [
+                'class' => SPVSalesKPIService::class,
+                'progress' => 'calculateCustomerAcquisitionCost',
+                'detail' => 'calculateCustomerAcquisitionCostDetail',
+            ],
+
+            // PROJECT
+            'pendapatan penjualan project' => [
+                'class' => ProjectKPIService::class,
+                'progress' => 'calculatePendapatanPenjualanProject',
+                'detail' => 'calculatePendapatanPenjualanProjectDetail',
+            ],
+            'leads project' => [
+                'class' => ProjectKPIService::class,
+                'progress' => 'calculateLeadsProject',
+                'detail' => 'calculateLeadsProjectDetail',
+            ],
+
+            // ADMIN SALES
+            'laporan mom' => [
+                'class' => ADMSalesKPIService::class,
+                'progress' => 'calculateLaporanMOM',
+                'detail' => 'calculateLaporanMOMDetail',
+            ],
+            'akurasi kelengkapan data penjualan' => [
+                'class' => ADMSalesKPIService::class,
+                'progress' => 'calculateAkurasiKelengkapanDataPenjualan',
+                'detail' => 'calculateAkurasiKelengkapanDataPenjualanDetail',
+            ],
+            'konsistensi webinar admin sales' => [
+                'class' => ADMSalesKPIService::class,
+                'progress' => 'calculateKonsistensiWebinarAdminSales',
+                'detail' => 'calculateKonsistensiWebinarAdminSalesDetail',
+            ],
+        ];
+
+        if (!isset($mapping[$route])) {
+            return [
+                'valid' => false,
+                'route' => $route,
+                'class' => null,
+                'missing' => [
+                    "Route '{$route}' belum terdaftar dalam mapping pemeriksaan KPI."
+                ],
+                'message' => "Route '{$route}' belum terdaftar dalam mapping pemeriksaan KPI.",
+            ];
+        }
+
+        $config = $mapping[$route];
+        $class = $config['class'];
+        $missing = [];
+
+        if (!class_exists($class)) {
+            $missing[] = "Class {$class} tidak ditemukan.";
+        } else {
+            foreach (['progress', 'detail'] as $type) {
+                $method = $config[$type];
+
+                if (!method_exists($class, $method)) {
+                    $missing[] = "Method {$class}::{$method}() tidak ditemukan.";
+                } else {
+                    $reflection = new \ReflectionMethod($class, $method);
+
+                    if (!$reflection->isPublic()) {
+                        $missing[] = "Method {$class}::{$method}() bukan public.";
+                    }
+                }
+            }
+        }
+
+        return [
+            'valid' => empty($missing),
+            'route' => $route,
+            'class' => $class,
+            'progress_method' => $config['progress'],
+            'detail_method' => $config['detail'],
+            'missing' => $missing,
+            'message' => empty($missing) ? null : implode(' ', $missing),
+        ];
+    }
+
+
+    public function getTargetBermasalah()
+    {
+        $user = auth()->user();
+        abort_unless(in_array($user->jabatan, ['GM', 'HRD', 'Direktur Utama', 'Direktur'], true), 403, 'Akses ditolak.');
+
+        $norm = fn($v) => strtolower(trim((string) $v));
+        $rows = [];
+
+        $routeTerdaftar = DataTarget::pluck('asistant_route')
+            ->map($norm)
+            ->unique()
+            ->flip()
+            ->all();
+
+        $jabatanAktif = $this->baseKaryawanAktif()
+            ->pluck('jabatan')
+            ->map($norm)
+            ->unique()
+            ->flip()
+            ->all();
+
+        $targets = targetKPI::with([
+            'detailTargetKPI.dataTarget',
+            'detailTargetKPI.detailPersonKPI'
+        ])
+            ->whereYear('created_at', now()->year)
+            ->get();
+
+        $sudahAda = [];
+        foreach ($targets as $t) {
+            foreach ($t->detailTargetKPI as $d) {
+                $sudahAda[$norm($d->jabatan) . '|' . $norm($d->dataTarget?->asistant_route)] = true;
+            }
+        }
+
+        foreach ($this->routeMapping() as $jabatan => $routes) {
+            foreach ($routes as $route) {
+                $r = $norm($route);
+
+                if (!isset($routeTerdaftar[$r])) {
+                    $rows[] = $this->barisBermasalah(
+                        'route_tidak_terdaftar', null, '-', $route, $jabatan,
+                        'Route ada di pemetaan jabatan tetapi tidak ada di tabel data target, sehingga tidak bisa dibuat.',
+                        false
+                    );
+                    continue;
+                }
+
+                if (isset($jabatanAktif[$jabatan]) && !isset($sudahAda[$jabatan . '|' . $r])) {
+                    $rows[] = $this->barisBermasalah(
+                        'belum_dibuat', null, '-', $route, $jabatan,
+                        'Belum ada target tahun ' . now()->year . ' untuk jabatan ini.',
+                        false
+                    );
+                }
+            }
+        }
+
+        $peta = [];
+        foreach ($targets as $t) {
+            $detail = $t->detailTargetKPI->first();
+            $jabatan = $t->detailTargetKPI->pluck('jabatan')->unique()->implode(', ') ?: '-';
+            $judul = $t->judul ?? '-';
+
+            if (!$detail) {
+                $rows[] = $this->barisBermasalah('data_rusak', $t->id, $judul, '-', $jabatan, 'Target tidak punya detail, sehingga tidak tampil di daftar target.', true);
+                continue;
+            }
+
+            $routeAsli = $detail->dataTarget?->asistant_route;
+            $route = $norm($routeAsli);
+            $hasilPemeriksaan = $this->cekFungsiPerhitungan($route);
+
+            if (!$hasilPemeriksaan['valid']) {
+                $rows[] = $this->barisBermasalah(
+                    'fungsi_perhitungan_tidak_tersedia',
+                    $t->id,
+                    $judul,
+                    $routeAsli,
+                    $jabatan,
+                    $hasilPemeriksaan['message'],
+                    true
+                );
+            }
+
+            if ($route === '') {
+                $rows[] = $this->barisBermasalah(
+                    'data_rusak',
+                    $t->id,
+                    $judul,
+                    '-',
+                    $jabatan,
+                    'Route tidak ditemukan di tabel data target.',
+                    true
+                );
+
+                continue;
+            }
+            $route = $norm($routeAsli);
+
+            if ($route === '') {
+                $rows[] = $this->barisBermasalah('data_rusak', $t->id, $judul, '-', $jabatan, 'Route tidak ditemukan di tabel data target.', true);
+                continue;
+            }
+
+            $jumlahOrang = $t->detailTargetKPI->flatMap(fn($d) => $d->detailPersonKPI)->pluck('id_karyawan')->unique()->count();
+            if ($jumlahOrang === 0) {
+                $rows[] = $this->barisBermasalah('data_rusak', $t->id, $judul, $routeAsli, $jabatan, 'Target tidak punya karyawan.', true);
+            }
+
+            foreach ($t->detailTargetKPI as $d) {
+                foreach ($d->detailPersonKPI as $p) {
+                    $peta[$route . '|' . $norm($d->detail_jangka) . '|' . $p->id_karyawan][$t->id] = true;
+                }
+            }
+        }
+
+        $bentrok = [];
+        foreach ($peta as $ids) {
+            if (count($ids) < 2) {
+                continue;
+            }
+            foreach (array_keys($ids) as $id) {
+                foreach (array_keys($ids) as $lain) {
+                    if ($lain !== $id) {
+                        $bentrok[$id][$lain] = true;
+                    }
+                }
+            }
+        }
+
+        foreach ($bentrok as $id => $lainnya) {
+            $t = $targets->firstWhere('id', $id);
+            if (!$t) {
+                continue;
+            }
+            $detail = $t->detailTargetKPI->first();
+            $rows[] = $this->barisBermasalah(
+                'double', $t->id, $t->judul ?? '-', $detail?->dataTarget?->asistant_route ?? '-',
+                $t->detailTargetKPI->pluck('jabatan')->unique()->implode(', ') ?: '-',
+                'Route, periode, dan karyawan sama dengan target #' . implode(', #', array_keys($lainnya)) . '.',
+                true
+            );
+        }
+
+        return response()->json([
+            'rows' => $rows,
+            'ringkasan' => collect($rows)->countBy('jenis'),
+        ]);
     }
 }

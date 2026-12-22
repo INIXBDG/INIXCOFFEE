@@ -11,9 +11,12 @@ class PesertaController extends Controller
 {
     public function cekPeserta(Request $request)
     {
-        $email = $request->input('email');
-        $peserta = Peserta::with('perusahaan')->where('email', $email)->first();
-        $post = Peserta::with('perusahaan')->paginate(25);
+        $email = strtolower(trim((string) $request->input('email', '')));
+        if ($email === '') {
+            return response()->json(['peserta' => null]);
+        }
+
+        $peserta = Peserta::with('perusahaan:id,nama_perusahaan')->where('email', $email)->first();
 
         return response()->json(['peserta' => $peserta]);
     }
