@@ -12,6 +12,10 @@ class karyawan extends Model
 {
     use HasFactory;
     use Notifiable;
+
+    public const STATUS_AKTIF = '1';
+    public const STATUS_NONAKTIF = '0';
+
     protected $appends = ['hashids'];
 
     protected $hidden = [
@@ -100,6 +104,11 @@ class karyawan extends Model
     public function user()
     {
         return $this->hasOne(User::class, 'karyawan_id');
+    }
+
+    public function scopeAktif($query)
+    {
+        return $query->where('status_aktif', self::STATUS_AKTIF);
     }
 
     public function pph21()

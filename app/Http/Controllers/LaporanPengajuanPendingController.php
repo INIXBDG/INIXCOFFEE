@@ -7,11 +7,14 @@ use App\Models\pengajuancuti;
 use App\Models\PengajuanBarang;
 use App\Models\SuratPerjalanan;
 use App\Models\tracking_pengajuan_barang;
+use App\Services\PengajuanCutiService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class LaporanPengajuanPendingController extends Controller
 {
+    private PengajuanCutiService $pengajuanCutiService;
+
     private $allowedRoles = [
         'Koordinator ITSM',
         'SPV Sales',
@@ -20,9 +23,10 @@ class LaporanPengajuanPendingController extends Controller
         'General Manager',
     ];
 
-    public function __construct()
+    public function __construct(PengajuanCutiService $pengajuanCutiService)
     {
         $this->middleware('auth');
+        $this->pengajuanCutiService = $pengajuanCutiService;
     }
 
     /**
@@ -86,48 +90,7 @@ class LaporanPengajuanPendingController extends Controller
      */
     private function canApproveCuti($item, array $scope): bool
     {
-        $currentKaryawanId = $scope['current_karyawan_id'];
-        $isGM = $scope['is_gm'];
-        $currentJabatan = $scope['jabatan'];
-
-        // User cannot approve their own submission
-        if ($currentKaryawanId && (int) $item->id_karyawan === (int) $currentKaryawanId) {
-            return false;
-        }
-
-        $karyawan = $item->karyawan;
-        $requesterJabatan = $karyawan->jabatan ?? '';
-        $requesterDivisi = $karyawan->divisi ?? '';
-
-        $atasanJabatans = [
-            'Education Manager', 'Office Manager', 'SPV Sales',
-            'Koordinator ITSM', 'Koordinator Office', 'GM', 'General Manager'
-        ];
-
-        $pengajuanCutiGMIds = [4, 14, 29];
-        $isRequesterAtasan = in_array($requesterJabatan, $atasanJabatans)
-            || in_array((int) $item->id_karyawan, $pengajuanCutiGMIds)
-            || strcasecmp($requesterDivisi, 'Office') === 0;
-
-        if ($isRequesterAtasan) {
-            return $isGM;
-        }
-
-        if ($isGM) {
-            return true;
-        }
-
-        if (strcasecmp($currentJabatan, 'Koordinator ITSM') === 0 && strcasecmp($requesterDivisi, 'IT Service Management') === 0) {
-            return true;
-        }
-        if (strcasecmp($currentJabatan, 'SPV Sales') === 0 && strcasecmp($requesterDivisi, 'Sales & Marketing') === 0) {
-            return true;
-        }
-        if (strcasecmp($currentJabatan, 'Education Manager') === 0 && strcasecmp($requesterDivisi, 'Education') === 0) {
-            return true;
-        }
-
-        return false;
+        return $this->pengajuanCutiService->canApprove($scope['user'], $item, false);
     }
 
     /**

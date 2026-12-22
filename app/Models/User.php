@@ -13,6 +13,10 @@ use Vinkla\Hashids\Facades\Hashids;
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable, HasRoles;
+
+    public const STATUS_AKTIF = '1';
+    public const STATUS_NONAKTIF = '0';
+
     protected $appends = ['hashids'];
 
     /**
@@ -53,6 +57,11 @@ class User extends Authenticatable
     public function karyawan()
     {
         return $this->belongsTo(karyawan::class, 'karyawan_id', 'id');
+    }
+
+    public function scopeAktif($query)
+    {
+        return $query->where('status_akun', self::STATUS_AKTIF);
     }
 
     /**
