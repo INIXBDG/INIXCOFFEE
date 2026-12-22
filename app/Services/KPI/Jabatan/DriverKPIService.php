@@ -877,19 +877,26 @@ class DriverKPIService
         $start = Carbon::create($tahun, 1, 1)->startOfDay();
         $end = ($tahun == now()->year) ? now()->endOfDay() : Carbon::create($tahun, 12, 31)->endOfDay();
 
-        $query = Nilaifeedback::select('P8')->whereBetween('created_at', [$start, $end])
+        $feedbacks = Nilaifeedback::with('rkm')
+            ->select('id_rkm', 'P8')
+            ->has('rkm')
+            ->whereBetween('created_at', [$start, $end])
             ->whereNotNull('P8')
-            ->where('P8', '<>', '');
-
-        $feedbacks = $query->get();
+            ->where('P8', '<>', '')
+            ->get();
 
         $totalResponden = 0;
         $respondenPuas = 0;
 
         foreach ($feedbacks as $fb) {
-            if (!is_numeric($fb->P8)) continue;
+            if (!Nilaifeedback::supportsP8($fb->rkm)) {
+                continue;
+            }
+            if (!is_numeric($fb->P8)) {
+                continue;
+            }
 
-            $skor = min(4, max(1, (float) $fb->P8));
+            $skor = (float) $fb->P8;
             $totalResponden++;
 
             if ($skor >= 3.5) {
@@ -920,38 +927,46 @@ class DriverKPIService
         $start = Carbon::create($tahun, 1, 1)->startOfDay();
         $end = ($tahun == now()->year) ? now()->endOfDay() : Carbon::create($tahun, 12, 31)->endOfDay();
 
-        $query = Nilaifeedback::select('P8', 'created_at')->whereBetween('created_at', [$start, $end])
+        $feedbacks = Nilaifeedback::with(['rkm.materi', 'rkm.perusahaan'])
+            ->select('id_rkm', 'P8', 'created_at')
+            ->has('rkm')
+            ->whereBetween('created_at', [$start, $end])
             ->whereNotNull('P8')
-            ->where('P8', '<>', '');
-
-        $feedbacks = $query->orderBy('created_at', 'desc')->get();
+            ->where('P8', '<>', '')
+            ->orderBy('created_at', 'desc')
+            ->get();
 
         if ($feedbacks->isEmpty()) return $this->getDefaultDetailResponse();
 
-        $totalSemuaTahun = Nilaifeedback::whereBetween('created_at', [$start, $end])->count();
-        $kosongP8 = max(0, $totalSemuaTahun - $feedbacks->count());
+        $totalSemuaTahun = Nilaifeedback::has('rkm')->whereBetween('created_at', [$start, $end])->count();
 
         $totalResponden = 0;
         $respondenPuas = 0;
+        $totalScoreSum = 0.0;
 
         $monthlyDataRaw = [];
         $dailyDataRaw = [];
-        $daftarResponden = [];
+        $kelasGrouped = [];
 
         $distSkor = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
         $bukanAngka = 0;
 
         foreach ($feedbacks as $fb) {
+            if (!Nilaifeedback::supportsP8($fb->rkm)) {
+                continue;
+            }
             if (!is_numeric($fb->P8)) {
                 $bukanAngka++;
                 continue;
             }
 
-            $score = min(4, max(1, (float) $fb->P8));
+            $score = (float) $fb->P8;
             $isPuas = $score >= 3.5 ? 1 : 0;
-            $distSkor[(int) round($score)]++;
+            $bucketKey = min(4, max(1, (int) round($score)));
+            $distSkor[$bucketKey]++;
 
             $totalResponden++;
+            $totalScoreSum += $score;
             if ($isPuas) {
                 $respondenPuas++;
             }
@@ -960,13 +975,30 @@ class DriverKPIService
             $monthKey = $date->format('Y-m');
             $dayKey = $date->format('Y-m-d');
 
-            $daftarResponden[] = [
-                'no' => $totalResponden,
-                'tanggal' => $dayKey,
-                'bulan' => $monthKey,
-                'skor' => round($score, 2),
-                'puas' => $isPuas === 1,
-            ];
+            $namaMateri = $fb->rkm?->materi?->nama_materi ?? 'Tanpa Materi';
+            $namaPerusahaan = $fb->rkm?->perusahaan?->nama_perusahaan ?? '-';
+            $tglAwalKelas = $fb->rkm?->tanggal_awal ? Carbon::parse($fb->rkm->tanggal_awal)->format('Y-m-d') : null;
+            $tglAkhirKelas = $fb->rkm?->tanggal_akhir ? Carbon::parse($fb->rkm->tanggal_akhir)->format('Y-m-d') : null;
+
+            $kunciKelas = $namaMateri.'|'.($tglAwalKelas ?? '-');
+            if (!isset($kelasGrouped[$kunciKelas])) {
+                $kelasGrouped[$kunciKelas] = [
+                    'nama_materi' => $namaMateri,
+                    'perusahaan' => $namaPerusahaan,
+                    'tanggal_awal' => $tglAwalKelas,
+                    'tanggal_akhir' => $tglAkhirKelas,
+                    'jumlah_peserta' => 0,
+                    'puas_count' => 0,
+                    'sum_skor' => 0.0,
+                ];
+            } elseif ($namaPerusahaan !== '-' && !str_contains($kelasGrouped[$kunciKelas]['perusahaan'], $namaPerusahaan)) {
+                $kelasGrouped[$kunciKelas]['perusahaan'] = $kelasGrouped[$kunciKelas]['perusahaan'] === '-'
+                    ? $namaPerusahaan
+                    : $kelasGrouped[$kunciKelas]['perusahaan'].' | '.$namaPerusahaan;
+            }
+            $kelasGrouped[$kunciKelas]['jumlah_peserta']++;
+            $kelasGrouped[$kunciKelas]['puas_count'] += $isPuas;
+            $kelasGrouped[$kunciKelas]['sum_skor'] += $score;
 
             if (!isset($monthlyDataRaw[$monthKey])) {
                 $monthlyDataRaw[$monthKey] = ['total' => 0, 'puas' => 0, 'scores' => []];
@@ -985,6 +1017,29 @@ class DriverKPIService
 
         if ($totalResponden == 0) return $this->getDefaultDetailResponse();
 
+        $daftarResponden = collect($kelasGrouped)
+            ->map(function ($k) {
+                $rataKelas = $k['jumlah_peserta'] > 0 ? ($k['sum_skor'] / $k['jumlah_peserta']) : 0.0;
+
+                return [
+                    'nama_materi' => $k['nama_materi'],
+                    'perusahaan' => $k['perusahaan'],
+                    'tanggal_awal' => $k['tanggal_awal'],
+                    'tanggal_akhir' => $k['tanggal_akhir'],
+                    'jumlah_peserta' => $k['jumlah_peserta'],
+                    'puas_count' => $k['puas_count'],
+                    'skor' => round($rataKelas, 1),
+                    'puas' => $rataKelas >= 3.5,
+                ];
+            })
+            ->sortBy([
+                ['skor', 'asc'],
+                ['tanggal_awal', 'desc'],
+            ])
+            ->values()
+            ->all();
+
+        $kosongP8 = max(0, $totalSemuaTahun - $totalResponden - $bukanAngka);
         $progress = round(($respondenPuas / $totalResponden) * 100, 1);
         $gapRaw = $progress - $nilaiTarget;
         $gap = $progress > $nilaiTarget ? 0 : rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
@@ -1020,7 +1075,7 @@ class DriverKPIService
                 'total' => $v['total'],
                 'puas' => $v['puas'],
                 'tidak' => $v['total'] - $v['puas'],
-                'avg' => round(array_sum($v['scores']) / count($v['scores']), 2),
+                'avg' => round(array_sum($v['scores']) / count($v['scores']), 1),
                 'pct' => round(($v['puas'] / $v['total']) * 100, 1),
             ];
         }
@@ -1059,7 +1114,7 @@ class DriverKPIService
                     'total' => $totalResponden,
                     'puas' => $respondenPuas,
                     'tidak' => $totalResponden - $respondenPuas,
-                    'rata' => round(array_sum(array_map(fn($k, $v) => $k * $v, array_keys($distSkor), $distSkor)) / max(1, array_sum($distSkor)), 2),
+                    'rata' => round($totalScoreSum / $totalResponden, 1),
                     'bukan_angka' => $bukanAngka,
                     'sebaran' => $distSkor,
                     'per_bulan' => $perBulanFb,

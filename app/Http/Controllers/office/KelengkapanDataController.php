@@ -164,10 +164,13 @@ class KelengkapanDataController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $data = $peluang->map(function ($p) use ($paPerRkm) {
+        $tanda = DB::table('kelengkapan_pa_status')->pluck('status', 'id_peluang');
+
+        $data = $peluang->map(function ($p) use ($paPerRkm, $tanda) {
             $daftarPa = $p->id_rkm ? $paPerRkm->get($p->id_rkm, collect()) : collect();
             $punyaPa = $daftarPa->isNotEmpty();
-            $perluLengkapi = !$punyaPa && in_array($p->tahap, self::TAHAP_WAJIB_PA, true);
+            $statusPa = $punyaPa ? null : ($tanda[$p->id] ?? null);
+            $perluLengkapi = !$punyaPa && !$statusPa && in_array($p->tahap, self::TAHAP_WAJIB_PA, true);
 
             $bruto = (float) $p->harga * (int) $p->pax;
             $totalPa = (float) $daftarPa->sum(fn ($r) => $this->hitungTotal($r));
@@ -192,11 +195,13 @@ class KelengkapanDataController extends Controller
                 'total_pa'       => $totalPa,
                 'melebihi'       => $totalPa > $bruto,
                 'daftar_pa'      => $daftarPa->map(fn ($r) => $this->petaPA($r))->values(),
+                'status_pa'      => $statusPa,
             ];
         })->values();
 
-        $sudah = $data->where('punya_pa', true)->count();
-        $belum = $data->count() - $sudah;
+        $dihitung = $data->where('status_pa', '!=', 'tidak_dihitung');
+        $sudah = $dihitung->where('punya_pa', true)->count();
+        $belum = $dihitung->where('punya_pa', false)->whereNull('status_pa')->count();
 
         return response()->json([
             'data'      => $data,
@@ -205,6 +210,7 @@ class KelengkapanDataController extends Controller
                 'sudah'          => $sudah,
                 'belum'          => $belum,
                 'perlu_lengkapi' => $data->where('perlu_lengkapi', true)->count(),
+                'total'          => $dihitung->count(),
             ],
         ]);
     }
@@ -1923,5 +1929,33 @@ class KelengkapanDataController extends Controller
             'results'    => $hasil->map(fn ($x) => $x + ['ada_pa' => $adaPa->has($x['id_rkm'])])->values(),
             'pagination' => ['more' => $rkm->hasMorePages() || $peluang->hasMorePages()],
         ]);
+    }
+
+    public function tandaiPa(Request $request)
+    {
+        $v = $request->validate([
+            'id_peluang' => 'required|integer',
+            'status'     => 'nullable|in:tanpa_pa,tidak_dihitung',
+        ]);
+
+        $p = Peluang::whereNull('deleted_at')->findOrFail($v['id_peluang']);
+        $tabel = DB::table('kelengkapan_pa_status');
+
+        if (empty($v['status'])) {
+            $tabel->where('id_peluang', $p->id)->delete();
+        } else {
+            if ($p->id_rkm && perhitunganNetSales::where('id_rkm', $p->id_rkm)
+                    ->whereNotNull('tgl_pa')->whereNull('deleted_at')->exists()) {
+                return response()->json(['message' => 'Prospect ini sudah punya PA.'], 422);
+            }
+            $tabel->updateOrInsert(
+                ['id_peluang' => $p->id],
+                ['status' => $v['status'], 'user_id' => Auth::id(), 'created_at' => now(), 'updated_at' => now()]
+            );
+        }
+
+        Log::info('[PA Status]', ['user' => Auth::id(), 'peluang' => $p->id, 'status' => $v['status'] ?? null]);
+
+        return response()->json(['ok' => true]);
     }
 }

@@ -8,6 +8,7 @@ use App\Models\DetailTargetKPI;
 use App\Models\nilaiKPI;
 use App\Services\KPI\Jabatan\GMKPIService;
 use App\Services\KPI\Jabatan\SPVSalesKPIService;
+use App\Services\KPI\Jabatan\ProjectKPIService;
 use App\Traits\KPIResolverTrait;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -303,7 +304,7 @@ class OverviewDashboardService
             'pemasukan kotor' => fn($t, $p) => app(GMKPIService::class)->calculatePemasukanKotor($t, $p),
             'target penjualan project tahunan' => fn($t, $p) => app(GMKPIService::class)->calculateTargetPenjualanProjectTahunan($t, $p),
             'meningkatkan revenue perusahaan' => fn($t, $p) => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($t, $p),
-            'pendapatan penjualan project' => fn($t, $p) => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($t, $p),
+            'pendapatan penjualan project' => fn($t, $p) => app(ProjectKPIService::class)->calculatePendapatanPenjualanProject($t, $p),
         ];
     }
 

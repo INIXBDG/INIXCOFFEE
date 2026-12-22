@@ -39,6 +39,77 @@
         document.head.appendChild(s);
     })();
 
+    (function tampilanTabel() {
+        if (document.getElementById('kpi-table-view')) return;
+
+        const style = document.createElement('style');
+        style.id = 'kpi-table-view';
+        style.textContent = `
+            .kpi-extra .kpi-scroll { max-height:75vh !important; }
+            .kpi-extra .table-responsive[style*="max-height"],
+            .kpi-extra .ux-box [style*="max-height"] { max-height:60vh !important; }
+
+            .kpi-extra table td { white-space:nowrap; vertical-align:top; }
+            .kpi-extra table tbody tr { cursor:pointer; }
+            .kpi-extra table tbody tr:hover > td { background:#f1f5f9; }
+            .kpi-clamp { width:280px; white-space:normal; display:-webkit-box;
+                -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+
+            .kpi-detail { width:min(640px, 94vw); max-height:85vh; padding:0; border:0; border-radius:14px; }
+            .kpi-detail::backdrop { background:rgba(15,23,42,.5); }
+            .kpi-detail header { position:sticky; top:0; background:#fff; padding:.8rem 1.2rem;
+                display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #e2e8f0; }
+            .kpi-detail dl { margin:0; padding:.5rem 1.2rem 1.2rem; }
+            .kpi-detail dt { margin-top:.7rem; font-size:.8rem; color:#64748b; }
+            .kpi-detail dd { margin:0; white-space:pre-line; overflow-wrap:anywhere; }
+        `;
+        document.head.appendChild(style);
+
+        // Potong teks panjang menjadi 2 baris
+        const ringkas = () => {
+            document.querySelectorAll('.kpi-extra table tbody td').forEach((td) => {
+                if (td.children.length || td.textContent.length <= 50) return;
+                const div = document.createElement('div');
+                div.className = 'kpi-clamp';
+                div.textContent = td.textContent;
+                td.replaceChildren(div);
+            });
+        };
+
+        const bukaDetail = (tr) => {
+            const head = tr.closest('table').tHead;
+            if (!head || tr.cells.length < 2) return;
+            const judul = head.rows[head.rows.length - 1].cells;
+
+            const dialog = document.createElement('dialog');
+            dialog.className = 'kpi-detail';
+            dialog.innerHTML = '<header><strong>Detail baris</strong><button type="button" class="btn-close" aria-label="Tutup"></button></header><dl></dl>';
+
+            Array.from(tr.cells).forEach((td, i) => {
+                const dt = document.createElement('dt');
+                const dd = document.createElement('dd');
+                dt.textContent = judul[i]?.textContent.trim() || '';
+                dd.textContent = td.textContent.trim().split(' | ').join('\n');
+                dialog.querySelector('dl').append(dt, dd);
+            });
+
+            dialog.querySelector('button').onclick = () => dialog.close();
+            dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+            dialog.onclose = () => dialog.remove();
+            (tr.closest('.modal') || document.body).appendChild(dialog);
+            dialog.showModal();
+        };
+
+        document.addEventListener('click', (e) => {
+            if (e.target.closest('a, button, input, select, label')) return;
+            const tr = e.target.closest('.kpi-extra table tbody tr');
+            if (tr) bukaDetail(tr);
+        });
+
+        new MutationObserver(ringkas).observe(document.documentElement, { childList: true, subtree: true });
+        ringkas();
+    })();
+
     // ======================================================================
     // KONSTANTA DAN KONFIGURASI
     // ======================================================================
@@ -430,7 +501,7 @@
             const elNav = pane.querySelector('.an-nav');
             const elKet = pane.querySelector('.an-ket');
             const elMeta = pane.querySelector('.an-meta');
-            const state = { id: views[0].id, hal: 1, ukuran: 10, q: '' };
+            const state = { id: views[0].id, hal: 1, ukuran: 25, q: '' };
             const teksSel = (c) => (c && typeof c === 'object' && 'h' in c) ? String(c.h).replace(/<[^>]+>/g, '') : String(c ?? '');
 
             const gambar = () => {
@@ -2097,7 +2168,7 @@
                 const st = UX_ST[tipe];
                 return `<div class="col-6 col-md-3"><div class="p-3 rounded-3 border h-100" style="border-bottom:3px solid ${st.solid}!important;">
                     <div class="small text-muted">${esc(k.nama)}</div>
-                    <div class="fs-4 fw-bold" style="color:${st.text};">${f2(k.avg)} <span class="small fw-normal text-muted">/ 4</span></div>
+                    <div class="fs-4 fw-bold" style="color:${st.text};">${f1(k.avg)} <span class="small fw-normal text-muted">/ 4</span></div>
                     <div class="small text-muted">${k.avg >= batas ? 'Di atas batas puas' : 'Perlu perbaikan'}</div>
                 </div></div>`;
             }).join('')
@@ -2116,7 +2187,7 @@
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                 <div>
                     <div class="ux-title">Nilai Rata-rata per Kategori Penilaian (${tahun})</div>
-                    <div class="ux-sub mb-0">Batas puas: <b>${NUM(batas)} / 4</b> · Total <b>${NUM(puas)}</b> sesi puas dan <b>${NUM(tidak)}</b> sesi belum puas (rata-rata keseluruhan ${f2(d.rata_sesi)}).</div>
+                    <div class="ux-sub mb-0">Batas puas: <b>${NUM(batas)} / 4</b> · Total <b>${NUM(puas)}</b> sesi puas dan <b>${NUM(tidak)}</b> sesi belum puas (rata-rata keseluruhan ${f1(d.rata_sesi)}).</div>
                 </div>
                 ${uxPill(NUM(d.total_feedback) + ' responden', 'net')}
             </div>
@@ -2127,8 +2198,8 @@
         const sesiRendah = sesi.filter(r => !r.puas).sort((x, y) => Number(x.avg) - Number(y.avg)).slice(0, 5);
         const tindakanItems = sesiRendah.map(r => ({
             judul: esc(r.materi || 'Tanpa nama materi'),
-            ket: `Instruktur: <b>${esc(r.instruktur || '-')}</b> · ${TGLF(r.tanggal)} · ${NUM(r.peserta)} peserta`,
-            kanan: uxPill('Nilai ' + f2(r.avg), 'bad')
+            ket: `Instruktur: <b>${esc(r.instruktur || '-')}</b> · ${TGLF(r.tanggal)}${r.tanggal_akhir ? ' s.d. ' + TGLF(r.tanggal_akhir) : ''} · ${NUM(r.peserta)} peserta`,
+            kanan: uxPill('Nilai ' + f1(r.avg), 'bad')
         }));
         const blokTindakan = uxTindakan(
             '5 Sesi belum puas dengan nilai terendah',
@@ -2139,15 +2210,15 @@
 
         const KAT = ['Materi', 'Pelayanan', 'Fasilitas', 'Instruktur'];
         const barisSesi = sesi.map(r => [
-            TGLF(r.tanggal), r.materi || '-', r.instruktur || '-', NUM(r.peserta),
-            ...KAT.map(k => f2((r.kat || {})[k])), f2(r.avg),
+            TGLF(r.tanggal), TGLF(r.tanggal_akhir), r.materi || '-', r.instruktur || '-', NUM(r.peserta),
+            ...KAT.map(k => f1((r.kat || {})[k])), f1(r.avg),
             { h: uxPill(r.puas ? 'Puas' : 'Belum puas', r.puas ? 'ok' : 'bad') }
         ]);
-        const barisKat = kategoriList.map(k => [k.nama, f2(k.avg) + ' / 4', { h: uxPill(k.avg >= batas ? 'Puas' : 'Perlu perbaikan', k.avg >= batas ? 'ok' : 'bad') }]);
-        const barisBulan = bulanList.map(m => [namaBulan(m.bulan), NUM(m.sesi), NUM(m.puas), NUM(m.tidak), f2(m.avg), PCF(m.pct)]);
+        const barisKat = kategoriList.map(k => [k.nama, f1(k.avg) + ' / 4', { h: uxPill(k.avg >= batas ? 'Puas' : 'Perlu perbaikan', k.avg >= batas ? 'ok' : 'bad') }]);
+        const barisBulan = bulanList.map(m => [namaBulan(m.bulan), NUM(m.sesi), NUM(m.puas), NUM(m.tidak), f1(m.avg), PCF(m.pct)]);
 
         const views = [
-            gmView('sesi', 'Semua Sesi', c, 'Daftar Lengkap Sesi Pelatihan Tahun ' + tahun, ['Tanggal', 'Materi', 'Instruktur', 'Peserta', 'Materi', 'Pelayanan', 'Fasilitas', 'Instruktur', 'Rata-rata', 'Status'], [3, 4, 5, 6, 7, 8], barisSesi,
+            gmView('sesi', 'Semua Sesi', c, 'Daftar Lengkap Sesi Pelatihan Tahun ' + tahun, ['Tanggal Awal', 'Tanggal Selesai', 'Materi', 'Instruktur', 'Peserta', 'Materi', 'Pelayanan', 'Fasilitas', 'Instruktur', 'Rata-rata', 'Status'], [4, 5, 6, 7, 8, 9], barisSesi,
                 ['Menampilkan seluruh sesi pelatihan yang dinilai peserta.', 'Menelusuri nilai tiap kategori pada setiap sesi.', 'Sesi dengan nilai ≥ ' + NUM(batas) + ' dihitung puas.']),
             gmView('kategori', 'Per Kategori', c, 'Nilai Rata-rata Tiap Kategori', ['Kategori', 'Nilai Rata-rata', 'Status'], [1], barisKat,
                 ['Membandingkan nilai Materi, Pelayanan, Fasilitas, dan Instruktur.', 'Mengetahui aspek yang paling perlu diperbaiki.', 'Rata-rata kategori membentuk nilai sesi.']),
@@ -5803,7 +5874,7 @@
             return `<div class="d-flex justify-content-between align-items-center py-2 ${idx > 0 ? 'border-top' : ''} small">
                 <div>
                     <div class="fw-semibold text-dark">${esc(r.nama)} <span class="text-muted fw-normal">(${esc(r.kode)})</span></div>
-                    <div class="text-muted" style="font-size:.75rem;">RKM ${NUM(r.hari_rkm)} hr · Non-RKM ${NUM(r.hari_non_rkm)} hr · Cuti ${NUM(r.hari_cuti)} hr · Kosong ${NUM(r.hari_kosong)} hr</div>
+                    <div class="text-muted" style="font-size:.75rem;">Target ${NUM(r.target_jam)} jam · RKM ${NUM(r.hari_rkm)} hr · Non-RKM ${NUM(r.hari_non_rkm)} hr · Cuti ${NUM(r.hari_cuti)} hr · Kosong ${NUM(r.hari_kosong)} hr</div>
                 </div>
                 <div class="text-end flex-shrink-0">${uxPill(PCF(p), tipe)}</div>
             </div>`;
@@ -5814,7 +5885,7 @@
             .slice(0, 5)
             .map(r => ({
                 judul: `${esc(r.nama)} (${esc(r.kode)})`,
-                ket: `Jam aktif ${NUM(r.jam_aktif)} jam · <b>${NUM(r.hari_kosong)} hari kerja</b> tanpa catatan RKM/aktivitas`,
+                ket: `Jam aktif ${NUM(r.jam_aktif)} dari target ${NUM(r.target_jam)} jam · <b>${NUM(r.hari_kosong)} hari kerja</b> tanpa catatan RKM/aktivitas`,
                 kanan: uxPill(PCF(r.persentase), Number(r.persentase) < target * 0.8 ? 'bad' : 'warn')
             }));
 
@@ -5822,7 +5893,7 @@
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                 <div>
                     <div class="ux-title">Utilisasi Jam Kerja & Komposisi Hari Instruktur (${tahun})</div>
-                    <div class="ux-sub mb-0">Rata-rata <b>${NUM(d.jam_aktif_rata)}</b> dari <b>${NUM(d.target_jam)}</b> jam (${NUM(hk)} hari kerja efektif × ${NUM(d.jam_kerja_per_hari)} jm/hr, ${NUM(d.jumlah_libur)} hari libur) · Komposisi rata-rata: <b>${NUM(kh.rkm)} hr</b> RKM, <b>${NUM(kh.non_rkm)} hr</b> Non-RKM, <b>${NUM(kh.cuti)} hr</b> Cuti, <b class="${Number(kh.kosong) > 0 ? 'text-danger' : ''}">${NUM(kh.kosong)} hr</b> Tanpa Catatan.</div>
+                    <div class="ux-sub mb-0">Rata-rata <b>${NUM(d.jam_aktif_rata)}</b> dari <b>${NUM(d.target_jam)}</b> jam (rata-rata ${NUM(hk)} hari kerja × ${NUM(d.jam_kerja_per_hari)} jm/hr, dihitung sejak tanggal masuk) · Komposisi rata-rata: <b>${NUM(kh.rkm)} hr</b> RKM, <b>${NUM(kh.non_rkm)} hr</b> Non-RKM, <b>${NUM(kh.cuti)} hr</b> Cuti, <b class="${Number(kh.kosong) > 0 ? 'text-danger' : ''}">${NUM(kh.kosong)} hr</b> Tanpa Catatan.</div>
                 </div>
                 ${uxPill(auditTeks, auditTipe)}
             </div>
@@ -5834,7 +5905,7 @@
         </div>`;
 
         const barisIns = perInstruktur.map(r => [
-            r.nama, r.kode, NUM(r.hari_rkm), NUM(r.hari_non_rkm), NUM(r.hari_cuti), NUM(r.hari_kosong),
+            r.nama, r.kode, NUM(r.hari_rkm), NUM(r.hari_non_rkm), NUM(r.hari_cuti), NUM(r.hari_kosong), NUM(r.target_jam) + ' jam',
             NUM(r.jam_aktif) + ' jam', { h: uxPill(PCF(r.persentase), Number(r.persentase) >= target ? 'ok' : (Number(r.persentase) >= target * 0.8 ? 'warn' : 'bad')) }
         ]);
         const barisBulan = BULAN.map((nm, i) => {
@@ -5844,17 +5915,17 @@
         });
 
         const views = [
-            gmView('instruktur', 'Per Instruktur', c, 'Rincian Utilisasi Jam Kerja per Instruktur (terendah di atas)', ['Nama', 'Kode', 'Hari RKM', 'Non-RKM', 'Cuti', 'Kosong', 'Jam Aktif', 'Utilisasi'], [2, 3, 4, 5, 6], barisIns,
-                ['Menampilkan pembagian hari aktif (mengajar RKM vs non-RKM), cuti, dan hari kosong per instruktur.']),
+            gmView('instruktur', 'Per Instruktur', c, 'Rincian Utilisasi Jam Kerja per Instruktur (terendah di atas)', ['Nama', 'Kode', 'Hari RKM', 'Non-RKM', 'Cuti', 'Kosong', 'Target Jam', 'Jam Aktif', 'Utilisasi'], [2, 3, 4, 5, 6, 7], barisIns,
+                ['Menampilkan target jam, pembagian hari aktif, cuti, dan hari kosong per instruktur.']),
             gmView('bulan', 'Per Bulan', c, 'Jam Aktif Tiap Bulan', ['Bulan', 'Jam Aktif', 'Setara Hari', 'Kontribusi ke Target'], [1, 2, 3], barisBulan,
                 ['Menampilkan akumulasi jam aktif per bulan.']),
             viewMetode(c, {
-                sumber: 'Data RKM, ActivityInstruktur (non-RKM), pengajuan cuti, dan hari libur nasional.',
-                periode: '1 Januari ' + tahun + ' sampai hari ini / akhir tahun ' + tahun + '.',
-                masuk: NUM(d.jumlah_instruktur) + ' instruktur aktif (non-OL). Setiap hari aktif bernilai ' + NUM(d.jam_kerja_per_hari) + ' jam.',
-                keluar: 'Akhir pekan, hari libur nasional, dan hari cuti tidak dihitung sebagai jam aktif.',
+                sumber: 'Data RKM, ActivityInstruktur (non-RKM), pengajuan cuti, hari libur nasional, dan tanggal masuk karyawan.',
+                periode: '1 Januari ' + tahun + ' atau tanggal masuk (mana yang lebih akhir) sampai hari ini / akhir tahun.',
+                masuk: NUM(d.jumlah_instruktur) + ' instruktur. Setiap hari aktif bernilai ' + NUM(d.jam_kerja_per_hari) + ' jam.',
+                keluar: 'Hari sebelum tanggal masuk dan hari cuti.',
                 kelompok: 'Per instruktur, per bulan, dan komposisi sumber hari aktif.',
-                rumus: 'Utilisasi = (Rata-rata Jam Aktif ÷ (Hari Kerja Efektif × ' + NUM(d.jam_kerja_per_hari) + ' jam)) × 100% (maks 100%).',
+                rumus: 'Utilisasi = Rata-rata Jam Aktif ÷ Rata-rata Target Jam × 100% (maks 100%).',
                 hasil: NUM(d.jam_aktif_rata) + ' ÷ ' + NUM(d.target_jam) + ' × 100% = ' + PCF(progress) + ' (target ' + PCF(target) + ')'
             }),
             gmView('kontrol', 'Hitung Ulang', kontrol.salah === 0 ? tone(100) : tone(0), 'Cek Keakuratan Angka', ['Pemeriksaan', 'Hasil', 'Pembanding', 'Selisih', 'Status'], [1, 2, 3], kontrol.baris, KET_KONTROL),
@@ -5872,6 +5943,7 @@
         const total = Number(d.total_responden) || 0;
         const puas = Number(d.puas) || 0;
         const belum = Number(d.belum_puas) || 0;
+        const perInstruktur = d.per_instruktur || [];
         const c = tone(skorOf(progress, target));
 
         const LBLK = {
@@ -5894,7 +5966,7 @@
             const st = UX_ST[tipe];
             return `<div class="col-6 col-md-3"><div class="p-3 rounded-3 border h-100" style="border-bottom:3px solid ${st.solid}!important;">
                 <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
-                    <span class="fw-bold small" title="${esc(r.kode)}">${esc(r.nama || r.kode)}</span>
+                    <span class="fw-bold small" title="${esc(r.kode)}">${esc(r.kode)} · ${esc(r.nama || r.kode)}</span>
                     <span class="small fw-semibold flex-shrink-0" style="color:${st.text};">${PCF(r.pct_puas)}</span>
                 </div>
                 <div class="fs-4 fw-bold" style="color:${st.text};">${NUM(r.rata)} <span class="small fw-normal text-muted">/ 4</span></div>
@@ -5920,9 +5992,9 @@
         }).join('');
 
         const tindakanItems = (d.daftar_responden || []).filter(r => !r.puas).slice(0, 5).map(r => ({
-            judul: `${esc(r.nama_materi && r.nama_materi !== '-' ? r.nama_materi : (r.id_rkm ? 'RKM #' + r.id_rkm : 'Tanpa RKM'))} (${esc(r.peran)})`,
-            ket: `Tanggal ${TGLF(r.tanggal)} · Capaian ${PCF(r.persen)}`,
-            kanan: uxPill('Skor ' + NUM(r.skor) + '/4', 'bad')
+            judul: `Responden #${NUM(r.no)} · Isi ${TGLF(r.tanggal)}${r.tanggal_awal ? ' (Kelas ' + TGLF(r.tanggal_awal) + (r.tanggal_akhir ? ' s.d. ' + TGLF(r.tanggal_akhir) : '') + ')' : ''}`,
+            ket: `F1:${r.f1 != null ? f1(r.f1) : '-'} · F2:${r.f2 != null ? f1(r.f2) : '-'} · F3:${r.f3 != null ? f1(r.f3) : '-'} · F4:${r.f4 != null ? f1(r.f4) : '-'} · F5:${r.f5 != null ? f1(r.f5) : '-'} · P1:${r.p1 != null ? f1(r.p1) : '-'}`,
+            kanan: uxPill('Skor ' + f1(r.rata_rata) + '/4', 'bad')
         }));
 
         const ringkasan = `<div class="ux-box">
@@ -5939,32 +6011,61 @@
         </div>
         ${uxTindakan('5 Penilaian belum puas dengan skor terendah', 'Responden dengan rata-rata skor pengajaran di bawah 3,5 untuk bahan evaluasi.', tindakanItems, 'Seluruh responden memberi skor pengajaran ≥ 3,5.')}`;
 
-        const barisInd = (d.indikator || []).map(r => [r.nama || r.kode, NUM(r.terisi), NUM(r.rata) + ' / 4', PCF(r.pct_puas)]);
+        const barisInd = (d.indikator || []).map(r => [r.kode + ' · ' + (r.nama || r.kode), NUM(r.terisi), NUM(r.rata) + ' / 4', PCF(r.pct_puas)]);
         const barisBulan = BULAN.map((nm, i) => {
             const b = bm[bulanKey(tahun, i + 1)];
             if (!b) return [nm, '-', '-', '-', '-', '-'];
             return [nm, NUM(b.responden), NUM(b.puas), NUM(b.belum_puas), NUM(b.rata_skor) + ' / 4', PCF(b.persen)];
         });
         const barisResp = (d.daftar_responden || []).map(r => [
-            TGLF(r.tanggal),
-            (r.nama_materi && r.nama_materi !== '-') ? r.nama_materi : (r.id_rkm ? 'RKM #' + r.id_rkm : '-'),
-            r.peran, NUM(r.skor) + ' / 4', PCF(r.persen),
+            TGLF(r.tanggal), TGLF(r.tanggal_akhir), r.nama_materi || '-', r.perusahaan || '-', r.instruktur || '-', r.peran,
+            NUM(r.jumlah_peserta), f1(r.skor) + ' / 4', PCF(r.persen),
             { h: uxPill(r.puas ? 'Puas' : 'Belum puas', r.puas ? 'ok' : 'bad') }
         ]);
 
+        const barisRekap = perInstruktur.map(x => {
+            const list = x.feedback || [];
+            const jmlPuas = list.filter(f => Number(f.skor) >= 3.5).length;
+            const kelas = new Set(list.map(f => f.id_rkm)).size;
+            return [
+                x.nama, x.kode, NUM(kelas), NUM(x.jumlah_feedback), NUM(jmlPuas), NUM(list.length - jmlPuas), f1(x.rata_skor) + ' / 4', PCF(x.persen),
+                { h: uxPill(Number(x.persen) >= target ? 'Sesuai target' : 'Di bawah target', Number(x.persen) >= target ? 'ok' : 'bad') }
+            ];
+        });
+
+        const KODE_IND = ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8'];
+        const barisFeedback = perInstruktur.flatMap(x => (x.feedback_gabungan || []).map(f => [
+            x.nama, x.kode, TGLF(f.tanggal_awal), TGLF(f.tanggal_akhir), f.nama_materi || '-', f.perusahaan || '-', f.peran, NUM(f.jumlah_peserta), f.email || '-',
+            ...KODE_IND.map(k => {
+                const v = (f.nilai || {})[k];
+                return v === null || v === undefined || v === '' ? '-' : NUM(v);
+            }),
+            f1(f.skor),
+            { h: uxPill(Number(f.skor) >= 3.5 ? 'Puas' : 'Belum puas', Number(f.skor) >= 3.5 ? 'ok' : 'bad') },
+            f.pengalaman || '-', f.saran || '-'
+        ]));
+
+        const viewsInstruktur = d.untuk_person ? [] : [
+            gmView('rekap_instruktur', 'Rekap per Instruktur', c, 'Rekap Feedback per Instruktur Tahun ' + tahun, ['Instruktur', 'Kode', 'Kelas', 'Feedback', 'Puas', 'Belum Puas', 'Rata-rata', 'Capaian', 'Status'], [2, 3, 4, 5, 6, 7], barisRekap,
+                ['Menampilkan hasil feedback tiap instruktur utama.', 'Membandingkan capaian antar instruktur.']),
+            gmView('feedback_instruktur', 'Feedback Lengkap per Instruktur', c, 'Data Feedback Lengkap per Instruktur Tahun ' + tahun, ['Instruktur', 'Kode', 'Tanggal Awal', 'Tanggal Akhir', 'Materi', 'Perusahaan', 'Peran', 'Peserta', 'Email', ...KODE_IND, 'Skor', 'Status', 'Pengalaman', 'Saran'], [7, 9, 10, 11, 12, 13, 14, 15, 16, 17], barisFeedback,
+                ['Menampilkan setiap feedback beserta nilai I1 sampai I8, pengalaman, dan saran peserta.', 'Ketik nama atau kode instruktur di kotak pencarian untuk melihat feedback satu orang.', 'Pengalaman dan saran adalah masukan peserta untuk pelatihan secara umum, bukan khusus untuk instruktur.'])
+        ];
+
         const views = [
+            ...viewsInstruktur,
             gmView('indikator', 'Per Indikator (I1–I8)', c, 'Skor Rata-rata 8 Indikator Pengajaran', ['Indikator', 'Jumlah Penilaian', 'Rata-rata Skor', '% Puas (≥ 3,5)'], [1, 2, 3], barisInd,
                 ['Membandingkan nilai pada masing-masing indikator I1 sampai I8.']),
             gmView('bulan', 'Per Bulan', c, 'Kepuasan Peserta Tiap Bulan', ['Bulan', 'Responden', 'Puas', 'Belum Puas', 'Rata-rata Skor', 'Capaian (%)'], [1, 2, 3, 4, 5], barisBulan,
-                ['Menampilkan perkembangan kepuasan peserta tiap bulan.']),
-            gmView('responden', 'Daftar Responden', c, 'Seluruh Penilaian Responden (skor terendah di atas)', ['Tanggal', 'Materi', 'Peran', 'Skor', 'Persen', 'Status'], [3, 4], barisResp,
-                ['Menampilkan seluruh ' + NUM(total) + ' responden valid tahun ' + tahun + '.']),
+                ['Menampilkan perkembangan kepuasan peserta tiap bulan berdasarkan tanggal awal kelas.']),
+            gmView('responden', 'Feedback per Kelas', c, 'Penilaian Gabungan per Kelas (skor terendah di atas)', ['Tanggal Awal', 'Tanggal Selesai', 'Materi', 'Perusahaan', 'Instruktur', 'Peran', 'Peserta', 'Skor', 'Persen', 'Status'], [6, 7, 8], barisResp,
+                ['Feedback dengan tanggal awal, tanggal selesai, materi, instruktur, dan perusahaan yang sama digabung menjadi satu baris.']),
             viewMetode(c, {
-                sumber: 'Data penilaian peserta (indikator I1–I8, I1b–I8b, I1as–I8as) dan RKM.',
-                periode: 'Penilaian tahun ' + tahun + '.',
-                masuk: NUM(total) + ' responden dengan total nilai indikator > 0.',
-                keluar: 'Penilaian yang seluruh indikatornya kosong/0 dilewati.',
-                kelompok: 'Per indikator I1–I8, per bulan, dan daftar responden.',
+                sumber: 'Data feedback peserta (I1–I8, I1b–I8b, I1as–I8as) dan RKM.',
+                periode: 'Kelas dengan tanggal awal di tahun ' + tahun + '.',
+                masuk: NUM(total) + ' responden. Feedback ganda (RKM dan registrasi sama) dihitung satu kali.',
+                keluar: d.untuk_person ? 'Penilaian yang seluruh indikatornya kosong atau 0.' : 'Penilaian kosong atau 0. Nilai asisten tampil di tabel instruktur, tetapi tidak masuk angka departemen.',
+                kelompok: 'Per instruktur, per indikator, per bulan, dan per responden.',
                 rumus: 'Capaian = (Rata-rata Skor Responden ÷ 4) × 100%.',
                 hasil: NUM(d.rata_skor) + ' ÷ 4 × 100% = ' + PCF(progress) + ' (target ' + PCF(target) + ')'
             }),
@@ -6556,9 +6657,9 @@
         }).join('');
 
         const tindakanItems = (d.daftar_responden || []).filter(r => !r.puas).slice(0, 5).map(r => ({
-            judul: `Responden #${NUM(r.no)} · ${TGLF(r.tanggal)}`,
-            ket: `F1:${r.f1 ?? '-'} · F2:${r.f2 ?? '-'} · F3:${r.f3 ?? '-'} · F4:${r.f4 ?? '-'} · F5:${r.f5 ?? '-'} · P1:${r.p1 ?? '-'}`,
-            kanan: uxPill('Skor ' + NUM(r.rata_rata) + '/4', 'bad')
+            judul: `${esc(r.nama_materi || '-')} · ${esc(r.perusahaan || '-')}`,
+            ket: `${r.tanggal_awal ? TGLF(r.tanggal_awal) + (r.tanggal_akhir ? ' s.d. ' + TGLF(r.tanggal_akhir) : '') : '-'} · ${NUM(r.jumlah_peserta ?? 1)} peserta · F1:${r.f1 != null ? f1(r.f1) : '-'} F2:${r.f2 != null ? f1(r.f2) : '-'} F3:${r.f3 != null ? f1(r.f3) : '-'} F4:${r.f4 != null ? f1(r.f4) : '-'} F5:${r.f5 != null ? f1(r.f5) : '-'} P1:${r.p1 != null ? f1(r.p1) : '-'}`,
+            kanan: uxPill('Skor ' + f1(r.rata_rata) + '/4', 'bad')
         }));
 
         const ringkasan = `<div class="ux-box">
@@ -6589,8 +6690,9 @@
             return [r.kode, NUM(r.terisi), NUM(r.kosong), NUM(dist['1'] || 0), NUM(dist['2'] || 0), NUM(dist['3'] || 0), NUM(dist['4'] || 0), NUM(r.rata_terisi), PCF(r.pct_puas)];
         });
         const barisResponden = (d.daftar_responden || []).map(r => [
-            NUM(r.no), TGLF(r.tanggal), r.f1 != null ? NUM(r.f1) : '-', r.f2 != null ? NUM(r.f2) : '-', r.f3 != null ? NUM(r.f3) : '-', r.f4 != null ? NUM(r.f4) : '-', r.f5 != null ? NUM(r.f5) : '-', r.p1 != null ? NUM(r.p1) : '-',
-            NUM(r.rata_rata), PCF(r.skor_progress), { h: uxPill(r.puas ? 'Puas' : 'Belum puas', r.puas ? 'ok' : 'bad') }
+            TGLF(r.tanggal_awal), TGLF(r.tanggal_akhir), r.nama_materi || '-', r.perusahaan || '-', NUM(r.jumlah_peserta ?? 1),
+            r.f1 != null ? f1(r.f1) : '-', r.f2 != null ? f1(r.f2) : '-', r.f3 != null ? f1(r.f3) : '-', r.f4 != null ? f1(r.f4) : '-', r.f5 != null ? f1(r.f5) : '-', r.p1 != null ? f1(r.p1) : '-',
+            f1(r.rata_rata), PCF(r.skor_progress), { h: uxPill(r.puas ? 'Puas' : 'Belum puas', r.puas ? 'ok' : 'bad') }
         ]);
         const barisSebaran = KS.map((k, i) => [k, NUM(sebaran[k] || 0), total > 0 ? PCF(((Number(sebaran[k]) || 0) / total) * 100) : '-', { h: uxPill(i >= 3 ? 'Puas' : 'Belum puas', i >= 3 ? 'ok' : 'bad') }]);
         const ya = { h: uxPill('Ya', 'ok') };
@@ -6607,8 +6709,8 @@
                 ['Menunjukkan distribusi skor 1–4 pada masing-masing indikator.', 'Mengidentifikasi dimensi layanan yang paling perlu perbaikan.']),
             gmView('bulan', 'Per Bulan', c, 'Kepuasan Client ITSM Tiap Bulan', ['Bulan', 'Responden', 'Puas', 'Belum Puas', '% Puas', 'Rata-rata', 'F1', 'F2', 'F3', 'F4', 'F5', 'P1', 'Status'], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], barisBulan,
                 ['Menampilkan jumlah responden, persentase puas, dan rata-rata setiap indikator tiap bulan.']),
-            gmView('responden', 'Semua Responden', c, 'Daftar Lengkap Responden (skor terendah di atas)', ['No', 'Tanggal', 'F1', 'F2', 'F3', 'F4', 'F5', 'P1', 'Rata-rata', 'Progress', 'Status'], [0, 2, 3, 4, 5, 6, 7, 8, 9], barisResponden,
-                ['Menampilkan seluruh responden tahun ' + tahun + ' tanpa pemotongan.', 'Rata-rata dihitung dari 6 indikator (skala 1–4).']),
+            gmView('responden', 'Feedback per Kelas', c, 'Penilaian Gabungan per Kelas (skor terendah di atas)', ['Tanggal Awal', 'Tanggal Selesai', 'Materi', 'Perusahaan', 'Peserta', 'F1', 'F2', 'F3', 'F4', 'F5', 'P1', 'Rata-rata', 'Progress', 'Status'], [4, 5, 6, 7, 8, 9, 10, 11, 12], barisResponden,
+                ['Feedback dengan materi dan tanggal awal kelas yang sama digabung menjadi satu baris (' + NUM(total) + ' responden total).']),
             gmView('sebaran', 'Sebaran Skor', c, 'Sebaran Skor Akhir Responden', ['Rentang Skor', 'Responden', '% dari Seluruh', 'Status'], [1, 2], barisSebaran,
                 ['Responden dengan rata-rata ≥ 3,0 dihitung puas.']),
             gmView('sumber', 'Sumber Data', NT, 'Sumber Data', ['Tahap', 'Jumlah Data', 'Dipakai KPI'], [1], barisSumber, KET_SUMBER),
@@ -7211,7 +7313,7 @@
         }).join('') || '<div class="small text-muted">Belum ada data checklist.</div>';
 
         const tindakanItems = belumList.slice(0, 5).map(r => ({
-            judul: `Kelas RKM #${esc(r.rkm_id || '-')} · ${TGLF(r.tanggal)}`,
+            judul: `${esc(r.nama_materi || ('RKM #' + (r.rkm_id || '-')))} · ${TGLF(r.tanggal)}${r.tanggal_akhir ? ' s.d. ' + TGLF(r.tanggal_akhir) : ''}`,
             ket: r.tanpa_checklist ? 'Checklist belum dibuat sama sekali.' : 'Kurang: ' + esc(potongTeks((r.kurang || []).map(x => LABEL[x] || x).join(', '), 65)),
             kanan: uxPill(r.tanpa_checklist ? 'Kosong' : PCF(r.persen_kelengkapan ?? 0), 'bad')
         }));
@@ -7232,19 +7334,19 @@
         </div>`;
 
         const barisSemua = semuaKelas.map(r => [
-            'RKM #' + r.rkm_id, TGLF(r.tanggal), r.tanggal_keperluan ? TGLF(r.tanggal_keperluan) : '-', PCF(r.persen_kelengkapan),
+            r.nama_materi || ('RKM #' + r.rkm_id), TGLF(r.tanggal), TGLF(r.tanggal_akhir), r.tanggal_keperluan ? TGLF(r.tanggal_keperluan) : '-', PCF(r.persen_kelengkapan),
             r.tanpa_checklist ? 'Tanpa checklist' : (r.kurang.length ? r.kurang.map(x => LABEL[x] || x).join(', ') : '-'),
             { h: uxPill(r.tuntas ? 'Tuntas' : (r.tanpa_checklist ? 'Tanpa Checklist' : 'Belum Tuntas'), r.tuntas ? 'ok' : 'bad') }
         ]);
-        const barisBelum = belumList.map(r => ['RKM #' + (r.rkm_id || '-'), TGLF(r.tanggal), PCF(r.persen_kelengkapan ?? 0), NUM(r.jumlah_kurang ?? (r.kurang || []).length), r.tanpa_checklist ? 'Checklist belum dibuat' : (r.kurang || []).map(x => LABEL[x] || x).join(', ')]);
+        const barisBelum = belumList.map(r => [r.nama_materi || ('RKM #' + (r.rkm_id || '-')), TGLF(r.tanggal), TGLF(r.tanggal_akhir), PCF(r.persen_kelengkapan ?? 0), NUM(r.jumlah_kurang ?? (r.kurang || []).length), r.tanpa_checklist ? 'Checklist belum dibuat' : (r.kurang || []).map(x => LABEL[x] || x).join(', ')]);
         const barisBulan = perBulan.map(b => [namaBulan(b.bulan), NUM(b.total), NUM(b.tuntas), NUM(b.belum ?? (b.total - b.tuntas)), NUM(b.tanpa), PCF(b.total > 0 ? (b.tuntas / b.total) * 100 : 0)]);
         const barisUtama = (d.utama || []).map(r => [LABEL[r.key] || r.key, NUM(r.ok), NUM(Math.max(0, totalChecklist - (Number(r.ok) || 0))), PCF(pctOf(Number(r.ok) || 0))]);
         const barisSub = (d.sub || []).map(r => [LABEL[r.key] || r.key, NUM(r.ok), NUM(Math.max(0, totalChecklist - (Number(r.ok) || 0))), PCF(pctOf(Number(r.ok) || 0))]);
 
         const views = [
-            gmView('belum', 'Belum Tuntas', belumList.length > 0 ? tone(0) : tone(100), 'Seluruh Kelas yang Belum Tuntas', ['RKM', 'Tanggal Awal', 'Kelengkapan', 'Jml Kurang', 'Komponen yang Kurang'], [2, 3], barisBelum,
+            gmView('belum', 'Belum Tuntas', belumList.length > 0 ? tone(0) : tone(100), 'Seluruh Kelas yang Belum Tuntas', ['Materi', 'Tanggal Awal', 'Tanggal Selesai', 'Kelengkapan', 'Jml Kurang', 'Komponen yang Kurang'], [3, 4], barisBelum,
                 ['Menampilkan seluruh kelas yang belum tuntas atau belum punya checklist.', 'Daftar kerja Customer Care untuk melengkapi persiapan.', 'Menyelesaikan 1 kelas menaikkan capaian KPI.']),
-            gmView('semua', 'Semua Kelas', c, 'Seluruh Kelas Aktif Tahun ' + tahun, ['RKM', 'Tanggal Awal', 'Tgl Keperluan', 'Kelengkapan', 'Komponen Kurang', 'Status'], [3], barisSemua,
+            gmView('semua', 'Semua Kelas', c, 'Seluruh Kelas Aktif Tahun ' + tahun, ['Materi', 'Tanggal Awal', 'Tanggal Selesai', 'Tgl Keperluan', 'Kelengkapan', 'Komponen Kurang', 'Status'], [4], barisSemua,
                 ['Menampilkan seluruh kelas aktif tahun ' + tahun + '.', 'Memudahkan pencarian status persiapan tiap kelas.', 'Kelas tuntas jika seluruh komponen selesai.']),
             gmView('bulan', 'Per Bulan', c, 'Persiapan Kelas Tiap Bulan', ['Bulan', 'Kelas Aktif', 'Tuntas', 'Belum', 'Tanpa Checklist', '% Tuntas'], [1, 2, 3, 4, 5], barisBulan,
                 ['Mengelompokkan kelas aktif menurut bulan mulai.', 'Melihat bulan dengan beban kelas tertinggi.', 'Semua bulan digabung menjadi angka KPI.']),
@@ -7756,7 +7858,7 @@
 
         const bulanRendah = (d.per_bulan || []).filter(b => Number(b.pct) < target).sort((x, y) => x.pct - y.pct).slice(0, 5).map(b => ({
             judul: `Bulan ${esc(namaBulan(b.bulan))}`,
-            ket: `${NUM(b.tidak)} dari ${NUM(b.total)} responden belum puas · Rata-rata skor ${NUM(b.avg)} / 4`,
+            ket: `${NUM(b.tidak)} dari ${NUM(b.total)} responden belum puas · Rata-rata skor ${f1(b.avg)} / 4`,
             kanan: uxPill(PCF(b.pct), Number(b.pct) < target * 0.8 ? 'bad' : 'warn')
         }));
 
@@ -7764,7 +7866,7 @@
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                 <div>
                     <div class="ux-title">Kepuasan Kenyamanan Berkendara per Bulan (${tahun})</div>
-                    <div class="ux-sub mb-0"><b>${NUM(puas)}</b> puas (≥ 3,5) · <b>${NUM(tidak)}</b> belum puas dari <b>${NUM(total)}</b> responden · Rata-rata skor <b>${NUM(d.rata)} / 4</b>.</div>
+                    <div class="ux-sub mb-0"><b>${NUM(puas)}</b> puas (≥ 3,5) · <b>${NUM(tidak)}</b> belum puas dari <b>${NUM(total)}</b> responden · Rata-rata skor <b>${f1(d.rata)} / 4</b>.</div>
                 </div>
                 ${uxPill(auditTeks, auditTipe)}
             </div>
@@ -7778,13 +7880,21 @@
         const barisBulan = BULAN.map((nm, i) => {
             const b = bm[bulanKey(tahun, i + 1)];
             if (!b) return [nm, '-', '-', '-', '-', '-'];
-            return [nm, NUM(b.total), NUM(b.puas), NUM(b.tidak), NUM(b.avg), PCF(b.pct)];
+            return [nm, NUM(b.total), NUM(b.puas), NUM(b.tidak), f1(b.avg), PCF(b.pct)];
         });
         const barisSebaran = [4, 3, 2, 1].map(k => {
             const n = Number(seb[k]) || 0;
             return ['Skor ' + k, NUM(n), total > 0 ? PCF((n / total) * 100) : '-', { h: uxPill(k >= 4 ? 'Puas (≥ 3,5)' : 'Belum puas (< 3,5)', k >= 4 ? 'ok' : 'bad') }];
         });
-        const barisResponden = (d.daftar_responden || []).map(r => [NUM(r.no), TGLF(r.tanggal), NUM(r.skor), { h: uxPill(r.puas ? 'Puas' : 'Belum puas', r.puas ? 'ok' : 'bad') }]);
+        const barisResponden = (d.daftar_responden || []).map(r => [
+            r.tanggal_awal ? TGLF(r.tanggal_awal) : '-',
+            r.tanggal_akhir ? TGLF(r.tanggal_akhir) : '-',
+            r.nama_materi || '-',
+            r.perusahaan || '-',
+            NUM(r.jumlah_peserta ?? 1),
+            f1(r.skor) + ' / 4',
+            { h: uxPill(r.puas ? 'Puas' : 'Belum puas', r.puas ? 'ok' : 'bad') }
+        ]);
         const barisSumber = [
             ['Seluruh penilaian tahun ' + tahun, NUM(sb.total_tahun), '-'],
             ['P8 valid numerik (dipakai KPI)', NUM(sb.valid), { h: uxPill('Ya', 'ok') }],
@@ -7795,8 +7905,8 @@
         const views = [
             gmView('bulan', 'Per Bulan', c, 'Kepuasan Kenyamanan Berkendara Tiap Bulan', ['Bulan', 'Responden', 'Puas', 'Belum Puas', 'Rata-rata', '% Puas'], [1, 2, 3, 4, 5], barisBulan,
                 ['Menampilkan jumlah responden, rata-rata skor, dan persentase puas tiap bulan.']),
-            gmView('responden', 'Semua Responden', c, 'Daftar Lengkap Responden (terbaru di atas)', ['No', 'Tanggal', 'Skor P8', 'Status'], [0, 2], barisResponden,
-                ['Menampilkan seluruh ' + NUM(total) + ' responden valid tahun ' + tahun + '.']),
+            gmView('responden', 'Feedback per Kelas', c, 'Penilaian Gabungan per Kelas (skor terendah di atas)', ['Tanggal Awal', 'Tanggal Selesai', 'Materi', 'Perusahaan', 'Peserta', 'Skor P8', 'Status'], [4, 5], barisResponden,
+                ['Feedback dengan materi dan tanggal awal kelas yang sama digabung menjadi satu baris (' + NUM(total) + ' responden total).']),
             gmView('sebaran', 'Sebaran Skor', c, 'Distribusi Skor (Skala 1–4)', ['Skor', 'Responden', 'Porsi', 'Kategori'], [1, 2], barisSebaran,
                 ['Batas puas kenyamanan berkendara adalah skor ≥ 3,5.']),
             gmView('sumber', 'Sumber Data', NT, 'Sumber Data', ['Tahap', 'Jumlah Data', 'Dipakai KPI'], [1], barisSumber, KET_SUMBER),
@@ -7835,12 +7945,12 @@
         const puas = list.filter((r) => r.puas).length;
         const judul = namaBulan(bulan) + ' ' + bulan.slice(0, 4);
 
-        const kolom = ['No', 'Tanggal Isi', 'Materi', 'Perusahaan', 'Tanggal Kelas'].concat(info.aspek, ['Rata-rata', 'Status', 'Kesan', 'Saran']);
+        const kolom = ['No', 'Tanggal Isi', 'Materi', 'Perusahaan', 'Tanggal Awal Kelas', 'Tanggal Selesai Kelas'].concat(info.aspek, ['Rata-rata', 'Status', 'Kesan', 'Saran']);
 
         const baris = list.map((r, i) =>
-            [i + 1, TGLF(r.tanggal), r.materi, r.perusahaan || '-', TGLF(r.tanggal_kelas)]
+            [i + 1, TGLF(r.tanggal), r.materi, r.perusahaan || '-', TGLF(r.tanggal_kelas), TGLF(r.tanggal_akhir)]
                 .concat(r.nilai.map((v) => (v > 0 ? NUM(v) : '-')))
-                .concat([NUM(r.rata), r.puas ? 'Puas' : 'Belum puas', r.kesan || '-', r.saran || '-']),
+                .concat([f1(r.rata), r.puas ? 'Puas' : 'Belum puas', r.kesan || '-', r.saran || '-']),
         );
 
         panelEl.innerHTML = `<div class="bg-white border rounded-4 p-3 mb-3">
@@ -7948,9 +8058,9 @@
         }).join('') || '<div class="small text-muted">Belum ada data aspek penilaian.</div>';
 
         const tindakanItems = kelas.filter(k => Number(k.avg) < batas).slice(0, 5).map(k => ({
-            judul: esc(k.materi || 'Tanpa nama materi'),
-            ket: `${k.tanggal ? TGLF(k.tanggal) : '-'} · ${NUM(k.puas)} dari ${NUM(k.total)} peserta puas`,
-            kanan: uxPill('Skor ' + NUM(k.avg) + '/4', 'bad')
+            judul: `${esc(k.materi || 'Tanpa nama materi')}${k.perusahaan && k.perusahaan !== '-' ? ' · ' + esc(k.perusahaan) : ''}`,
+            ket: `${k.tanggal ? TGLF(k.tanggal) + (k.tanggal_akhir ? ' s.d. ' + TGLF(k.tanggal_akhir) : '') : '-'} · ${NUM(k.puas)} dari ${NUM(k.total)} peserta puas`,
+            kanan: uxPill('Skor ' + f1(k.avg) + '/4', 'bad')
         }));
 
         const ringkasan = `<div class="ux-box">
@@ -7969,21 +8079,31 @@
             <div class="col-lg-6">${uxTindakan('5 Kelas dengan nilai kebersihan terendah', 'Kelas yang rata-rata penilaiannya berada di bawah batas puas.', tindakanItems, 'Seluruh kelas mendapat rata-rata penilaian di atas batas puas.').replace('class="ux-box"', 'class="ux-box h-100 mb-0"')}</div>
         </div>`;
 
-        const barisKelas = kelas.map(k => [k.materi, k.tanggal ? TGLF(k.tanggal) : '-', NUM(k.total), NUM(k.puas), PCF(k.total > 0 ? (k.puas / k.total) * 100 : 0), NUM(k.avg), { h: uxPill(k.avg >= batas ? 'Puas' : 'Belum puas', k.avg >= batas ? 'ok' : 'bad') }]);
+        const barisKelas = kelas.map(k => [
+            k.tanggal ? TGLF(k.tanggal) : '-',
+            k.tanggal_akhir ? TGLF(k.tanggal_akhir) : '-',
+            k.materi,
+            k.perusahaan || '-',
+            NUM(k.total),
+            NUM(k.puas),
+            PCF(k.total > 0 ? (k.puas / k.total) * 100 : 0),
+            f1(k.avg) + ' / 4',
+            { h: uxPill(k.avg >= batas ? 'Puas' : 'Belum puas', k.avg >= batas ? 'ok' : 'bad') }
+        ]);
         const barisBulan = BULAN.map((nm, i) => {
             const b = perBulan[bulanKey(tahun, i + 1)];
             if (!b) return [nm, '-', '-', '-', '-', '-'];
-            return [nm, NUM(b.total), NUM(b.puas), NUM(b.total - b.puas), PCF((b.puas / b.total) * 100), NUM(b.avg)];
+            return [nm, NUM(b.total), NUM(b.puas), NUM(b.total - b.puas), PCF((b.puas / b.total) * 100), f1(b.avg)];
         });
         const barisAspek = aspek.map(x => {
             const dj = Number(x.dijawab) || 0;
-            return [NAMA[x.kunci] || x.kunci, NUM(dj), NUM(x.kosong), NUM(x.baik), dj > 0 ? PCF((x.baik / dj) * 100) : '-', NUM(x.rata), { h: uxPill(Number(x.rata) >= batas ? 'Di atas batas' : 'Di bawah batas', Number(x.rata) >= batas ? 'ok' : 'bad') }];
+            return [NAMA[x.kunci] || x.kunci, NUM(dj), NUM(x.kosong), NUM(x.baik), dj > 0 ? PCF((x.baik / dj) * 100) : '-', f1(x.rata), { h: uxPill(Number(x.rata) >= batas ? 'Di atas batas' : 'Di bawah batas', Number(x.rata) >= batas ? 'ok' : 'bad') }];
         });
 
         const views = [
             gmView('aspek', 'Per Aspek', c, 'Nilai Tiap Aspek', ['Aspek', 'Peserta Mengisi', 'Tidak Mengisi', 'Menilai Baik', '% Menilai Baik', 'Rata-rata', 'Status'], [1, 2, 3, 4, 5], barisAspek,
-                ['Menampilkan hasil kelima aspek kebersihan dan kenyamanan secara lengkap.']),
-            gmView('kelas', 'Per Kelas', c, 'Penilaian Tiap Kelas (rata-rata terendah di atas)', ['Materi', 'Tanggal Kelas', 'Peserta', 'Puas', '% Puas', 'Rata-rata', 'Status'], [2, 3, 4, 5], barisKelas,
+                ['Menampilkan hasil aspek kebersihan dan kenyamanan secara lengkap.']),
+            gmView('kelas', 'Per Kelas', c, 'Penilaian Tiap Kelas (rata-rata terendah di atas)', ['Tanggal Awal', 'Tanggal Selesai', 'Materi', 'Perusahaan', 'Peserta', 'Puas', '% Puas', 'Rata-rata', 'Status'], [4, 5, 6, 7], barisKelas,
                 ['Menampilkan seluruh kelas beserta jumlah peserta yang puas.']),
             gmView('bulan', 'Per Bulan', c, 'Penilaian Tiap Bulan', ['Bulan', 'Peserta', 'Puas', 'Belum Puas', '% Puas', 'Rata-rata'], [1, 2, 3, 4, 5], barisBulan,
                 ['Menampilkan jumlah peserta puas dan belum puas tiap bulan.']),
@@ -9064,10 +9184,9 @@
         const kesimpulan = kotakKesimpulan({
             ok,
             judul: ok ? 'Kepuasan peserta terhadap pelayanan & fasilitas sudah mencapai target' : 'Kepuasan peserta terhadap pelayanan & fasilitas masih di bawah target',
-            isi: `Sebanyak <b>${NUM(puas)}</b> dari <b>${NUM(total)}</b> peserta tahun ${esc(tahun)} memberi nilai ≥ ${NUM(thr)} (<b>${PCF(prog)}</b>, target <b>${PCF(target)}</b>). Rata-rata keseluruhan <b>${f2(s.avg_overall)} / ${skala}</b>.`,
-            langkah: ok ? '' : `Perlu sekitar ${NUM(kurang)} peserta puas tambahan. Tinjau pertanyaan dengan nilai terendah dan komentar peserta belum puas di bawah.`
+            isi: `Sebanyak <b>${NUM(puas)}</b> dari <b>${NUM(total)}</b> peserta tahun ${esc(tahun)} memberi nilai ≥ ${NUM(thr)} (<b>${PCF(prog)}</b>, target <b>${PCF(target)}</b>). Rata-rata keseluruhan <b>${f1(s.avg_overall)} / ${skala}</b>.`,
+            langkah: ok ? '' : `Perlu sekitar ${NUM(kurang)} peserta puas tambahan. Tinjau kelas dan pertanyaan dengan nilai terendah di bawah.`
         });
-
         const fKontrol = barisKontrol(d.feedback_kontrol || [], {
             total_db: ['Total responden: hitung ulang langsung', 'num'],
             total_bulan: ['Total responden: per bulan vs total', 'num'],
@@ -9112,25 +9231,26 @@
             const tipe = Number(q.avg) >= thr ? 'ok' : (Number(q.avg) >= 3.0 ? 'warn' : 'bad');
             return `<div class="d-flex justify-content-between align-items-center py-2 ${idx > 0 ? 'border-top' : ''} small">
                 <div class="me-2"><span class="fw-semibold text-dark">${esc(q.kode)}</span> · ${esc(potongTeks(q.label, 42))} <span class="text-muted">(${esc(q.kategori)})</span></div>
-                <div class="text-end flex-shrink-0">${uxPill(f2(q.avg) + '/4', tipe)}</div>
+                <div class="text-end flex-shrink-0">${uxPill(f1(q.avg) + '/4', tipe)}</div>
             </div>`;
         }).join('') || '<div class="small text-muted">Belum ada data pertanyaan.</div>';
 
-        let tindakanItems = komRows.filter(k => !k.puas && (k.text_f || k.text_p)).slice(0, 5).map(k => ({
-            judul: `${k.id_rkm ? 'RKM #' + esc(k.id_rkm) : 'Tanpa RKM'} · ${TGLF(k.tanggal)}`,
-            ket: esc(potongTeks([k.text_f ? 'Fasilitas: ' + k.text_f : '', k.text_p ? 'Pelayanan: ' + k.text_p : ''].filter(Boolean).join(' | '), 110)),
-            kanan: uxPill('Skor ' + f2(k.avg), 'bad')
+        const kelasRendah = rkmList.filter(r => Number(r.avg) < thr);
+        let tindakanItems = kelasRendah.slice(0, 5).map(r => ({
+            judul: `${esc(r.nama_materi || 'Tanpa Materi')} · ${esc(r.perusahaan || '-')}`,
+            ket: `${r.tanggal_awal ? TGLF(r.tanggal_awal) + (r.tanggal_akhir ? ' s.d. ' + TGLF(r.tanggal_akhir) : '') : '-'} · ${NUM(r.total)} peserta (${NUM(r.puas)} puas) · Fasilitas ${f1(r.avg_f)} · Pelayanan ${f1(r.avg_p)}`,
+            kanan: uxPill('Skor ' + f1(r.avg) + '/4', 'bad')
         }));
-        let judulTindakan = '5 Masukan peserta belum puas terbaru';
-        let ketTindakan = 'Komentar langsung dari peserta dengan rata-rata nilai di bawah ' + NUM(thr) + '.';
+        let judulTindakan = '5 Kelas belum puas dengan skor terendah';
+        let ketTindakan = 'Kelas dengan rata-rata nilai fasilitas & pelayanan di bawah ' + NUM(thr) + ' untuk bahan evaluasi.';
 
         if (!tindakanItems.length) {
-            judulTindakan = '5 Kelas dengan rata-rata kepuasan terendah';
-            ketTindakan = 'Prioritas evaluasi fasilitas dan pelayanan per kelas.';
-            tindakanItems = rkmList.slice(0, 5).map(r => ({
-                judul: r.id_rkm ? 'RKM #' + esc(r.id_rkm) : 'Tanpa RKM',
-                ket: `${r.tanggal_awal ? TGLF(r.tanggal_awal) : '-'} · ${NUM(r.puas)}/${NUM(r.total)} puas · Fasilitas ${f2(r.avg_f)} · Pelayanan ${f2(r.avg_p)}`,
-                kanan: uxPill('Skor ' + f2(r.avg), Number(r.avg) >= thr ? 'ok' : 'bad')
+            judulTindakan = '5 Masukan peserta belum puas terbaru';
+            ketTindakan = 'Komentar langsung dari peserta dengan rata-rata nilai di bawah ' + NUM(thr) + '.';
+            tindakanItems = komRows.filter(k => !k.puas && (k.text_f || k.text_p)).slice(0, 5).map(k => ({
+                judul: `${esc(k.nama_materi || 'Tanpa Materi')} · ${esc(k.perusahaan || '-')}`,
+                ket: esc(potongTeks([k.text_f ? 'Fasilitas: ' + k.text_f : '', k.text_p ? 'Pelayanan: ' + k.text_p : ''].filter(Boolean).join(' | '), 110)),
+                kanan: uxPill('Skor ' + f1(k.avg) + '/4', 'bad')
             }));
         }
 
@@ -9138,7 +9258,7 @@
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                 <div>
                     <div class="ux-title">Ringkasan Dimensi & Kepuasan Bulanan (${esc(tahun)})</div>
-                    <div class="ux-sub mb-0"><b>Fasilitas (F1–F5):</b> ${f2(fAvg)}/${skala} · <b>Pelayanan (P1–P7):</b> ${f2(pAvg)}/${skala} · Kuadran: <b>${NUM(kuad.puas_keduanya)}</b> puas keduanya, <b>${NUM(kuad.hanya_fasilitas_puas)}</b> hanya fasilitas, <b>${NUM(kuad.hanya_pelayanan_puas)}</b> hanya pelayanan, <b>${NUM(kuad.belum_puas_keduanya)}</b> belum puas keduanya.</div>
+                    <div class="ux-sub mb-0"><b>Fasilitas (F1–F5):</b> ${f1(fAvg)}/${skala} · <b>Pelayanan (P1–P7):</b> ${f1(pAvg)}/${skala} · Kuadran: <b>${NUM(kuad.puas_keduanya)}</b> puas keduanya, <b>${NUM(kuad.hanya_fasilitas_puas)}</b> hanya fasilitas, <b>${NUM(kuad.hanya_pelayanan_puas)}</b> hanya pelayanan, <b>${NUM(kuad.belum_puas_keduanya)}</b> belum puas keduanya.</div>
                 </div>
                 ${uxPill(auditTeks, auditTipe)}
             </div>
@@ -9146,45 +9266,52 @@
         </div>
         <div class="row g-3 mb-3">
             <div class="col-lg-6"><div class="ux-box h-100 mb-0"><div class="ux-title">Nilai 12 Pertanyaan (Terendah di Atas)</div><div class="ux-sub">Seluruh item F1–F5 dan P1–P7 (batas puas ≥ ${NUM(thr)}).</div><div style="max-height:280px;overflow:auto;">${qaHtml}</div></div></div>
-            <div class="col-lg-6">${uxTindakan(judulTindakan, ketTindakan, tindakanItems, 'Tidak ada komentar atau kelas dengan kepuasan rendah.').replace('class="ux-box"', 'class="ux-box h-100 mb-0"')}</div>
+            <div class="col-lg-6">${uxTindakan(judulTindakan, ketTindakan, tindakanItems, 'Seluruh kelas memberi skor fasilitas & pelayanan ≥ ' + NUM(thr) + '.').replace('class="ux-box"', 'class="ux-box h-100 mb-0"')}</div>
         </div>`;
 
+        const formatBarisKelas = (r) => [
+            r.tanggal_awal ? TGLF(r.tanggal_awal) : '-',
+            r.tanggal_akhir ? TGLF(r.tanggal_akhir) : '-',
+            r.nama_materi || 'Tanpa Materi',
+            r.perusahaan || '-',
+            NUM(r.total),
+            NUM(r.puas),
+            NUM(r.tidak),
+            f1(r.avg_f) + ' / 4',
+            f1(r.avg_p) + ' / 4',
+            f1(r.avg) + ' / 4',
+            PCF(r.pct),
+            { h: uxPill(Number(r.avg) >= thr ? 'Puas' : 'Belum puas', Number(r.avg) >= thr ? 'ok' : 'bad') }
+        ];
+        const kolKelas = ['Tanggal Awal', 'Tanggal Selesai', 'Materi', 'Perusahaan', 'Peserta', 'Puas', 'Belum Puas', 'Fasilitas', 'Pelayanan', 'Skor', 'Persen', 'Status'];
+
         const barisKomentar = komRows.map(k => [
-            TGLF(k.tanggal), k.id_rkm ? '#' + k.id_rkm : '-', k.email || '-', f2(k.avg),
+            k.tanggal_awal ? TGLF(k.tanggal_awal) : '-',
+            k.tanggal_akhir ? TGLF(k.tanggal_akhir) : '-',
+            k.nama_materi || 'Tanpa Materi',
+            k.perusahaan || '-',
+            f1(k.avg) + ' / 4',
             { h: uxPill(k.puas ? 'Puas' : 'Belum puas', k.puas ? 'ok' : 'bad') },
-            k.text_f || '-', k.text_p || '-'
-        ]);
-        const barisRkm = rkmList.map(r => [
-            r.id_rkm ? 'RKM #' + r.id_rkm : 'Tanpa RKM', r.tanggal_awal ? TGLF(r.tanggal_awal) : '-',
-            NUM(r.total), NUM(r.puas), NUM(r.tidak), f2(r.avg_f), f2(r.avg_p), f2(r.avg), PCF(r.pct), NUM(r.jumlah_komentar)
+            k.text_f || '-',
+            k.text_p || '-'
         ]);
         const barisQa = qa.map(q => [
-            q.kode, q.kategori, q.label, f2(q.avg), q.min, q.max, NUM(q.n), NUM(q.kosong), PCF(q.pct_tinggi),
+            q.kode, q.kategori, q.label, f1(q.avg), q.min, q.max, NUM(q.n), NUM(q.kosong), PCF(q.pct_tinggi),
             { h: uxPill(Number(q.avg) >= thr ? 'Puas' : 'Belum puas', Number(q.avg) >= thr ? 'ok' : 'bad') }
         ]);
-        const barisBulan = ms.map(m => [namaBulan(m.bulan), NUM(m.total), NUM(m.puas), NUM(m.tidak), f2(m.avg_f ?? 0), f2(m.avg_p ?? 0), f2(m.avg), NUM(m.komentar ?? 0), PCF(m.pct)]);
-        const toResp = (list) => list.map(r => [
-            r.tanggal, r.id_rkm ? '#' + r.id_rkm : '-',
-            ...r.scores.map(v => (v === null ? '-' : String(Number(v)))),
-            f2(r.avg_f ?? 0), f2(r.avg_p ?? 0), f2(r.avg),
-            { h: uxPill(r.puas ? 'Puas' : 'Belum puas', r.puas ? 'ok' : 'bad') },
-            r.komentar || '-'
-        ]);
-        const kolResp = ['Tanggal', 'RKM'].concat(codes, ['Fasilitas', 'Pelayanan', 'Rata-rata', 'Status', 'Komentar']);
+        const barisBulan = ms.map(m => [namaBulan(m.bulan), NUM(m.total), NUM(m.puas), NUM(m.tidak), f1(m.avg_f ?? 0), f1(m.avg_p ?? 0), f1(m.avg), NUM(m.komentar ?? 0), PCF(m.pct)]);
 
         const views = [
-            gmView('komentar', 'Komentar Peserta', c, 'Komentar & Masukan Peserta', ['Tanggal', 'RKM', 'Email', 'Rata-rata', 'Status', 'Komentar Fasilitas', 'Komentar Pelayanan'], [3], barisKomentar,
-                ['Menampilkan seluruh komentar teks dari peserta tahun ' + tahun + '.']),
-            gmView('rkm', 'Per Kelas (RKM)', c, 'Kepuasan per Kelas (terendah di atas)', ['RKM', 'Tanggal Awal', 'Responden', 'Puas', 'Belum Puas', 'Fasilitas', 'Pelayanan', 'Rata Total', '% Puas', 'Komentar'], [2, 3, 4, 5, 6, 7, 8, 9], barisRkm,
-                ['Membandingkan kepuasan peserta di setiap kelas pelatihan.']),
-            gmView('question', '12 Pertanyaan (F1–P7)', c, 'Nilai Rata-rata Seluruh 12 Pertanyaan', ['Kode', 'Kelompok', 'Pertanyaan', 'Rata-rata', 'Min', 'Max', 'Terisi', 'Kosong', '% Bagus', 'Status'], [3, 4, 5, 6, 7, 8], barisQa,
+            gmView('responden', 'Feedback per Kelas', c, 'Penilaian Gabungan per Kelas (skor terendah di atas)', kolKelas, [4, 5, 6, 7, 8, 9, 10], rkmList.map(formatBarisKelas),
+                ['Seluruh penilaian peserta dalam kelas yang sama digabung menjadi satu baris berdasarkan materi, perusahaan, dan tanggal kelas.']),
+            gmView('tidak', 'Kelas Belum Puas', kelasRendah.length > 0 ? tone(0) : tone(100), 'Daftar Kelas Belum Puas (nilai < ' + NUM(thr) + ')', kolKelas, [4, 5, 6, 7, 8, 9, 10], kelasRendah.map(formatBarisKelas),
+                ['Menampilkan kelas dengan rata-rata skor fasilitas dan pelayanan di bawah ' + NUM(thr) + '.']),
+            gmView('question', '12 Pertanyaan (F2– dan P1-P7)', c, 'Nilai Rata-rata Seluruh 12 Pertanyaan', ['Kode', 'Kelompok', 'Pertanyaan', 'Rata-rata', 'Min', 'Max', 'Terisi', 'Kosong', '% Bagus', 'Status'], [3, 4, 5, 6, 7, 8], barisQa,
                 ['Menampilkan skor lengkap untuk 5 pertanyaan Fasilitas dan 7 pertanyaan Pelayanan.']),
             gmView('monthly', 'Per Bulan', c, 'Ringkasan Kepuasan Tiap Bulan', ['Bulan', 'Peserta', 'Puas', 'Belum Puas', 'Fasilitas', 'Pelayanan', 'Rata Total', 'Komentar', '% Puas'], [1, 2, 3, 4, 5, 6, 7, 8], barisBulan,
                 ['Perkembangan kepuasan peserta setiap bulan.']),
-            gmView('tidak', 'Peserta Belum Puas', tidak > 0 ? tone(0) : tone(100), 'Daftar Peserta Belum Puas (nilai < ' + NUM(thr) + ')', kolResp, [], toResp(rows.filter(r => !r.puas)),
-                ['Menampilkan seluruh responden dengan nilai rata-rata di bawah ' + NUM(thr) + '.']),
-            gmView('total', 'Semua Responden', c, 'Seluruh Penilaian Peserta Tahun ' + tahun, kolResp, [], toResp(rows),
-                ['Menampilkan seluruh ' + NUM(total) + ' penilaian peserta tahun ' + tahun + '.']),
+            gmView('komentar', 'Komentar Peserta', c, 'Komentar & Masukan Peserta', ['Tanggal Awal', 'Tanggal Selesai', 'Materi', 'Perusahaan', 'Skor', 'Status', 'Komentar Fasilitas', 'Komentar Pelayanan'], [4], barisKomentar,
+                ['Menampilkan seluruh komentar teks dari peserta tahun ' + tahun + '.']),
             viewMetode(c, {
                 sumber: 'Survei penilaian peserta (5 pertanyaan Fasilitas F1–F5 dan 7 pertanyaan Pelayanan P1–P7).',
                 periode: 'Tahun ' + tahun + ' (1 Januari sampai 31 Desember).',
@@ -9240,7 +9367,7 @@
         const feedbackCols = [
             { title: 'No' },
             { title: 'Tanggal' },
-            { title: 'RKM', className: 'text-center' },
+            { title: 'Materi' },
             ...questionColumns,
             { title: 'Fasilitas (F)', className: 'text-center' },
             { title: 'Pelayanan (P)', className: 'text-center' },
@@ -9252,10 +9379,10 @@
             list.map((r, i) => [
                 i + 1,
                 r.tanggal,
-                r.id_rkm ? `#${esc(r.id_rkm)}` : '-',
+                esc(r.nama_materi || 'Tanpa Materi'),
                 ...r.scores.map((v) => (v === null ? '<span class="text-muted">-</span>' : String(Number(v)))),
-                f2(r.avg_f ?? 0),
-                f2(r.avg_p ?? 0),
+                f1(r.avg_f ?? 0),
+                f1(r.avg_p ?? 0),
                 avgCell(r.avg),
                 badgeStatus(r.puas),
                 r.komentar ? `<small>${esc(r.komentar)}</small>` : '<span class="text-muted">-</span>',
@@ -9364,7 +9491,7 @@
                 columns: [
                     { title: 'No' },
                     { title: 'Tanggal' },
-                    { title: 'RKM', className: 'text-center' },
+                    { title: 'Materi' },
                     { title: 'Email' },
                     { title: 'Rata-rata', className: 'text-center' },
                     { title: 'Status', className: 'text-center' },
@@ -9383,7 +9510,7 @@
                         .map((k, i) => [
                             i + 1,
                             k.tanggal,
-                            k.id_rkm ? `#${esc(k.id_rkm)}` : '-',
+                            esc(k.nama_materi || 'Tanpa Materi'),
                             esc(k.email || '-'),
                             avgCell(k.avg),
                             badgeStatus(k.puas),
@@ -9392,10 +9519,11 @@
                         ]),
             },
             rkm: {
-                title: '<i class="fa-solid fa-chalkboard text-info me-2"></i>Kepuasan Per Kelas / RKM (klik RKM untuk lihat responden)',
+                title: '<i class="fa-solid fa-chalkboard text-info me-2"></i>Kepuasan Per Materi / Kelas (klik materi untuk lihat responden)',
                 columns: [
-                    { title: 'ID RKM' },
+                    { title: 'Materi' },
                     { title: 'Tanggal Awal' },
+                    { title: 'Tanggal Selesai' },
                     { title: 'Responden', className: 'text-center' },
                     { title: 'Puas', className: 'text-center' },
                     { title: 'Belum Puas', className: 'text-center' },
@@ -9407,13 +9535,14 @@
                 ],
                 data: () =>
                     rkmList.map((r) => [
-                        `<button type="button" class="btn btn-link btn-sm p-0 fw-semibold pp-drill-rkm" data-rkm="${r.id_rkm ? esc(r.id_rkm) : 'tanpa_rkm'}">${r.id_rkm ? 'RKM #' + esc(r.id_rkm) : 'Tanpa RKM'}</button>`,
+                        `<button type="button" class="btn btn-link btn-sm p-0 fw-semibold pp-drill-rkm text-start" data-rkm="${r.id_rkm ? esc(r.id_rkm) : 'tanpa_rkm'}">${esc(r.nama_materi || 'Tanpa Materi')}</button>`,
                         r.tanggal_awal ? TGLF(r.tanggal_awal) : '-',
+                        r.tanggal_akhir ? TGLF(r.tanggal_akhir) : '-',
                         r.total,
                         `<span class="text-success fw-semibold">${r.puas}</span>`,
                         `<span class="text-danger fw-semibold">${r.tidak}</span>`,
-                        f2(r.avg_f),
-                        f2(r.avg_p),
+                        f1(r.avg_f),
+                        f1(r.avg_p),
                         avgCell(r.avg),
                         f1(r.pct) + '%',
                         r.jumlah_komentar,

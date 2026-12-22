@@ -229,6 +229,7 @@ Route::prefix('office')->group(function () {
         Route::post('/pa/perbaiki', [KelengkapanDataController::class, 'perbaiki'])->name('pa.perbaiki');
         Route::get('/pa/cari-peluang', [KelengkapanDataController::class, 'cariPeluang'])->name('pa.cari-peluang');
         Route::get('/pa/cari-rkm', [KelengkapanDataController::class, 'cariRkm'])->name('pa.cari-rkm');
+        Route::post('/pa/tandai', [KelengkapanDataController::class, 'tandaiPa'])->name('pa.tandai');
 
         Route::get('/sinkron/data', [KelengkapanDataController::class, 'sinkronData'])->name('sinkron.data');
         Route::post('/sinkron/konfirmasi', [KelengkapanDataController::class, 'sinkronKonfirmasi'])->name('sinkron.konfirmasi');

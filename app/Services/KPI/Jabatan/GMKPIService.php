@@ -41,6 +41,7 @@ class GMKPIService
         }
 
         $feedbacks = Nilaifeedback::with('rkm.materi')
+            ->has('rkm')
             ->whereBetween('created_at', ["$tahun-01-01 00:00:00", "$tahun-12-31 23:59:59"])
             ->get();
 
@@ -48,31 +49,54 @@ class GMKPIService
             ->groupBy(function ($feedback) {
                 $materi = optional($feedback->rkm)->materi?->nama_materi;
                 $tanggalAwal = optional($feedback->rkm)->tanggal_awal;
+                $instrukturKey = optional($feedback->rkm)->instruktur_key ?? '-';
 
-                return (!$materi || !$tanggalAwal) ? '__invalid_feedback__' : $materi.'/'.$tanggalAwal;
+                return (!$materi || !$tanggalAwal) ? '__invalid_feedback__' : $materi.'/'.$tanggalAwal.'/'.$instrukturKey;
             })
             ->reject(fn ($group, $key) => $key === '__invalid_feedback__');
 
+        $groups = [
+            'M'   => ['M1', 'M2', 'M3', 'M4'],
+            'P'   => ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'],
+            'F'   => ['F1', 'F2', 'F3', 'F4', 'F5'],
+            'I'   => ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8'],
+            'Ib'  => ['I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b'],
+            'Ias' => ['I1as', 'I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as'],
+        ];
+
         $averageFeedbacks = [];
         foreach ($grouped as $group) {
-            $n = $group->count();
-            if ($n === 0) {
+            if ($group->isEmpty()) {
                 continue;
             }
 
-            $avgM  = round(($group->sum('M1') + $group->sum('M2') + $group->sum('M3') + $group->sum('M4')) / ($n * 4), 1);
-            $avgP  = round(($group->sum('P1') + $group->sum('P2') + $group->sum('P3') + $group->sum('P4') + $group->sum('P5') + $group->sum('P6') + $group->sum('P7')) / ($n * 7), 1);
-            $avgF  = round(($group->sum('F1') + $group->sum('F2') + $group->sum('F3') + $group->sum('F4') + $group->sum('F5')) / ($n * 5), 1);
-            $avgI  = round(($group->sum('I1') + $group->sum('I2') + $group->sum('I3') + $group->sum('I4') + $group->sum('I5') + $group->sum('I6') + $group->sum('I7') + $group->sum('I8')) / ($n * 8), 1);
-            $avgIb = round(($group->sum('I1b') + $group->sum('I2b') + $group->sum('I3b') + $group->sum('I4b') + $group->sum('I5b') + $group->sum('I6b') + $group->sum('I7b') + $group->sum('I8b')) / ($n * 8), 1);
-            $avgIas = round(($group->sum('I1as') + $group->sum('I2as') + $group->sum('I3as') + $group->sum('I4as') + $group->sum('I5as') + $group->sum('I6as') + $group->sum('I7as') + $group->sum('I8as')) / ($n * 8), 1);
+            $groupAvg = [];
+            foreach ($groups as $groupName => $fields) {
+                $totalGroupScore = 0.0;
+                $totalGroupCount = 0;
 
-            $values = [$avgM, $avgP, $avgF, $avgI];
-            if ($avgIb > 0) {
-                $values[] = $avgIb;
+                foreach ($fields as $field) {
+                    $validValues = $group
+                        ->filter(fn ($row) => $field !== 'P8' || Nilaifeedback::supportsP8($row->rkm))
+                        ->pluck($field)
+                        ->filter(fn ($v) => !is_null($v) && $v !== '' && is_numeric($v))
+                        ->map(fn ($v) => (float) $v);
+
+                    $totalGroupScore += $validValues->sum();
+                    $totalGroupCount += $validValues->count();
+                }
+
+                $groupAvg[$groupName] = $totalGroupCount > 0
+                    ? round($totalGroupScore / $totalGroupCount, 1)
+                    : 0;
             }
-            if ($avgIas > 0) {
-                $values[] = $avgIas;
+
+            $values = [$groupAvg['M'], $groupAvg['P'], $groupAvg['F'], $groupAvg['I']];
+            if ($groupAvg['Ib'] > 0) {
+                $values[] = $groupAvg['Ib'];
+            }
+            if ($groupAvg['Ias'] > 0) {
+                $values[] = $groupAvg['Ias'];
             }
 
             $averageFeedbacks[] = round(array_sum($values) / count($values), 1);
@@ -119,7 +143,8 @@ class GMKPIService
         $start = "$tahun-01-01 00:00:00";
         $end = "$tahun-12-31 23:59:59";
 
-        $feedbacks = Nilaifeedback::with(['rkm.materi', 'rkm.instruktur'])
+$feedbacks = Nilaifeedback::with(['rkm.materi', 'rkm.instruktur'])
+            ->has('rkm')
             ->whereBetween('created_at', [$start, $end])
             ->get();
 
@@ -131,14 +156,24 @@ class GMKPIService
             ->groupBy(function ($feedback) {
                 $materiNama = optional($feedback->rkm)->materi?->nama_materi;
                 $tanggalAwal = optional($feedback->rkm)->tanggal_awal;
+                $instrukturKey = optional($feedback->rkm)->instruktur_key ?? '-';
 
                 if (!$materiNama || !$tanggalAwal) {
                     return '__invalid_feedback__';
                 }
 
-                return $materiNama.'/'.$tanggalAwal;
+                return $materiNama.'/'.$tanggalAwal.'/'.$instrukturKey;
             })
             ->reject(fn ($group, $key) => $key === '__invalid_feedback__');
+
+        $groups = [
+            'M'   => ['M1', 'M2', 'M3', 'M4'],
+            'P'   => ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'],
+            'F'   => ['F1', 'F2', 'F3', 'F4', 'F5'],
+            'I'   => ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8'],
+            'Ib'  => ['I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b'],
+            'Ias' => ['I1as', 'I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as'],
+        ];
 
         $averageFeedbacks = [];
         $dailyAverages = [];
@@ -154,21 +189,33 @@ class GMKPIService
                 continue;
             }
 
-            $sums = [
-                'M' => $group->sum('M1') + $group->sum('M2') + $group->sum('M3') + $group->sum('M4'),
-                'P' => $group->sum('P1') + $group->sum('P2') + $group->sum('P3') + $group->sum('P4') + $group->sum('P5') + $group->sum('P6') + $group->sum('P7'),
-                'F' => $group->sum('F1') + $group->sum('F2') + $group->sum('F3') + $group->sum('F4') + $group->sum('F5'),
-                'I' => $group->sum('I1') + $group->sum('I2') + $group->sum('I3') + $group->sum('I4') + $group->sum('I5') + $group->sum('I6') + $group->sum('I7') + $group->sum('I8'),
-                'Ib' => $group->sum('I1b') + $group->sum('I2b') + $group->sum('I3b') + $group->sum('I4b') + $group->sum('I5b') + $group->sum('I6b') + $group->sum('I7b') + $group->sum('I8b'),
-                'Ias' => $group->sum('I1as') + $group->sum('I2as') + $group->sum('I3as') + $group->sum('I4as') + $group->sum('I5as') + $group->sum('I6as') + $group->sum('I7as') + $group->sum('I8as'),
-            ];
+            $groupAvg = [];
+            foreach ($groups as $groupName => $fields) {
+                $totalGroupScore = 0.0;
+                $totalGroupCount = 0;
 
-            $avgM = round($sums['M'] / ($totalFeedbacks * 4), 1);
-            $avgP = round($sums['P'] / ($totalFeedbacks * 7), 1);
-            $avgF = round($sums['F'] / ($totalFeedbacks * 5), 1);
-            $avgI = round($sums['I'] / ($totalFeedbacks * 8), 1);
-            $avgIb = round($sums['Ib'] / ($totalFeedbacks * 8), 1);
-            $avgIas = round($sums['Ias'] / ($totalFeedbacks * 8), 1);
+                foreach ($fields as $field) {
+                    $validValues = $group
+                        ->filter(fn ($row) => $field !== 'P8' || Nilaifeedback::supportsP8($row->rkm))
+                        ->pluck($field)
+                        ->filter(fn ($v) => !is_null($v) && $v !== '' && is_numeric($v))
+                        ->map(fn ($v) => (float) $v);
+
+                    $totalGroupScore += $validValues->sum();
+                    $totalGroupCount += $validValues->count();
+                }
+
+                $groupAvg[$groupName] = $totalGroupCount > 0
+                    ? round($totalGroupScore / $totalGroupCount, 1)
+                    : 0;
+            }
+
+            $avgM = $groupAvg['M'];
+            $avgP = $groupAvg['P'];
+            $avgF = $groupAvg['F'];
+            $avgI = $groupAvg['I'];
+            $avgIb = $groupAvg['Ib'];
+            $avgIas = $groupAvg['Ias'];
 
             $values = [$avgM, $avgP, $avgF, $avgI];
             if ($avgIb > 0) {
@@ -191,6 +238,7 @@ class GMKPIService
             $sessionMeta[$key] = [
                 'materi' => $rkmRef?->materi?->nama_materi ?? '-',
                 'tanggal' => $rkmRef?->tanggal_awal ? Carbon::parse($rkmRef->tanggal_awal)->format('Y-m-d') : null,
+                'tanggal_akhir' => $rkmRef?->tanggal_akhir ? Carbon::parse($rkmRef->tanggal_akhir)->format('Y-m-d') : null,
                 'instruktur' => $rkmRef?->instruktur?->nama_lengkap,
                 'peserta' => $totalFeedbacks,
                 'avg' => $finalAvg,
@@ -358,12 +406,13 @@ class GMKPIService
                 ++$sesiTanpaInstruktur;
             }
 
-            if (!$puasSesi) {
+if (!$puasSesi) {
                 $kategoriSesi = $meta['kat'];
                 asort($kategoriSesi);
                 $sesiRendah[] = [
                     'materi' => $meta['materi'],
                     'tanggal' => $meta['tanggal'],
+                    'tanggal_akhir' => $meta['tanggal_akhir'],
                     'instruktur' => $meta['instruktur'] ?: '-',
                     'peserta' => $meta['peserta'],
                     'avg' => $meta['avg'],
@@ -380,7 +429,7 @@ class GMKPIService
                     'sesi' => $v['sesi'],
                     'peserta' => $v['peserta'],
                     'puas' => $v['puas'],
-                    'avg' => round($v['total_avg'] / $v['sesi'], 2),
+                    'avg' => round($v['total_avg'] / $v['sesi'], 1),
                 ])
                 ->sortBy('avg')
                 ->values()
@@ -392,7 +441,7 @@ class GMKPIService
 
         $perBulanOut = [];
         foreach ($perBulanSesi as $bulanKey => $v) {
-            $perBulanOut[$bulanKey] = ['sesi' => $v['sesi'], 'puas' => $v['puas'], 'avg' => round($v['total_avg'] / $v['sesi'], 2)];
+            $perBulanOut[$bulanKey] = ['sesi' => $v['sesi'], 'puas' => $v['puas'], 'avg' => round($v['total_avg'] / $v['sesi'], 1)];
         }
         ksort($perBulanOut);
 
@@ -405,13 +454,14 @@ class GMKPIService
         $sesiRows = [];
         foreach ($sessionMeta as $meta) {
             $sesiRows[] = [
-                'materi'     => $meta['materi'],
-                'tanggal'    => $meta['tanggal'],
-                'instruktur' => $meta['instruktur'] ?: '-',
-                'peserta'    => $meta['peserta'],
-                'kat'        => $meta['kat'],
-                'avg'        => $meta['avg'],
-                'puas'       => $meta['avg'] >= self::MINIMUM_KEPUASAN,
+                'materi'        => $meta['materi'],
+                'tanggal'       => $meta['tanggal'],
+                'tanggal_akhir' => $meta['tanggal_akhir'],
+                'instruktur'    => $meta['instruktur'] ?: '-',
+                'peserta'       => $meta['peserta'],
+                'kat'           => $meta['kat'],
+                'avg'           => $meta['avg'],
+                'puas'          => $meta['avg'] >= self::MINIMUM_KEPUASAN,
             ];
         }
         usort($sesiRows, fn ($x, $y) => strcmp((string) $y['tanggal'], (string) $x['tanggal']));
@@ -426,7 +476,7 @@ class GMKPIService
                 'total_sesi' => $totalGroups,
                 'puas' => $above,
                 'total_feedback' => $feedbacks->count(),
-                'rata_sesi' => $totalGroups > 0 ? round(array_sum($averageFeedbacks) / $totalGroups, 2) : 0,
+                'rata_sesi' => $totalGroups > 0 ? round(array_sum($averageFeedbacks) / $totalGroups, 1) : 0,
                 'distribusi' => $distribusi,
                 'per_bulan' => $perBulanOut,
                 'kategori' => $categoryScores,

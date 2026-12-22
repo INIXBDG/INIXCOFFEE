@@ -1,3 +1,4 @@
+
 /**
  * Page Script: Home / Menus (resources/views/layouts/menus.blade.php)
  */
