@@ -21,22 +21,22 @@ class ExportRekapModul implements WithMultipleSheets
         $allRows = $regularRows->concat($authorizeRows);
 
         return [
-            new RekapWorksheet('Ringkasan', ['Keterangan', 'Nilai'], collect([
-                ['Tahun', $this->filter['tahun'] ?? 'Semua'],
-                ['Bulan', $this->filter['bulan'] ?? 'Semua'],
-                ['Triwulan', $this->filter['triwulan'] ?? 'Semua'],
-                ['Total Nomor Modul (seluruh data)', $this->data['total_nomor']],
-                ['Total Baris Modul (seluruh data)', $this->data['total_modul']],
-                ['Total Nomor Regular (seluruh data)', $this->data['total_regular']],
-                ['Total Nomor Authorize (seluruh data)', $this->data['total_authorize']],
-                ['Total Nomor Regular (filter)', $regularRows->pluck('no_modul')->filter()->unique()->count()],
-                ['Total Nomor Authorize (filter)', $authorizeRows->pluck('no_modul')->filter()->unique()->count()],
-                ['Total Baris Modul Regular (filter)', $regularRows->count()],
-                ['Total Baris Modul Authorize (filter)', $authorizeRows->count()],
-                ['Jumlah Modul Regular (filter)', (int) $regularRows->sum('jumlah')],
-                ['Jumlah Modul Authorize (filter)', (int) $authorizeRows->sum('jumlah')],
-                ['Total Jumlah Modul (filter)', (int) $allRows->sum('jumlah')],
-                ['Total Nilai Modul (filter)', (float) $allRows->sum('total')],
+            new RekapWorksheet('Ringkasan', ['Keterangan', 'Nilai', 'Sumber Data'], collect([
+                ['Tahun', $this->filter['tahun'] ?? 'Semua', 'Filter tahun berdasarkan Awal Training (Detail Modul, kolom H)'],
+                ['Bulan', $this->filter['bulan'] ?? 'Semua', 'Filter bulan berdasarkan Awal Training (Detail Modul, kolom H)'],
+                ['Triwulan', $this->filter['triwulan'] ?? 'Semua', 'Filter triwulan berdasarkan Awal Training (Detail Modul, kolom H)'],
+                ['Total Nomor Modul (seluruh data)', $this->data['total_nomor'], 'Database: jumlah seluruh record NomorModul, tanpa filter'],
+                ['Total Baris Modul (seluruh data)', $this->data['total_modul'], 'Database: jumlah seluruh record Modul, tanpa filter'],
+                ['Total Nomor Regular (seluruh data)', $this->data['total_regular'], 'Database: jumlah record NomorModul bertipe Regular, tanpa filter'],
+                ['Total Nomor Authorize (seluruh data)', $this->data['total_authorize'], 'Database: jumlah record NomorModul bertipe Authorize, tanpa filter'],
+                ['Total Nomor Regular (filter)', $regularRows->pluck('no_modul')->filter()->unique()->count(), 'Detail Modul: jumlah nomor modul unik (kolom C), tipe Regular (kolom B)'],
+                ['Total Nomor Authorize (filter)', $authorizeRows->pluck('no_modul')->filter()->unique()->count(), 'Detail Modul: jumlah nomor modul unik (kolom C), tipe Authorize (kolom B)'],
+                ['Total Baris Modul Regular (filter)', $regularRows->count(), 'Detail Modul: jumlah baris bertipe Regular (kolom B); setara sum Regular kolom G'],
+                ['Total Baris Modul Authorize (filter)', $authorizeRows->count(), 'Detail Modul: jumlah baris bertipe Authorize (kolom B); setara sum Authorize kolom G'],
+                ['Pax Regular', (int) $regularRows->sum('jumlah'), 'Detail Modul: sum Jumlah (kolom J), tipe Regular (kolom B); setara sum Regular kolom H'],
+                ['Pax Authorized', (int) $authorizeRows->sum('jumlah'), 'Detail Modul: sum Jumlah (kolom J), tipe Authorize (kolom B); setara sum Authorize kolom H'],
+                ['Total Jumlah Modul (filter)', (int) $allRows->sum('jumlah'), 'Detail Modul: sum seluruh Jumlah (kolom J), Pax Regular + Pax Authorized'],
+                ['Total Nilai Modul (filter)', (float) $allRows->sum('total'), 'Detail Modul: sum seluruh Total (kolom L)'],
             ])),
             $this->summarySheet('Regular', $regular),
             $this->summarySheet('Authorize', $authorize),
@@ -84,8 +84,10 @@ class ExportRekapModul implements WithMultipleSheets
         });
 
         return new RekapWorksheet($title, [
-            'No', 'Kode Materi', 'Nama Materi', 'Kategori', 'Vendor', 'Jumlah Nomor Modul',
-            'Jumlah Baris', 'Jumlah Modul', 'Total',
+            'No', 'Kode Materi', 'Nama Materi', 'Kategori', 'Vendor',
+            'Jumlah Nomor PO Unik', 'Jumlah Data Modul',
+            $title === 'Regular' ? 'Pax Regular' : 'Pax Authorized',
+            'Total',
         ], $rows);
     }
 
