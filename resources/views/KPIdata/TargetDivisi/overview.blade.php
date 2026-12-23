@@ -295,6 +295,15 @@
 
     </div>
 
+    <div class="modal fade" id="detailTargetModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-scrollable"
+            style="width: 96vw; max-width: 1680px; height: calc(100dvh - 1rem); max-height: calc(100dvh - 1rem); margin: 0.5rem auto;">
+            <div class="modal-content" style="height: 100%; overflow: hidden;">
+                <div id="bodyContentDetailTarget" style="display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;"></div>
+            </div>
+        </div>
+    </div>
+
     {{-- Export Filter Modal (Tetap sama) --}}
     <div class="modal fade" id="exportFilterModal" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -345,12 +354,19 @@
             currentYear: {{ now()->year }},
             userId: {{ auth()->id() }},
             userName: "{{ auth()->user()->karyawan->nama_lengkap ?? 'Anda' }}",
-            userDivisi: "{{ auth()->user()->karyawan->divisi ?? '' }}"
+            userDivisi: @json(auth()->user()->karyawan->divisi ?? ''),
+            dataPersonal: "{{ route('kpi.overview.dataPersonal') }}",
+            userJabatan: @json(auth()->user()->karyawan->jabatan ?? auth()->user()->jabatan ?? ''),
+            detailRoute: "{{ route('kpi.detail') }}",
+            csrfToken: "{{ csrf_token() }}",
+            updateTargetPerSalesRoute: "{{ route('kpi.overview.updateTargetPerSales') }}",
+            updateGapKompetensi: "{{ route('kpi.updateGapKompetensi') }}",
         };
     </script>
 
     @push('scripts')
         @vite(['resources/js/pages/kpi/kpiGrade.js'])
         @vite(['resources/js/pages/kpi/kpiOverview.js'])
+        @vite(['resources/js/pages/kpi/kpi-detail-content.js'])
     @endpush
 @endsection 

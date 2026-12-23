@@ -44,6 +44,7 @@ class DivisiITSMKPIService
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
         $feedbacks = Nilaifeedback::select('F1', 'F2', 'F3', 'F4', 'F5', 'P1')
+            ->has('rkm')
             ->whereBetween('created_at', [$start, $end])
             ->get();
 
@@ -55,14 +56,15 @@ class DivisiITSMKPIService
         $respondenPuas = 0;
 
         foreach ($feedbacks as $fb) {
-            $f1 = (float) ($fb->F1 ?? 0);
-            $f2 = (float) ($fb->F2 ?? 0);
-            $f3 = (float) ($fb->F3 ?? 0);
-            $f4 = (float) ($fb->F4 ?? 0);
-            $f5 = (float) ($fb->F5 ?? 0);
-            $p1 = (float) ($fb->P1 ?? 0);
+            $ratings = [];
+            foreach (['F1', 'F2', 'F3', 'F4', 'F5', 'P1'] as $kolom) {
+                $val = $fb->{$kolom};
+                if (!is_null($val) && $val !== '' && is_numeric($val)) {
+                    $ratings[] = (float) $val;
+                }
+            }
 
-            $avg = min(4, max(1, ($f1 + $f2 + $f3 + $f4 + $f5 + $p1) / 6));
+            $avg = !empty($ratings) ? (array_sum($ratings) / count($ratings)) : 0.0;
             ++$totalResponden;
 
             if ($avg >= 3.0) {
@@ -101,7 +103,9 @@ class DivisiITSMKPIService
         $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
-        $feedbacks = Nilaifeedback::select('F1', 'F2', 'F3', 'F4', 'F5', 'P1', 'created_at')
+        $feedbacks = Nilaifeedback::with(['rkm.materi', 'rkm.perusahaan'])
+            ->select('id_rkm', 'F1', 'F2', 'F3', 'F4', 'F5', 'P1', 'created_at')
+            ->has('rkm')
             ->whereBetween('created_at', [$start, $end])
             ->orderBy('created_at', 'asc')
             ->get();
@@ -110,16 +114,16 @@ class DivisiITSMKPIService
             return $this->getDefaultDetailResponse();
         }
 
-        $totalSemuaDb = Nilaifeedback::count();
-        $tanpaTanggalDb = Nilaifeedback::whereNull('created_at')->count();
+        $totalSemuaDb = Nilaifeedback::has('rkm')->count();
+        $tanpaTanggalDb = Nilaifeedback::has('rkm')->whereNull('created_at')->count();
 
         $totalResponden = 0;
         $respondenPuas = 0;
         $totalAvgSum = 0.0;
         $monthlyData = [];
         $monthlyProgress = [];
-        $dailyBreakdownPerMonth = [];
-        $dailyProgressPerMonth = [];
+        $dailyDataRaw = [];
+        $dailyProgressRaw = [];
 
         $indikatorKeys = ['F1', 'F2', 'F3', 'F4', 'F5', 'P1'];
         $perIndikator = [];
@@ -144,7 +148,7 @@ class DivisiITSMKPIService
         ];
 
         $perBulanStats = [];
-        $daftarResponden = [];
+        $kelasGrouped = [];
 
         $semuaKosongCount = 0;
         $sebagianKosongCount = 0;
@@ -160,29 +164,12 @@ class DivisiITSMKPIService
                 'P1' => $fb->P1,
             ];
 
-            $f1 = (float) ($fb->F1 ?? 0);
-            $f2 = (float) ($fb->F2 ?? 0);
-            $f3 = (float) ($fb->F3 ?? 0);
-            $f4 = (float) ($fb->F4 ?? 0);
-            $f5 = (float) ($fb->F5 ?? 0);
-            $p1 = (float) ($fb->P1 ?? 0);
-
-            $rawAvg = ($f1 + $f2 + $f3 + $f4 + $f5 + $p1) / 6;
-            $avg = min(4, max(1, $rawAvg));
-            $isPuas = $avg >= 3.0;
-
-            ++$totalResponden;
-            $totalAvgSum += $avg;
-
-            if ($isPuas) {
-                ++$respondenPuas;
-            }
-
+            $ratings = [];
             $kosongDiBaris = 0;
             $asingDiBaris = 0;
 
             foreach ($rawVals as $ik => $val) {
-                if ($val === null || $val === '') {
+                if ($val === null || $val === '' || !is_numeric($val)) {
                     $kosongDiBaris++;
                     $perIndikator[$ik]['kosong']++;
                     $perIndikator[$ik]['distribusi']['kosong']++;
@@ -190,6 +177,7 @@ class DivisiITSMKPIService
                 }
 
                 $num = (float) $val;
+                $ratings[] = $num;
                 $perIndikator[$ik]['sum'] += $num;
                 $perIndikator[$ik]['count']++;
                 if ($num >= 3.0) {
@@ -205,6 +193,16 @@ class DivisiITSMKPIService
                 } else {
                     $perIndikator[$ik]['distribusi']['lain']++;
                 }
+            }
+
+            $avg = !empty($ratings) ? (array_sum($ratings) / count($ratings)) : 0.0;
+            $isPuas = $avg >= 3.0;
+
+            ++$totalResponden;
+            $totalAvgSum += $avg;
+
+            if ($isPuas) {
+                ++$respondenPuas;
             }
 
             if ($kosongDiBaris === 6) {
@@ -239,41 +237,59 @@ class DivisiITSMKPIService
 
             $monthlyData[$monthKey][] = $avg;
             $monthlyProgress[$monthKey][] = $progressVal;
-            $dailyBreakdownPerMonth[$monthKey][$dayKey] = $avg;
-            $dailyProgressPerMonth[$monthKey][$dayKey] = $progressVal;
+            $dailyDataRaw[$monthKey][$dayKey][] = $avg;
+            $dailyProgressRaw[$monthKey][$dayKey][] = $progressVal;
 
             $perBulanStats[$monthKey] ??= [
                 'total' => 0,
                 'puas' => 0,
                 'sum_avg' => 0.0,
                 'sum_ind' => ['F1' => 0.0, 'F2' => 0.0, 'F3' => 0.0, 'F4' => 0.0, 'F5' => 0.0, 'P1' => 0.0],
+                'cnt_ind' => ['F1' => 0, 'F2' => 0, 'F3' => 0, 'F4' => 0, 'F5' => 0, 'P1' => 0],
             ];
             $perBulanStats[$monthKey]['total']++;
             if ($isPuas) {
                 $perBulanStats[$monthKey]['puas']++;
             }
             $perBulanStats[$monthKey]['sum_avg'] += $avg;
-            $perBulanStats[$monthKey]['sum_ind']['F1'] += $f1;
-            $perBulanStats[$monthKey]['sum_ind']['F2'] += $f2;
-            $perBulanStats[$monthKey]['sum_ind']['F3'] += $f3;
-            $perBulanStats[$monthKey]['sum_ind']['F4'] += $f4;
-            $perBulanStats[$monthKey]['sum_ind']['F5'] += $f5;
-            $perBulanStats[$monthKey]['sum_ind']['P1'] += $p1;
 
-            $daftarResponden[] = [
-                'no' => $totalResponden,
-                'tanggal' => $dayKey,
-                'bulan' => $monthKey,
-                'f1' => $fb->F1 !== null ? round($f1, 2) : null,
-                'f2' => $fb->F2 !== null ? round($f2, 2) : null,
-                'f3' => $fb->F3 !== null ? round($f3, 2) : null,
-                'f4' => $fb->F4 !== null ? round($f4, 2) : null,
-                'f5' => $fb->F5 !== null ? round($f5, 2) : null,
-                'p1' => $fb->P1 !== null ? round($p1, 2) : null,
-                'rata_rata' => round($avg, 2),
-                'puas' => $isPuas,
-                'skor_progress' => $progressVal,
-            ];
+            foreach ($rawVals as $ik => $val) {
+                if ($val !== null && $val !== '' && is_numeric($val)) {
+                    $perBulanStats[$monthKey]['sum_ind'][$ik] += (float) $val;
+                    $perBulanStats[$monthKey]['cnt_ind'][$ik]++;
+                }
+            }
+
+            $namaMateri = $fb->rkm?->materi?->nama_materi ?? 'Tanpa Materi';
+            $namaPerusahaan = $fb->rkm?->perusahaan?->nama_perusahaan ?? '-';
+            $tglAwalKelas = $fb->rkm?->tanggal_awal ? Carbon::parse($fb->rkm->tanggal_awal)->format('Y-m-d') : null;
+            $tglAkhirKelas = $fb->rkm?->tanggal_akhir ? Carbon::parse($fb->rkm->tanggal_akhir)->format('Y-m-d') : null;
+
+            $kunciKelas = $namaMateri.'|'.($tglAwalKelas ?? '-');
+            if (!isset($kelasGrouped[$kunciKelas])) {
+                $kelasGrouped[$kunciKelas] = [
+                    'nama_materi' => $namaMateri,
+                    'perusahaan' => $namaPerusahaan,
+                    'tanggal_awal' => $tglAwalKelas,
+                    'tanggal_akhir' => $tglAkhirKelas,
+                    'jumlah_peserta' => 0,
+                    'sum_avg' => 0.0,
+                    'sum_ind' => ['F1' => 0.0, 'F2' => 0.0, 'F3' => 0.0, 'F4' => 0.0, 'F5' => 0.0, 'P1' => 0.0],
+                    'cnt_ind' => ['F1' => 0, 'F2' => 0, 'F3' => 0, 'F4' => 0, 'F5' => 0, 'P1' => 0],
+                ];
+            } elseif ($namaPerusahaan !== '-' && !str_contains($kelasGrouped[$kunciKelas]['perusahaan'], $namaPerusahaan)) {
+                $kelasGrouped[$kunciKelas]['perusahaan'] = $kelasGrouped[$kunciKelas]['perusahaan'] === '-'
+                    ? $namaPerusahaan
+                    : $kelasGrouped[$kunciKelas]['perusahaan'].' | '.$namaPerusahaan;
+            }
+            $kelasGrouped[$kunciKelas]['jumlah_peserta']++;
+            $kelasGrouped[$kunciKelas]['sum_avg'] += $avg;
+            foreach ($rawVals as $ik => $val) {
+                if ($val !== null && $val !== '' && is_numeric($val)) {
+                    $kelasGrouped[$kunciKelas]['sum_ind'][$ik] += (float) $val;
+                    $kelasGrouped[$kunciKelas]['cnt_ind'][$ik]++;
+                }
+            }
         }
 
         $progress = $totalResponden > 0 ? round(($respondenPuas / $totalResponden) * 100, 1) : 0;
@@ -282,6 +298,8 @@ class DivisiITSMKPIService
 
         $monthlyAverages = [];
         $monthlyProgressAvg = [];
+        $dailyBreakdownPerMonth = [];
+        $dailyProgressPerMonth = [];
 
         foreach ($monthlyData as $month => $dailyVals) {
             $monthlyAverages[$month] = round(array_sum($dailyVals) / count($dailyVals), 1);
@@ -289,6 +307,18 @@ class DivisiITSMKPIService
 
         foreach ($monthlyProgress as $month => $vals) {
             $monthlyProgressAvg[$month] = round(array_sum($vals) / count($vals), 1);
+        }
+
+        foreach ($dailyDataRaw as $month => $days) {
+            foreach ($days as $day => $vals) {
+                $dailyBreakdownPerMonth[$month][$day] = round(array_sum($vals) / count($vals), 1);
+            }
+        }
+
+        foreach ($dailyProgressRaw as $month => $days) {
+            foreach ($days as $day => $vals) {
+                $dailyProgressPerMonth[$month][$day] = round(array_sum($vals) / count($vals), 1);
+            }
         }
 
         ksort($monthlyAverages);
@@ -311,13 +341,13 @@ class DivisiITSMKPIService
                 'puas' => $p,
                 'tidak' => $t - $p,
                 'pct' => $t > 0 ? round(($p / $t) * 100, 1) : 0,
-                'avg' => $t > 0 ? round($st['sum_avg'] / $t, 2) : 0,
-                'f1' => $t > 0 ? round($st['sum_ind']['F1'] / $t, 2) : 0,
-                'f2' => $t > 0 ? round($st['sum_ind']['F2'] / $t, 2) : 0,
-                'f3' => $t > 0 ? round($st['sum_ind']['F3'] / $t, 2) : 0,
-                'f4' => $t > 0 ? round($st['sum_ind']['F4'] / $t, 2) : 0,
-                'f5' => $t > 0 ? round($st['sum_ind']['F5'] / $t, 2) : 0,
-                'p1' => $t > 0 ? round($st['sum_ind']['P1'] / $t, 2) : 0,
+                'avg' => $t > 0 ? round($st['sum_avg'] / $t, 1) : 0,
+                'f1' => $st['cnt_ind']['F1'] > 0 ? round($st['sum_ind']['F1'] / $st['cnt_ind']['F1'], 1) : 0,
+                'f2' => $st['cnt_ind']['F2'] > 0 ? round($st['sum_ind']['F2'] / $st['cnt_ind']['F2'], 1) : 0,
+                'f3' => $st['cnt_ind']['F3'] > 0 ? round($st['sum_ind']['F3'] / $st['cnt_ind']['F3'], 1) : 0,
+                'f4' => $st['cnt_ind']['F4'] > 0 ? round($st['sum_ind']['F4'] / $st['cnt_ind']['F4'], 1) : 0,
+                'f5' => $st['cnt_ind']['F5'] > 0 ? round($st['sum_ind']['F5'] / $st['cnt_ind']['F5'], 1) : 0,
+                'p1' => $st['cnt_ind']['P1'] > 0 ? round($st['sum_ind']['P1'] / $st['cnt_ind']['P1'], 1) : 0,
             ];
         }
 
@@ -328,15 +358,42 @@ class DivisiITSMKPIService
                 'kode' => $ik,
                 'terisi' => $st['count'],
                 'kosong' => $st['kosong'],
-                'rata_terisi' => $st['count'] > 0 ? round($st['sum'] / $st['count'], 2) : 0,
-                'rata_semua' => $totalResponden > 0 ? round($st['sum'] / $totalResponden, 2) : 0,
+                'rata_terisi' => $st['count'] > 0 ? round($st['sum'] / $st['count'], 1) : 0,
+                'rata_semua' => $totalResponden > 0 ? round($st['sum'] / $totalResponden, 1) : 0,
                 'puas' => $st['puas'],
                 'pct_puas' => $totalResponden > 0 ? round(($st['puas'] / $totalResponden) * 100, 1) : 0,
                 'distribusi' => $st['distribusi'],
             ];
         }
 
-        usort($daftarResponden, fn($a, $b) => $a['rata_rata'] <=> $b['rata_rata'] ?: strcmp($a['tanggal'], $b['tanggal']));
+        $daftarResponden = collect($kelasGrouped)
+            ->map(function ($k) {
+                $rataKelas = $k['jumlah_peserta'] > 0 ? ($k['sum_avg'] / $k['jumlah_peserta']) : 0.0;
+                $puasKelas = $rataKelas >= 3.0;
+
+                return [
+                    'nama_materi' => $k['nama_materi'],
+                    'perusahaan' => $k['perusahaan'],
+                    'tanggal_awal' => $k['tanggal_awal'],
+                    'tanggal_akhir' => $k['tanggal_akhir'],
+                    'jumlah_peserta' => $k['jumlah_peserta'],
+                    'f1' => $k['cnt_ind']['F1'] > 0 ? round($k['sum_ind']['F1'] / $k['cnt_ind']['F1'], 1) : null,
+                    'f2' => $k['cnt_ind']['F2'] > 0 ? round($k['sum_ind']['F2'] / $k['cnt_ind']['F2'], 1) : null,
+                    'f3' => $k['cnt_ind']['F3'] > 0 ? round($k['sum_ind']['F3'] / $k['cnt_ind']['F3'], 1) : null,
+                    'f4' => $k['cnt_ind']['F4'] > 0 ? round($k['sum_ind']['F4'] / $k['cnt_ind']['F4'], 1) : null,
+                    'f5' => $k['cnt_ind']['F5'] > 0 ? round($k['sum_ind']['F5'] / $k['cnt_ind']['F5'], 1) : null,
+                    'p1' => $k['cnt_ind']['P1'] > 0 ? round($k['sum_ind']['P1'] / $k['cnt_ind']['P1'], 1) : null,
+                    'rata_rata' => round($rataKelas, 1),
+                    'puas' => $puasKelas,
+                    'skor_progress' => $puasKelas ? 100 : round(($rataKelas / 4) * 100, 1),
+                ];
+            })
+            ->sortBy([
+                ['rata_rata', 'asc'],
+                ['tanggal_awal', 'desc'],
+            ])
+            ->values()
+            ->all();
 
         $sumSebaran = array_sum($sebaran);
         $kontrol = [
@@ -376,7 +433,7 @@ class DivisiITSMKPIService
                     'total' => $totalResponden,
                     'puas' => $respondenPuas,
                     'tidak' => max(0, $totalResponden - $respondenPuas),
-                    'avg' => $totalResponden > 0 ? round($totalAvgSum / $totalResponden, 2) : 0,
+                    'avg' => $totalResponden > 0 ? round($totalAvgSum / $totalResponden, 1) : 0,
                     'sebaran' => $sebaran,
                     'indikator' => $indikatorRows,
                     'per_bulan' => $perBulanRows,

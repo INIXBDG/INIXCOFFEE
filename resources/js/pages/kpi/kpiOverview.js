@@ -91,6 +91,26 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
         return { label: progress >= 80 ? 'On Track' : 'Dalam Proses' };
     }
 
+    const DEFAULT_DIVISI = 'Office';
+
+    function ensureDivisi(preferred) {
+        const select = document.getElementById('selectDivisi');
+        const options = Array.from(select.options).filter(o => !o.disabled && o.value.trim() !== '');
+        const find = name => options.find(
+            o => o.value.trim().toLowerCase() === (name || '').trim().toLowerCase()
+        );
+
+        let match = find(preferred) || find(DEFAULT_DIVISI);
+
+        if (!match) {
+            match = new Option(DEFAULT_DIVISI, DEFAULT_DIVISI);
+            select.add(match);
+        }
+
+        match.selected = true;
+        return match.value;
+    }
+
     function loadData() {
         // 1. PAKSA TAMPILAN SKELETON, SEMBUNYIKAN DATA ASLI
         const skeletonView = document.getElementById('overview-skeleton-view');
@@ -102,7 +122,7 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
             realView.classList.remove('fade-in-content'); // Reset animasi
         }
 
-        const divisi = document.getElementById('selectDivisi').value || '';
+        const divisi = ensureDivisi(document.getElementById('selectDivisi').value);
         const tahun = document.getElementById('selectTahun').value || window.KPI_CONFIG.currentYear;
         const idKaryawan = document.getElementById('inputIdKaryawan').value || window.KPI_CONFIG.userId;
 
@@ -206,6 +226,9 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
                             </a>
                         </div>
                     </div>
+                    <button class="btn btn-sm btn-outline-primary emp-detail-btn me-1" type="button" data-id="${emp.id_karyawan}" title="Lihat detail KPI">
+                        <i class="fas fa-eye" aria-hidden="true"></i>
+                    </button>
                 </div>`;
         });
 
@@ -423,6 +446,211 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
         window.location.href = `${baseUrl}?divisi=${encodeURIComponent(divisi)}&tahun=${tahun}&id_karyawan=${idKaryawan}`;
     }
 
+    let karyawanAktif = null;
+    let targetKaryawan = [];
+    let nomorPermintaan = 0;
+
+    const bodyDetail = () => document.getElementById('bodyContentDetailTarget');
+
+    function kerangkaModal(judul, isi, tombolKembali) {
+        return `
+            <div class="modal-header">
+                <div class="d-flex align-items-center gap-2">
+                    ${tombolKembali ? '<button type="button" class="btn btn-sm btn-outline-secondary ov-back"><i class="fas fa-arrow-left"></i> Kembali</button>' : ''}
+                    <h5 class="modal-title fw-bold">${judul}</h5>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">${isi}</div>`;
+    }
+
+    const pesanModal = (teks) => `<div class="text-center text-muted py-5">${teks}</div>`;
+    const spinnerModal = '<div class="text-center py-5"><div class="spinner-border text-primary"></div></div>';
+
+    function formatNilai(tipe, nilai) {
+        if (tipe === 'rupiah') return 'Rp ' + Number(nilai || 0).toLocaleString('id-ID');
+        if (tipe === 'persen') return fmt1(nilai) + '%';
+        return nilai ?? '-';
+    }
+
+    function filterTargetGap(daftar) {
+        const jabatan = String(window.KPI_CONFIG.userJabatan || '').toLowerCase().trim();
+        if (jabatan.includes('koordinator') || ['gm', 'hrd', 'direktur utama', 'direktur'].includes(jabatan)) return daftar;
+
+        return daftar.filter(t => {
+            const route = String(t.asistant_route || t.assistant_route || t.condition || '').toLowerCase();
+            const judul = String(t.judul || '').toLowerCase();
+            return !route.includes('gap kompetensi') && !route.includes('persentase gap')
+                && !judul.includes('gap performa') && !judul.includes('gap kompetensi');
+        });
+    }
+
+    function tampilDaftarTarget() {
+        const baris = targetKaryawan.map(t => {
+            const capaian = Number(t.achievement_percent ?? 0);
+            return `
+                <button type="button" class="list-group-item list-group-item-action ov-target" data-id="${t.id}">
+                    <div class="d-flex justify-content-between align-items-center gap-3">
+                        <div>
+                            <div class="fw-semibold text-dark">${t.judul}</div>
+                            <div class="small text-muted">${t.periode} · ${t.status}</div>
+                            <div class="small">Realisasi <strong>${formatNilai(t.tipe_target, t.progress)}</strong> dari target <strong>${formatNilai(t.tipe_target, t.target)}</strong></div>
+                        </div>
+                        <div class="fw-bold fs-5 flex-shrink-0" style="color:${KpiGrade.color(capaian).text}">${fmt1(capaian)}%</div>
+                    </div>
+                </button>`;
+        }).join('');
+
+        bodyDetail().innerHTML = kerangkaModal(
+            karyawanAktif.nama,
+            baris ? `<div class="list-group">${baris}</div>` : pesanModal('Belum ada target KPI')
+        );
+    }
+
+    function openDetailKaryawan(id, nama) {
+        const nomor = ++nomorPermintaan;
+        karyawanAktif = { id, nama };
+        targetKaryawan = [];
+
+        bodyDetail().innerHTML = kerangkaModal(nama, spinnerModal);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('detailTargetModal')).show();
+
+        const tahun = document.getElementById('selectTahun').value || window.KPI_CONFIG.currentYear;
+
+        $.ajax({
+            url: window.KPI_CONFIG.dataPersonal,
+            data: { tahun, id_karyawan: id },
+            dataType: 'json',
+            success(response) {
+                if (nomor !== nomorPermintaan) return;
+                if (!response.success) {
+                    bodyDetail().innerHTML = kerangkaModal(nama, pesanModal(response.message || 'Gagal memuat data'));
+                    return;
+                }
+                targetKaryawan = filterTargetGap(response.daftar_target_pribadi || []);
+                tampilDaftarTarget();
+            },
+            error() {
+                if (nomor !== nomorPermintaan) return;
+                bodyDetail().innerHTML = kerangkaModal(nama, pesanModal('Gagal memuat data. Silakan coba lagi.'));
+            }
+        });
+    }
+
+    function tampilDetailTarget(idTarget) {
+        const nomor = ++nomorPermintaan;
+        bodyDetail().innerHTML = kerangkaModal('Detail Target', spinnerModal, true);
+
+        $.ajax({
+            url: window.KPI_CONFIG.detailRoute,
+            data: { id: idTarget, idUser: karyawanAktif.id },
+            dataType: 'json',
+            success(response) {
+                if (nomor !== nomorPermintaan) return;
+                const data = response.detail?.[0]?.data;
+                if (!data) {
+                    bodyDetail().innerHTML = kerangkaModal('Detail Target', pesanModal('Belum ada data'), true);
+                    return;
+                }
+                ensureChartJs().then(() => {
+                    if (nomor !== nomorPermintaan) return;
+                    renderDetailTarget(data);
+                });
+            },
+            error() {
+                if (nomor !== nomorPermintaan) return;
+                bodyDetail().innerHTML = kerangkaModal('Detail Target', pesanModal('Gagal memuat data. Silakan coba lagi.'), true);
+            }
+        });
+    }
+
+    function renderDetailTarget(data) {
+        const contents = KpiDetail.buildContents(data, 'personal');
+        const capaian = Number(data.achievement ?? 0);
+        const warna = KpiGrade.color(capaian);
+        const hariIni = new Date().toISOString().split('T')[0];
+        const lewat = hariIni >= data.tenggat_waktu;
+        const status = capaian >= 100 ? 'Mencapai Target' : lewat ? 'Target Gagal' : 'Sedang Berjalan';
+        const detail = data.data_detail || {};
+
+        let target = data.nilai_target;
+        let realisasi = detail.progress;
+        let gap = detail.gap;
+
+        if (data.tipe_target === 'persen') {
+            target = data.nilai_target + ' %';
+            realisasi = fmt1(detail.progress) + ' %';
+            gap = fmt1(detail.gap) + ' %';
+        } else if (data.tipe_target === 'rupiah') {
+            target = formatNilai('rupiah', data.nilai_target);
+            realisasi = formatNilai('rupiah', detail.progress);
+            gap = formatNilai('rupiah', Math.abs(detail.gap));
+        }
+
+        const isi = `
+            <div class="container-fluid p-3">
+                <div class="row g-4">
+                    <div class="col-lg-8">
+                        <div class="card shadow h-100">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <span class="badge bg-primary">${data.jangka_target}</span>
+                                    ${KpiGrade.pill(capaian, status, { nama: data.judul, kind: 'target' })}
+                                </div>
+                                <div class="row text-center mb-3">
+                                    <div class="col"><small class="text-muted d-block">Target</small><h4 class="fw-bold mb-0">${target}</h4></div>
+                                    <div class="col"><small class="text-muted d-block">Realisasi</small><h1 class="fw-bold mb-0" style="color:${warna.text}">${realisasi}</h1></div>
+                                    <div class="col"><small class="text-muted d-block">Gap</small><h4 class="fw-bold text-danger mb-0">${data.is_inverse === true ? gap : `-${gap}`}</h4></div>
+                                </div>
+                                <div class="mb-1"><span class="text-muted small">Pencapaian</span> <span class="fw-bold fs-5" style="color:${warna.text}">${fmt1(capaian)}%</span></div>
+                                <div class="progress mb-3" style="height:18px;"><div class="progress-bar progress-bar-striped" style="width:${Math.min(100, capaian)}%;background:${warna.solid}"></div></div>
+                                <div class="text-muted mb-4"><i class="fas fa-calendar-days me-1"></i> Deadline: <strong>${data.tenggat_waktu}</strong></div>
+                                <div class="row g-4">
+                                    <div class="col-md-6">
+                                        <h6 class="fw-semibold text-secondary">INFORMASI KPI</h6>
+                                        <div class="small mb-1">KPI Divisi: <strong>${data.divisi_kpi || '-'}</strong></div>
+                                        <div class="small mb-1">KPI Jabatan: <strong>${data.jabatan_kpi || '-'}</strong></div>
+                                        <div class="small">Pembuat: <strong>${data.pembuat || '-'}</strong></div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <h6 class="fw-semibold text-secondary">KARYAWAN</h6>
+                                        <div style="overflow-y:auto;max-height:140px;">${contents.karyawanHtml}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-lg-4">
+                        <div class="card shadow h-100 border-0 rounded-4">
+                            <div class="card-body d-flex flex-column">${contents.pieChart}</div>
+                        </div>
+                    </div>
+                </div>
+                ${contents.trafikSales}
+                ${contents.kontribusiSales}
+                ${contents.statisticChart}
+                ${contents.kalenderInstruktur}
+            </div>`;
+
+        bodyDetail().innerHTML = kerangkaModal(`${data.judul} · ${karyawanAktif.nama}`, isi, true);
+        setTimeout(() => KpiDetail.afterRender(data, 'personal', contents), 50);
+    }
+
+    document.getElementById('bodyContentDetailTarget').addEventListener('click', (e) => {
+        const item = e.target.closest('.ov-target');
+        if (item) return tampilDetailTarget(item.dataset.id);
+
+        if (e.target.closest('.ov-back')) {
+            nomorPermintaan++;
+            tampilDaftarTarget();
+        }
+    });
+
+    document.getElementById('detailTargetModal').addEventListener('hidden.bs.modal', () => {
+        nomorPermintaan++;
+        bodyDetail().innerHTML = '';
+    });
+    
     function handleEmpExport(type, id, tahun) {
         exportCtx = { type, id, tahun };
         document.getElementById('filterTahun').value = tahun;
@@ -475,6 +703,13 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
             return;
         }
 
+        const detailBtn = e.target.closest('.emp-detail-btn');
+        if (detailBtn) {
+            const nama = detailBtn.closest('.emp-card').querySelector('.emp-name').textContent;
+            openDetailKaryawan(detailBtn.dataset.id, nama);
+            return;
+        }
+
         const empExport = e.target.closest('.btn-export-emp');
         if (empExport) {
             e.preventDefault();
@@ -498,10 +733,6 @@ const fmt1 = (v) => (Number(v) || 0).toFixed(1);
 
     initYearOptions();
 
-    const divisiSelect = document.getElementById('selectDivisi');
-    if (divisiSelect && window.KPI_CONFIG.userDivisi) {
-        divisiSelect.value = window.KPI_CONFIG.userDivisi;
-    }
-
+    ensureDivisi(window.KPI_CONFIG.userDivisi);
     loadData();
 })();

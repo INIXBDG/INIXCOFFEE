@@ -31,6 +31,7 @@ class OfficeBoyKPIService
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
         $feedbacks = Nilaifeedback::select('P3', 'P5', 'P7')
+            ->has('rkm')
             ->whereBetween('created_at', [$start, $end])
             ->get();
 
@@ -43,12 +44,15 @@ class OfficeBoyKPIService
         $respondenPuas = 0;
 
         foreach ($feedbacks as $fb) {
-            $jumlah = 0.0;
+            $ratings = [];
             foreach ($kunciAspek as $k) {
-                $jumlah += (float) ($fb->{$k} ?? 0);
+                $val = $fb->{$k};
+                if (!is_null($val) && $val !== '' && is_numeric($val)) {
+                    $ratings[] = (float) $val;
+                }
             }
 
-            $avg = min(4, max(1, $jumlah / count($kunciAspek)));
+            $avg = !empty($ratings) ? (array_sum($ratings) / count($ratings)) : 0.0;
             $totalResponden++;
 
             if ($avg >= 3.5) {
@@ -78,6 +82,7 @@ class OfficeBoyKPIService
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
         $feedbacks = Nilaifeedback::with(['rkm.materi', 'rkm.perusahaan'])
+            ->has('rkm')
             ->whereBetween('created_at', [$start, $end])
             ->get();
 
@@ -96,9 +101,9 @@ class OfficeBoyKPIService
         $respondenPuas = 0;
         $jumlahAvg = 0.0;
         $monthlyData = [];
-        $dailyBreakdownPerMonth = [];
+        $dailyDataRaw = [];
         $monthlyProgress = [];
-        $dailyProgressPerMonth = [];
+        $dailyProgressRaw = [];
         $perBulanSesi = [];
         $perKelas = [];
         $dataPerBulan = [];
@@ -109,19 +114,22 @@ class OfficeBoyKPIService
 
         foreach ($feedbacks as $fb) {
             $nilai = [];
+            $ratings = [];
             $kosongBaris = 0;
 
             foreach ($kunciAspek as $k) {
                 $raw = $fb->{$k};
-                $v = (float) ($raw ?? 0);
+                $isFilled = $raw !== null && $raw !== '' && is_numeric($raw);
+                $v = $isFilled ? (float) $raw : 0.0;
                 $nilai[] = $v;
 
-                if ($raw === null || $raw === '' || $v <= 0) {
+                if (!$isFilled || $v <= 0) {
                     ++$aspek[$k]['kosong'];
                     ++$kosongBaris;
                     continue;
                 }
 
+                $ratings[] = $v;
                 ++$aspek[$k]['dijawab'];
                 $aspek[$k]['jumlah'] += $v;
                 if ($v >= 3) {
@@ -138,7 +146,7 @@ class OfficeBoyKPIService
                 ++$sebagianKosong;
             }
 
-            $avg = min(4, max(1, array_sum($nilai) / count($kunciAspek)));
+            $avg = !empty($ratings) ? (array_sum($ratings) / count($ratings)) : 0.0;
             $puasBaris = $avg >= $batas ? 1 : 0;
             $pct = round($avg * 25, 1);
 
@@ -152,8 +160,8 @@ class OfficeBoyKPIService
 
             $monthlyData[$monthKey][] = $avg;
             $monthlyProgress[$monthKey][] = $pct;
-            $dailyBreakdownPerMonth[$monthKey][$dayKey] = $avg;
-            $dailyProgressPerMonth[$monthKey][$dayKey] = $pct;
+            $dailyDataRaw[$monthKey][$dayKey][] = $avg;
+            $dailyProgressRaw[$monthKey][$dayKey][] = $pct;
 
             $perBulanSesi[$monthKey] = [
                 'total' => ($perBulanSesi[$monthKey]['total'] ?? 0) + 1,
@@ -162,32 +170,48 @@ class OfficeBoyKPIService
             ];
 
             $materi = $fb->rkm?->materi?->nama_materi;
+            $perusahaanNama = $fb->rkm?->perusahaan?->nama_perusahaan ?? '-';
             $tanggalKelas = $fb->rkm?->tanggal_awal ? Carbon::parse($fb->rkm->tanggal_awal)->format('Y-m-d') : null;
+            $tanggalSelesai = $fb->rkm?->tanggal_akhir ? Carbon::parse($fb->rkm->tanggal_akhir)->format('Y-m-d') : null;
 
             if (!$materi || !$tanggalKelas) {
                 ++$tanpaKelas;
                 $kunciKelas = '__tanpa__';
                 $materi = 'Tanpa data kelas';
                 $tanggalKelas = null;
+                $tanggalSelesai = null;
             } else {
                 $kunciKelas = $materi.'|'.$tanggalKelas;
             }
 
-            $perKelas[$kunciKelas] = [
-                'materi' => $materi,
-                'tanggal' => $tanggalKelas,
-                'total' => ($perKelas[$kunciKelas]['total'] ?? 0) + 1,
-                'puas' => ($perKelas[$kunciKelas]['puas'] ?? 0) + $puasBaris,
-                'jumlah' => ($perKelas[$kunciKelas]['jumlah'] ?? 0) + $avg,
-            ];
+            if (!isset($perKelas[$kunciKelas])) {
+                $perKelas[$kunciKelas] = [
+                    'materi' => $materi,
+                    'perusahaan' => $perusahaanNama,
+                    'tanggal' => $tanggalKelas,
+                    'tanggal_akhir' => $tanggalSelesai,
+                    'total' => 0,
+                    'puas' => 0,
+                    'jumlah' => 0.0,
+                ];
+            } elseif ($perusahaanNama !== '-' && !str_contains($perKelas[$kunciKelas]['perusahaan'], $perusahaanNama)) {
+                $perKelas[$kunciKelas]['perusahaan'] = $perKelas[$kunciKelas]['perusahaan'] === '-'
+                    ? $perusahaanNama
+                    : $perKelas[$kunciKelas]['perusahaan'].' | '.$perusahaanNama;
+            }
+
+            $perKelas[$kunciKelas]['total']++;
+            $perKelas[$kunciKelas]['puas'] += $puasBaris;
+            $perKelas[$kunciKelas]['jumlah'] += $avg;
 
             $dataPerBulan[$monthKey][] = [
                 'tanggal' => $dayKey,
                 'materi' => $materi,
-                'perusahaan' => $fb->rkm?->perusahaan?->nama_perusahaan,
+                'perusahaan' => $perusahaanNama,
                 'tanggal_kelas' => $tanggalKelas,
+                'tanggal_akhir' => $tanggalSelesai,
                 'nilai' => $nilai,
-                'rata' => round($avg, 2),
+                'rata' => round($avg, 1),
                 'puas' => (bool) $puasBaris,
                 'kesan' => $fb->U1,
                 'saran' => $fb->U2,
@@ -203,9 +227,24 @@ class OfficeBoyKPIService
 
         $monthlyAverages = [];
         $monthlyProgressAverages = [];
+        $dailyBreakdownPerMonth = [];
+        $dailyProgressPerMonth = [];
+
         foreach ($monthlyData as $month => $dailyVals) {
             $monthlyAverages[$month] = round(array_sum($dailyVals) / count($dailyVals), 1);
             $monthlyProgressAverages[$month] = round(array_sum($monthlyProgress[$month]) / count($monthlyProgress[$month]), 1);
+        }
+
+        foreach ($dailyDataRaw as $month => $days) {
+            foreach ($days as $day => $vals) {
+                $dailyBreakdownPerMonth[$month][$day] = round(array_sum($vals) / count($vals), 1);
+            }
+        }
+
+        foreach ($dailyProgressRaw as $month => $days) {
+            foreach ($days as $day => $vals) {
+                $dailyProgressPerMonth[$month][$day] = round(array_sum($vals) / count($vals), 1);
+            }
         }
 
         ksort($monthlyAverages);
@@ -216,7 +255,7 @@ class OfficeBoyKPIService
 
         $perBulanOut = [];
         foreach ($perBulanSesi as $bulan => $v) {
-            $perBulanOut[$bulan] = ['total' => $v['total'], 'puas' => $v['puas'], 'avg' => round($v['jumlah'] / $v['total'], 2)];
+            $perBulanOut[$bulan] = ['total' => $v['total'], 'puas' => $v['puas'], 'avg' => round($v['jumlah'] / $v['total'], 1)];
         }
 
         $aspekOut = array_values(array_map(fn ($x) => [
@@ -224,25 +263,28 @@ class OfficeBoyKPIService
             'dijawab' => $x['dijawab'],
             'baik' => $x['baik'],
             'kosong' => $x['kosong'],
-            'rata' => $x['dijawab'] > 0 ? round($x['jumlah'] / $x['dijawab'], 2) : 0,
+            'rata' => $x['dijawab'] > 0 ? round($x['jumlah'] / $x['dijawab'], 1) : 0,
         ], $aspek));
 
-        $pertanyaan = Feedback::where('kategori_feedback', 'Fasilitas Laboratium')
+        $pertanyaanPelayanan = Feedback::where('kategori_feedback', 'Pelayanan')
             ->orderBy('id')
             ->get()
             ->values();
 
         foreach ($aspekOut as $i => $x) {
-            $aspekOut[$i]['label'] = $pertanyaan[$i]->pertanyaan ?? 'Aspek ' . $x['kunci'];
+            $idxPertanyaan = (int) substr($x['kunci'], 1) - 1;
+            $aspekOut[$i]['label'] = $pertanyaanPelayanan[$idxPertanyaan]->pertanyaan ?? 'Aspek ' . $x['kunci'];
         }
 
         $kelasList = collect($perKelas)
             ->map(fn ($v) => [
                 'materi' => $v['materi'],
+                'perusahaan' => $v['perusahaan'],
                 'tanggal' => $v['tanggal'],
+                'tanggal_akhir' => $v['tanggal_akhir'],
                 'total' => $v['total'],
                 'puas' => $v['puas'],
-                'avg' => round($v['jumlah'] / $v['total'], 2),
+                'avg' => round($v['jumlah'] / $v['total'], 1),
             ])
             ->sortBy('avg')
             ->values();
@@ -263,7 +305,7 @@ class OfficeBoyKPIService
                 'progress' => $progress,
                 'total' => $totalResponden,
                 'puas' => $respondenPuas,
-                'rata_skor' => round($jumlahAvg / $totalResponden, 2),
+                'rata_skor' => round($jumlahAvg / $totalResponden, 1),
                 'kurang_puas' => $kurang,
                 'aspek' => $aspekOut,
                 'per_bulan' => $perBulanOut,
@@ -271,7 +313,7 @@ class OfficeBoyKPIService
                 'per_kelas' => $kelasList->take(300)->all(),
                 'total_kelas' => $kelasList->count(),
                 'kontrol' => [
-                    ['kunci' => 'total_db', 'a' => $totalResponden, 'b' => Nilaifeedback::whereBetween('created_at', [$start, $end])->count()],
+                    ['kunci' => 'total_db', 'a' => $totalResponden, 'b' => Nilaifeedback::has('rkm')->whereBetween('created_at', [$start, $end])->count()],
                     ['kunci' => 'total_bulan', 'a' => $totalResponden, 'b' => $totalBulan],
                     ['kunci' => 'total_kelas', 'a' => $totalResponden, 'b' => array_sum(array_column($perKelas, 'total'))],
                     ['kunci' => 'puas_bulan', 'a' => $respondenPuas, 'b' => $puasBulan],

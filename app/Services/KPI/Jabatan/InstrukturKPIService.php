@@ -46,39 +46,44 @@ class InstrukturKPIService
 
         $liburNasional = HariLibur::pluck('tanggal')->map(fn($t) => Carbon::parse($t)->toDateString())->toArray();
 
-        $hariKerjaPeriode = 0;
-        for ($date = $startDate->copy(); $date->lte($endDate); $date->addDay()) {
-            if (!$date->isWeekend() && !in_array($date->toDateString(), $liburNasional)) {
-                ++$hariKerjaPeriode;
-            }
-        }
-
-        $targetJamPerOrang = $hariKerjaPeriode * $jamKerjaPerHari;
-        $totalJamMengajar = 0;
+        $query = karyawan::select('id', 'kode_karyawan', 'awal_probation', 'awal_kontrak');
 
         if ($personId !== null) {
-            $instrukturList = karyawan::select('id', 'kode_karyawan')->where('id', $personId)->get();
+            $query->where('id', $personId);
         } else {
-            $instrukturList = karyawan::select('id', 'kode_karyawan')->where('status_aktif', '1')->whereNot('jabatan', 'Outsource')->where('kode_karyawan', 'NOT LIKE', 'OL%')->whereNot('jabatan', 'Pilih Jabatan')->whereNotNull('nip')->whereNot('divisi', 'Direksi')->where('jabatan', 'instruktur')->get();
+            $query->where('status_aktif', '1')->whereNot('jabatan', 'Outsource')->where('kode_karyawan', 'NOT LIKE', 'OL%')->whereNot('jabatan', 'Pilih Jabatan')->whereNotNull('nip')->whereNot('divisi', 'Direksi')->where('jabatan', 'instruktur');
         }
 
-        foreach ($instrukturList as $instruktur) {
+        $totalJamMengajar = 0;
+        $totalTargetJam = 0;
+
+        foreach ($query->get() as $instruktur) {
             $kode = $instruktur->kode_karyawan;
             $idInstruktur = $instruktur->id;
+            $tanggalMasuk = $instruktur->awal_probation ?: $instruktur->awal_kontrak;
+            $mulai = $tanggalMasuk ? Carbon::parse($tanggalMasuk)->startOfDay()->max($startDate) : $startDate->copy();
+
+            if ($mulai->gt($endDate)) {
+                continue;
+            }
+
+            for ($date = $mulai->copy(); $date->lte($endDate); $date->addDay()) {
+                if (!$date->isWeekend() && !in_array($date->toDateString(), $liburNasional)) {
+                    $totalTargetJam += $jamKerjaPerHari;
+                }
+            }
 
             $activityDates = ActivityInstruktur::whereNull('id_rkm')
-                ->whereBetween('activity_date', [$startDate, $endDate])
+                ->whereBetween('activity_date', [$mulai, $endDate])
                 ->whereHas('user', function ($q) use ($idInstruktur) {
                     $q->where('user_id', $idInstruktur);
                 })
-                ->select('activity_date')
                 ->pluck('activity_date')
                 ->map(fn($date) => Carbon::parse($date)->toDateString())
-                ->unique()
                 ->toArray();
 
             $rkms = RKM::where('tanggal_awal', '<=', $endDate)
-                ->where('tanggal_akhir', '>=', $startDate)
+                ->where('tanggal_akhir', '>=', $mulai)
                 ->where(function ($q) use ($kode) {
                     $q->where('instruktur_key', $kode)->orWhere('instruktur_key2', $kode)->orWhere('asisten_key', $kode);
                 })
@@ -89,8 +94,7 @@ class InstrukturKPIService
             foreach ($rkms as $rkm) {
                 $rkmStart = Carbon::parse($rkm->tanggal_awal);
                 $rkmEnd = Carbon::parse($rkm->tanggal_akhir);
-
-                $effectiveStart = $rkmStart->greaterThan($startDate) ? $rkmStart : $startDate;
+                $effectiveStart = $rkmStart->greaterThan($mulai) ? $rkmStart : $mulai;
                 $effectiveEnd = $rkmEnd->lessThan($endDate) ? $rkmEnd : $endDate;
 
                 for ($date = $effectiveStart->copy(); $date->lte($effectiveEnd); $date->addDay()) {
@@ -98,16 +102,13 @@ class InstrukturKPIService
                 }
             }
 
-            $allWorkingDays = array_unique(array_merge($activityDates, $rkmDates));
+            $cutis = pengajuancuti::where('id_karyawan', $idInstruktur)->where('tanggal_awal', '<=', $endDate)->where('tanggal_akhir', '>=', $mulai)->select('tanggal_awal', 'tanggal_akhir')->get();
+
             $cutiDates = [];
-
-            $cutis = pengajuancuti::where('id_karyawan', $instruktur->id)->where('tanggal_awal', '<=', $endDate)->where('tanggal_akhir', '>=', $startDate)->select('tanggal_awal', 'tanggal_akhir')->get();
-
             foreach ($cutis as $cuti) {
                 $cutiStart = Carbon::parse($cuti->tanggal_awal);
                 $cutiEnd = Carbon::parse($cuti->tanggal_akhir);
-
-                $effectiveStart = $cutiStart->greaterThan($startDate) ? $cutiStart : $startDate;
+                $effectiveStart = $cutiStart->greaterThan($mulai) ? $cutiStart : $mulai;
                 $effectiveEnd = $cutiEnd->lessThan($endDate) ? $cutiEnd : $endDate;
 
                 for ($date = $effectiveStart->copy(); $date->lte($effectiveEnd); $date->addDay()) {
@@ -115,24 +116,15 @@ class InstrukturKPIService
                 }
             }
 
-            $cutiDates = array_unique($cutiDates);
-            $allWorkingDays = array_diff($allWorkingDays, $cutiDates);
-
+            $allWorkingDays = array_diff(array_unique(array_merge($activityDates, $rkmDates)), $cutiDates);
             $totalJamMengajar += count($allWorkingDays) * $jamKerjaPerHari;
         }
 
-        $jumlahInstruktur = $instrukturList->count();
-        $avgFactor = $personId !== null || $jumlahInstruktur == 0 ? 1 : $jumlahInstruktur;
-        $totalJamMengajarRataRata = $totalJamMengajar / $avgFactor;
-        $targetJam = $targetJamPerOrang;
-
-        if ($targetJam <= 0) {
+        if ($totalTargetJam <= 0) {
             return 0.0;
         }
 
-        $persentase = ($totalJamMengajarRataRata / $targetJam) * 100;
-
-        return round($persentase, 2);
+        return round(($totalJamMengajar / $totalTargetJam) * 100, 2);
     }
 
     public function calculatePresentaseKinerjaInstrukturDetail($itemDetail, $personId)
@@ -176,16 +168,9 @@ class InstrukturKPIService
             ->toArray();
 
         $liburNasional = array_keys($hariLiburNasionalList);
-        $hariKerjaPeriode = 0;
-
-        for ($date = $startDate->copy(); $date->lte($endDate); $date->addDay()) {
-            if (!$date->isWeekend() && !in_array($date->toDateString(), $liburNasional)) {
-                ++$hariKerjaPeriode;
-            }
-        }
-
-        $targetJamPerOrang = $hariKerjaPeriode * $jamKerjaPerHari;
         $totalJamMengajar = 0;
+        $totalTargetJam = 0;
+        $totalHariKerja = 0;
         $dailyValues = [];
         $instrukturDetails = [];
         $analisisPerInstruktur = [];
@@ -194,18 +179,42 @@ class InstrukturKPIService
         $totalHariCuti = 0;
         $totalHariAktifAll = 0;
 
+        $query = karyawan::select('id', 'kode_karyawan', 'nama_lengkap', 'jabatan', 'awal_probation', 'awal_kontrak');
+
         if ($personId !== null) {
-            $instrukturList = karyawan::select('id', 'kode_karyawan', 'nama_lengkap', 'jabatan')->where('id', $personId)->get();
+            $query->where('id', $personId);
         } else {
-            $instrukturList = karyawan::select('id', 'kode_karyawan', 'nama_lengkap', 'jabatan')->where('status_aktif', '1')->whereNot('jabatan', 'Outsource')->where('kode_karyawan', 'NOT LIKE', 'OL%')->whereNot('jabatan', 'Pilih Jabatan')->whereNotNull('nip')->whereNot('divisi', 'Direksi')->where('jabatan', 'instruktur')->get();
+            $query->where('status_aktif', '1')->whereNot('jabatan', 'Outsource')->where('kode_karyawan', 'NOT LIKE', 'OL%')->whereNot('jabatan', 'Pilih Jabatan')->whereNotNull('nip')->whereNot('divisi', 'Direksi')->where('jabatan', 'instruktur');
         }
+
+        $instrukturList = $query
+            ->get()
+            ->filter(function ($k) use ($endDate) {
+                $masuk = $k->awal_probation ?: $k->awal_kontrak;
+
+                return !$masuk || Carbon::parse($masuk)->startOfDay()->lte($endDate);
+            })
+            ->values();
 
         foreach ($instrukturList as $instruktur) {
             $kode = $instruktur->kode_karyawan;
             $idInstruktur = $instruktur->id;
+            $tanggalMasuk = $instruktur->awal_probation ?: $instruktur->awal_kontrak;
+            $mulai = $tanggalMasuk ? Carbon::parse($tanggalMasuk)->startOfDay()->max($startDate) : $startDate->copy();
+            $hariKerjaInstruktur = 0;
+
+            for ($date = $mulai->copy(); $date->lte($endDate); $date->addDay()) {
+                if (!$date->isWeekend() && !in_array($date->toDateString(), $liburNasional)) {
+                    ++$hariKerjaInstruktur;
+                }
+            }
+
+            $targetJamInstruktur = $hariKerjaInstruktur * $jamKerjaPerHari;
+            $totalHariKerja += $hariKerjaInstruktur;
+            $totalTargetJam += $targetJamInstruktur;
 
             $activityDates = ActivityInstruktur::whereNull('id_rkm')
-                ->whereBetween('activity_date', [$startDate, $endDate])
+                ->whereBetween('activity_date', [$mulai, $endDate])
                 ->whereHas('user', function ($q) use ($idInstruktur) {
                     $q->where('user_id', $idInstruktur);
                 })
@@ -216,7 +225,7 @@ class InstrukturKPIService
                 ->toArray();
 
             $rkms = RKM::where('tanggal_awal', '<=', $endDate)
-                ->where('tanggal_akhir', '>=', $startDate)
+                ->where('tanggal_akhir', '>=', $mulai)
                 ->where(function ($q) use ($kode) {
                     $q->where('instruktur_key', $kode)->orWhere('instruktur_key2', $kode)->orWhere('asisten_key', $kode);
                 })
@@ -228,7 +237,7 @@ class InstrukturKPIService
                 $rkmStart = Carbon::parse($rkm->tanggal_awal);
                 $rkmEnd = Carbon::parse($rkm->tanggal_akhir);
 
-                $effectiveStart = $rkmStart->greaterThan($startDate) ? $rkmStart : $startDate;
+                $effectiveStart = $rkmStart->greaterThan($mulai) ? $rkmStart : $mulai;
                 $effectiveEnd = $rkmEnd->lessThan($endDate) ? $rkmEnd : $endDate;
 
                 for ($date = $effectiveStart->copy(); $date->lte($effectiveEnd); $date->addDay()) {
@@ -241,13 +250,13 @@ class InstrukturKPIService
             $cutiDates = [];
             $cutiDetailList = [];
 
-            $cutis = pengajuancuti::where('id_karyawan', $instruktur->id)->where('tanggal_awal', '<=', $endDate)->where('tanggal_akhir', '>=', $startDate)->select('tanggal_awal', 'tanggal_akhir', 'alasan', 'tipe')->get();
+            $cutis = pengajuancuti::where('id_karyawan', $instruktur->id)->where('tanggal_awal', '<=', $endDate)->where('tanggal_akhir', '>=', $mulai)->select('tanggal_awal', 'tanggal_akhir', 'alasan', 'tipe')->get();
 
             foreach ($cutis as $cuti) {
                 $cutiStart = Carbon::parse($cuti->tanggal_awal);
                 $cutiEnd = Carbon::parse($cuti->tanggal_akhir);
 
-                $effectiveStart = $cutiStart->greaterThan($startDate) ? $cutiStart : $startDate;
+                $effectiveStart = $cutiStart->greaterThan($mulai) ? $cutiStart : $mulai;
                 $effectiveEnd = $cutiEnd->lessThan($endDate) ? $cutiEnd : $endDate;
 
                 for ($date = $effectiveStart->copy(); $date->lte($effectiveEnd); $date->addDay()) {
@@ -261,6 +270,7 @@ class InstrukturKPIService
                     ];
                 }
             }
+
             $cutiDates = array_values(array_unique($cutiDates));
             $allWorkingDays = array_values(array_diff($allWorkingDays, $cutiDates));
 
@@ -271,7 +281,7 @@ class InstrukturKPIService
             $hariRkmCount = count($rkmEff);
             $hariNonRkmCount = count($nonRkmEff);
             $hariCutiCount = count($cutiDates);
-            $hariKosongCount = max(0, $hariKerjaPeriode - $hariAktifCount - $hariCutiCount);
+            $hariKosongCount = max(0, $hariKerjaInstruktur - $hariAktifCount - $hariCutiCount);
 
             $totalHariAktifAll += $hariAktifCount;
             $totalHariRkm += $hariRkmCount;
@@ -285,11 +295,11 @@ class InstrukturKPIService
                 $dailyValues[$dateStr] = ($dailyValues[$dateStr] ?? 0) + $jamKerjaPerHari;
             }
 
-            $persentaseInstruktur = $targetJamPerOrang > 0 ? round(($jamAktifInstruktur / $targetJamPerOrang) * 100, 1) : 0;
+            $persentaseInstruktur = $targetJamInstruktur > 0 ? round(($jamAktifInstruktur / $targetJamInstruktur) * 100, 1) : 0;
 
             $daftarLiburPerInstruktur = [];
             foreach ($hariLiburNasionalList as $tgl => $ket) {
-                if (Carbon::parse($tgl)->between($startDate, $endDate)) {
+                if (Carbon::parse($tgl)->between($mulai, $endDate)) {
                     $daftarLiburPerInstruktur[$tgl] = $ket;
                 }
             }
@@ -300,7 +310,10 @@ class InstrukturKPIService
                 $month = $date->format('Y-m');
                 $day = $date->day;
 
-                if ($date->isWeekend()) {
+                if ($date->lt($mulai)) {
+                    $status = 'empty';
+                    $keterangan = 'Belum bergabung';
+                } elseif ($date->isWeekend()) {
                     $status = 'weekend';
                     $keterangan = $date->isSaturday() ? 'Sabtu' : 'Minggu';
                 } elseif (isset($hariLiburNasionalList[$dateStr])) {
@@ -329,7 +342,7 @@ class InstrukturKPIService
                 'nama' => $instruktur->nama_lengkap ?? '-',
                 'kode_karyawan' => $kode,
                 'jabatan' => $instruktur->jabatan ?? '-',
-                'target_jam' => $targetJamPerOrang,
+                'target_jam' => $targetJamInstruktur,
                 'jam_aktif' => $jamAktifInstruktur,
                 'persentase' => $persentaseInstruktur,
                 'total_hari_kerja' => $hariAktifCount,
@@ -349,7 +362,7 @@ class InstrukturKPIService
                 'hari_cuti' => $hariCutiCount,
                 'hari_kosong' => $hariKosongCount,
                 'jam_aktif' => $jamAktifInstruktur,
-                'target_jam' => $targetJamPerOrang,
+                'target_jam' => $targetJamInstruktur,
                 'persentase' => $persentaseInstruktur,
             ];
         }
@@ -357,7 +370,9 @@ class InstrukturKPIService
         $jumlahInstruktur = $instrukturList->count();
         $avgFactor = $personId !== null || $jumlahInstruktur == 0 ? 1 : $jumlahInstruktur;
         $totalJamMengajarRataRata = $totalJamMengajar / $avgFactor;
-        $targetJam = $targetJamPerOrang;
+        $targetJam = $jumlahInstruktur > 0 ? round($totalTargetJam / $jumlahInstruktur, 1) : 0;
+        $targetJamPerOrang = $targetJam;
+        $hariKerjaPeriode = $jumlahInstruktur > 0 ? round($totalHariKerja / $jumlahInstruktur, 1) : 0;
 
         if ($targetJam <= 0) {
             return $emptyResponse;
@@ -384,12 +399,12 @@ class InstrukturKPIService
         }
 
         foreach ($monthly as $month => $totalJam) {
-            $monthlyProgress[$month] = $targetJam > 0 ? round(($totalJam / $targetJam) * 100, 1) : 0;
+            $monthlyProgress[$month] = round(($totalJam / $targetJam) * 100, 1);
         }
 
         foreach ($dailyPerMonth as $month => $days) {
             foreach ($days as $d => $val) {
-                $dailyProgress[$month][$d] = $targetJam > 0 ? round(($val / $targetJam) * 100, 1) : 0;
+                $dailyProgress[$month][$d] = round(($val / $targetJam) * 100, 1);
             }
         }
 
@@ -410,10 +425,10 @@ class InstrukturKPIService
             ];
         }
 
-        $rataHariRkm = $avgFactor > 0 ? round($totalHariRkm / $avgFactor, 1) : 0;
-        $rataHariNonRkm = $avgFactor > 0 ? round($totalHariNonRkm / $avgFactor, 1) : 0;
-        $rataHariCuti = $avgFactor > 0 ? round($totalHariCuti / $avgFactor, 1) : 0;
-        $rataHariAktif = $avgFactor > 0 ? round($totalHariAktifAll / $avgFactor, 1) : 0;
+        $rataHariRkm = round($totalHariRkm / $avgFactor, 1);
+        $rataHariNonRkm = round($totalHariNonRkm / $avgFactor, 1);
+        $rataHariCuti = round($totalHariCuti / $avgFactor, 1);
+        $rataHariAktif = round($totalHariAktifAll / $avgFactor, 1);
         $rataHariKosong = max(0, round($hariKerjaPeriode - $rataHariAktif - $rataHariCuti, 1));
         $instrukturRendah = count(array_filter($analisisPerInstruktur, fn($r) => $r['persentase'] < $nilaiTarget));
 
@@ -484,6 +499,315 @@ class InstrukturKPIService
         ];
     }
 
+    public function calculateKepuasanPesertaPelatihan($item, $personId)
+    {
+        return $this->calculateKepuasanPesertaPelatihanDetail($item, $personId)['progress'] ?? 0;
+    }
+
+    public function calculateKepuasanPesertaPelatihanDetail($itemDetail, $personId)
+    {
+        $detail = $itemDetail->detailTargetKPI->first();
+
+        if (!$detail || !is_numeric($detail->detail_jangka)) {
+            return $this->getDefaultDetailResponse();
+        }
+
+        $nilaiTarget = is_numeric($detail->nilai_target) ? (float) $detail->nilai_target : 0.0;
+        $tahun = (int) $detail->detail_jangka;
+
+        if ($tahun < 2000 || $tahun > now()->year + 5) {
+            return $this->getDefaultDetailResponse();
+        }
+
+        $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
+        $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
+
+        $allScores = [];
+        $scoreDatePairs = [];
+        $namaIndikator = $this->getNamaIndikatorInstruktur();
+        $indikatorStats = [];
+        for ($idx = 1; $idx <= 8; ++$idx) {
+            $indikatorStats['I' . $idx] = [
+                'kode' => 'I' . $idx,
+                'nama' => $namaIndikator['I' . $idx],
+                'sum' => 0.0,
+                'n' => 0,
+                'puas' => 0,
+            ];
+        }
+        $sebaran = ['< 2.5' => 0, '2.5 - 2.99' => 0, '3.0 - 3.49' => 0, '3.5 - 3.99' => 0, '4.0' => 0];
+        $daftarResponden = [];
+        $dilewatiKosong = 0;
+        $kode = null;
+
+        if ($personId !== null) {
+            $kode = karyawan::where('id', $personId)->value('kode_karyawan');
+
+            if (!$kode) {
+                return $this->getDefaultDetailResponse();
+            }
+        }
+
+$feedbacks = Nilaifeedback::with(['rkm.perusahaan'])
+            ->has('rkm')
+            ->whereBetween('created_at', [$start, $end])
+            ->when($kode, function ($q) use ($kode) {
+                $q->whereHas('rkm', fn($r) => $r->where('instruktur_key', $kode));
+            })
+            ->get();
+
+        $namaMateriMap = $this->getNamaMateriMap($feedbacks->pluck('id_rkm')->unique()->values()->all());
+        $namaKaryawan = karyawan::pluck('nama_lengkap', 'kode_karyawan');
+        $rekap = [];
+
+        foreach ($feedbacks as $fb) {
+            $rkm = $fb->rkm;
+            if (!$rkm) {
+                ++$dilewatiKosong;
+                continue;
+            }
+
+            $kodeRkm = $rkm->instruktur_key;
+            if ($kode && $kodeRkm !== $kode) {
+                ++$dilewatiKosong;
+                continue;
+            }
+
+            $nilai = [];
+            $ratings = [];
+            for ($i = 1; $i <= 8; ++$i) {
+                $val = $fb->{'I' . $i};
+                $nilai['I' . $i] = $val;
+                if (!is_null($val) && $val !== '' && is_numeric($val)) {
+                    $ratings[] = (float) $val;
+                }
+            }
+
+            if (empty($ratings)) {
+                ++$dilewatiKosong;
+                continue;
+            }
+
+            $skor = array_sum($ratings) / count($ratings);
+            $tglStr = Carbon::parse($rkm->tanggal_awal)->format('Y-m-d');
+            $tglAkhirStr = $rkm->tanggal_akhir ? Carbon::parse($rkm->tanggal_akhir)->format('Y-m-d') : null;
+            $materi = $namaMateriMap[$fb->id_rkm] ?? '-';
+            $namaPengajar = $kodeRkm ? ($namaKaryawan[$kodeRkm] ?? $kodeRkm) : '-';
+
+            foreach ($nilai as $k => $val) {
+                if (!is_null($val) && $val !== '' && is_numeric($val)) {
+                    $numVal = (float) $val;
+                    $indikatorStats[$k]['sum'] += $numVal;
+                    $indikatorStats[$k]['n']++;
+                    if ($numVal >= 3.5) {
+                        $indikatorStats[$k]['puas']++;
+                    }
+                }
+            }
+
+            if (!$kode && $kodeRkm) {
+                $rekap[$kodeRkm][] = [
+                    'id_rkm' => $fb->id_rkm,
+                    'id_regist' => $fb->id_regist,
+                    'nama_materi' => $materi,
+                    'perusahaan' => $rkm->perusahaan?->nama_perusahaan ?? '-',
+                    'tanggal_awal' => $tglStr,
+                    'tanggal_akhir' => $tglAkhirStr,
+                    'peran' => 'Instruktur',
+                    'email' => $fb->email,
+                    'nilai' => $nilai,
+                    'skor' => round($skor, 1),
+                    'pengalaman' => $fb->U1 ?? '-',
+                    'saran' => $fb->U2 ?? '-',
+                ];
+            }
+
+            $allScores[] = $skor;
+            $scoreDatePairs[] = ['score' => $skor, 'date' => $tglStr];
+
+            $bucket = $skor >= 4.0 ? '4.0' : ($skor >= 3.5 ? '3.5 - 3.99' : ($skor >= 3.0 ? '3.0 - 3.49' : ($skor >= 2.5 ? '2.5 - 2.99' : '< 2.5')));
+            $sebaran[$bucket]++;
+
+            $daftarResponden[] = [
+                'tanggal' => $tglStr,
+                'id_rkm' => $fb->id_rkm,
+                'nama_materi' => $materi,
+                'peran' => 'Instruktur',
+                'nilai' => $nilai,
+                'skor' => round($skor, 1),
+                'persen' => round(($skor / 4) * 100, 1),
+                'puas' => $skor >= 3.5,
+                'tanggal_akhir' => $tglAkhirStr,
+                'perusahaan' => $rkm->perusahaan?->nama_perusahaan ?? '-',
+                'instruktur' => $namaPengajar,
+            ];
+        }
+
+        if (empty($allScores)) {
+            return $this->getDefaultDetailResponse();
+        }
+
+        $perInstruktur = [];
+
+        foreach ($rekap as $kodeIns => $rows) {
+            $rata = array_sum(array_column($rows, 'skor')) / count($rows);
+            usort($rows, fn($a, $b) => strcmp($b['tanggal_awal'], $a['tanggal_awal']));
+
+            $perInstruktur[] = [
+                'kode' => $kodeIns,
+                'nama' => $namaKaryawan[$kodeIns] ?? $kodeIns,
+                'jumlah_feedback' => count($rows),
+                'rata_skor' => round($rata, 1),
+                'persen' => round(($rata / 4) * 100, 1),
+                'feedback' => $rows,
+                'feedback_gabungan' => $this->gabungkanFeedback($rows, ['tanggal_awal', 'nama_materi']),
+            ];
+        }
+
+        usort($perInstruktur, fn($a, $b) => strcmp($a['nama'], $b['nama']));
+
+        $totalResponden = count($allScores);
+        $respondenPuas = collect($allScores)->filter(fn($skor) => $skor >= 3.5)->count();
+        $averageScore = array_sum($allScores) / $totalResponden;
+
+        $progress = round(($averageScore / 4) * 100, 1);
+        $gapRaw = $nilaiTarget > 0 ? ($progress - $nilaiTarget) : 0;
+        $gap = rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
+        $gap = ($gap === '' || $gap === '-') ? '0' : $gap;
+
+        $monthlyProgressRaw = [];
+        $dailyProgressPerMonthRaw = [];
+
+        foreach ($scoreDatePairs as $pair) {
+            $date = Carbon::parse($pair['date']);
+            $monthKey = $date->format('Y-m');
+            $dayKey = $pair['date'];
+            $score = $pair['score'];
+
+            $monthlyProgressRaw[$monthKey][] = $score;
+            $dailyProgressPerMonthRaw[$monthKey][$dayKey][] = $score;
+        }
+
+        $monthlyAverages = [];
+        $monthlyProgress = [];
+        $perBulanRows = [];
+        foreach ($monthlyProgressRaw as $month => $vals) {
+            $avgM = array_sum($vals) / count($vals);
+            $skorM = round($avgM, 1);
+            $pctM = round(($avgM / 4) * 100, 1);
+            $monthlyAverages[$month] = $skorM;
+            $monthlyProgress[$month] = $pctM;
+            $puasM = count(array_filter($vals, fn($v) => $v >= 3.5));
+            $perBulanRows[] = [
+                'bulan' => $month,
+                'responden' => count($vals),
+                'puas' => $puasM,
+                'belum_puas' => count($vals) - $puasM,
+                'rata_skor' => $skorM,
+                'persen' => $pctM,
+            ];
+        }
+        usort($perBulanRows, fn($a, $b) => strcmp($a['bulan'], $b['bulan']));
+
+        $dailyBreakdownPerMonth = [];
+        $dailyProgressPerMonth = [];
+        foreach ($dailyProgressPerMonthRaw as $month => $days) {
+            foreach ($days as $day => $vals) {
+                $avgD = array_sum($vals) / count($vals);
+                $dailyBreakdownPerMonth[$month][$day] = round($avgD, 1);
+                $dailyProgressPerMonth[$month][$day] = round(($avgD / 4) * 100, 1);
+            }
+        }
+
+        ksort($monthlyAverages);
+        ksort($dailyBreakdownPerMonth);
+        ksort($monthlyProgress);
+        ksort($dailyProgressPerMonth);
+
+        $indikatorRows = array_values(
+            array_map(
+                fn($v) => [
+                    'kode' => $v['kode'],
+                    'nama' => $v['nama'],
+                    'terisi' => $v['n'],
+                    'rata' => $v['n'] > 0 ? round($v['sum'] / $v['n'], 1) : 0,
+                    'pct_puas' => $v['n'] > 0 ? round(($v['puas'] / $v['n']) * 100, 1) : 0,
+                ],
+                $indikatorStats,
+            ),
+        );
+        $daftarResponden = $this->gabungkanFeedback($daftarResponden, ['tanggal', 'nama_materi', 'instruktur']);
+        usort($daftarResponden, fn($a, $b) => $a['skor'] <=> $b['skor'] ?: strcmp($b['tanggal'], $a['tanggal']));
+        return [
+            'progress' => $progress,
+            'gap' => $gap,
+            'pie_chart' => ['above' => $respondenPuas, 'below' => $totalResponden - $respondenPuas],
+            'monthly_data' => $monthlyAverages,
+            'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
+            'monthly_progress' => $monthlyProgress,
+            'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'ins_kepuasan',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'progress' => $progress,
+                    'untuk_person' => $personId !== null,
+                    'total_responden' => $totalResponden,
+                    'puas' => $respondenPuas,
+                    'belum_puas' => $totalResponden - $respondenPuas,
+                    'rata_skor' => round($averageScore, 1),
+                    'sebaran' => $sebaran,
+                    'indikator' => $indikatorRows,
+                    'per_bulan' => $perBulanRows,
+                    'daftar_responden' => $daftarResponden,
+                    'per_instruktur' => $perInstruktur,
+                    'kontrol' => [['kunci' => 'total_bulan', 'a' => $totalResponden, 'b' => array_sum(array_column($perBulanRows, 'responden'))], ['kunci' => 'total_sebaran', 'a' => $totalResponden, 'b' => array_sum($sebaran)], ['kunci' => 'persen_ulang', 'a' => $progress, 'b' => round(($averageScore / 4) * 100, 1)]],
+                    'cek' => [['kunci' => 'dilewati_kosong', 'jumlah' => $dilewatiKosong], ['kunci' => 'belum_puas', 'jumlah' => $totalResponden - $respondenPuas]],
+                ],
+            ],
+        ];
+    }
+
+    private function gabungkanFeedback(array $rows, array $kunci): array
+    {
+        return collect($rows)
+            ->groupBy(fn($r) => implode('|', array_map(fn($k) => (string) ($r[$k] ?? ''), $kunci)))
+            ->map(function ($grup) {
+                $hasil = $grup->first();
+                $semuaNilai = $grup->flatMap(fn($r) => array_values($r['nilai'] ?? []))
+                    ->filter(fn($v) => !is_null($v) && $v !== '' && is_numeric($v))
+                    ->map(fn($v) => (float) $v);
+                $skor = $semuaNilai->isNotEmpty() ? ($semuaNilai->sum() / $semuaNilai->count()) : $grup->avg('skor');
+
+                $hasil['jumlah_peserta'] = $grup->count();
+                $hasil['skor'] = round($skor, 1);
+                $hasil['persen'] = round(($skor / 4) * 100, 1);
+                $hasil['puas'] = $skor >= 3.5;
+
+                foreach (['perusahaan', 'peran', 'email', 'pengalaman', 'saran'] as $field) {
+                    if (array_key_exists($field, $hasil)) {
+                        $hasil[$field] = $grup->pluck($field)
+                            ->map(fn($v) => trim((string) $v))
+                            ->reject(fn($v) => $v === '' || $v === '-')
+                            ->unique()
+                            ->implode(' | ') ?: '-';
+                    }
+                }
+
+                foreach (array_keys($hasil['nilai'] ?? []) as $k) {
+                    $rata = $grup->map(fn($r) => $r['nilai'][$k] ?? null)
+                        ->filter(fn($v) => !is_null($v) && $v !== '' && is_numeric($v))
+                        ->avg();
+                    $hasil['nilai'][$k] = $rata === null ? null : round($rata, 1);
+                }
+
+                return $hasil;
+            })
+            ->values()
+            ->all();
+    }
+
     private function getNamaIndikatorInstruktur(): array
     {
         $pertanyaan = Feedback::where('kategori_feedback', 'Instruktur')->orderBy('id')->pluck('pertanyaan')->values();
@@ -507,391 +831,6 @@ class InstrukturKPIService
             ->get(['id', 'materi_key'])
             ->mapWithKeys(fn($r) => [$r->id => $r->materi->nama_materi ?? '-'])
             ->toArray();
-    }
-
-    public function calculateKepuasanPesertaPelatihan($item, $personId)
-    {
-        $detail = $item->detailTargetKPI->first();
-        if (!$detail || !$detail->detail_jangka) {
-            Log::warning("Tidak ada detail_jangka untuk target ID: {$item->id}");
-
-            return 0;
-        }
-
-        $tahun = (int) $detail->detail_jangka;
-        if ($tahun < 2000 || $tahun > now()->year + 5) {
-            Log::warning("Tahun tidak valid: {$tahun} untuk target ID: {$item->id}");
-
-            return 0;
-        }
-
-        $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
-        $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
-        $allScores = [];
-
-        if ($personId !== null) {
-            $kodeKaryawan = karyawan::select('id', 'kode_karyawan')->where('id', $personId)->first();
-
-            if ($kodeKaryawan) {
-                $rkmList = RKM::whereYear('tanggal_awal', $tahun)
-                    ->where(function ($query) use ($kodeKaryawan) {
-                        $query->where('instruktur_key', $kodeKaryawan->kode_karyawan)->orWhere('instruktur_key2', $kodeKaryawan->kode_karyawan)->orWhere('asisten_key', $kodeKaryawan->kode_karyawan);
-                    })
-                    ->select('id', 'instruktur_key', 'instruktur_key2', 'asisten_key')
-                    ->get();
-
-                if ($rkmList->isNotEmpty()) {
-                    $rkmIds = $rkmList->pluck('id')->filter()->toArray();
-
-                    $feedbacks = Nilaifeedback::whereBetween('created_at', [$start, $end])
-                        ->whereIn('id_rkm', $rkmIds)
-                        ->select('id_rkm', 'I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b', 'I1as', 'I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as')
-                        ->get();
-
-                    foreach ($feedbacks as $fb) {
-                        $rkm = $rkmList->firstWhere('id', $fb->id_rkm);
-                        if (!$rkm) {
-                            continue;
-                        }
-
-                        $avg = 0;
-                        if ($rkm->instruktur_key == $kodeKaryawan->kode_karyawan) {
-                            $scores = [(float) ($fb->I1 ?? 0), (float) ($fb->I2 ?? 0), (float) ($fb->I3 ?? 0), (float) ($fb->I4 ?? 0), (float) ($fb->I5 ?? 0), (float) ($fb->I6 ?? 0), (float) ($fb->I7 ?? 0), (float) ($fb->I8 ?? 0)];
-                            $avg = array_sum($scores) / 8;
-                        } elseif ($rkm->instruktur_key2 == $kodeKaryawan->kode_karyawan) {
-                            $scores = [(float) ($fb->I1b ?? 0), (float) ($fb->I2b ?? 0), (float) ($fb->I3b ?? 0), (float) ($fb->I4b ?? 0), (float) ($fb->I5b ?? 0), (float) ($fb->I6b ?? 0), (float) ($fb->I7b ?? 0), (float) ($fb->I8b ?? 0)];
-                            $avg = array_sum($scores) / 8;
-                        } elseif ($rkm->asisten_key == $kodeKaryawan->kode_karyawan) {
-                            $scores = [(float) ($fb->I1as ?? 0), (float) ($fb->I2as ?? 0), (float) ($fb->I3as ?? 0), (float) ($fb->I4as ?? 0), (float) ($fb->I5as ?? 0), (float) ($fb->I6as ?? 0), (float) ($fb->I7as ?? 0), (float) ($fb->I8as ?? 0)];
-                            $avg = array_sum($scores) / 8;
-                        }
-
-                        if (array_sum($scores ?? []) <= 0) {
-                            continue;
-                        }
-
-                        $avg = min(4, max(1, $avg));
-                        $allScores[] = $avg;
-                    }
-                }
-            }
-        } else {
-            $feedbacks = Nilaifeedback::whereBetween('created_at', [$start, $end])
-                ->select('I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b')
-                ->get();
-
-            foreach ($feedbacks as $fb) {
-                $sumBase = (float) ($fb->I1 ?? 0) + (float) ($fb->I2 ?? 0) + (float) ($fb->I3 ?? 0) + (float) ($fb->I4 ?? 0) + (float) ($fb->I5 ?? 0) + (float) ($fb->I6 ?? 0) + (float) ($fb->I7 ?? 0) + (float) ($fb->I8 ?? 0);
-
-                $sumB = (float) ($fb->I1b ?? 0) + (float) ($fb->I2b ?? 0) + (float) ($fb->I3b ?? 0) + (float) ($fb->I4b ?? 0) + (float) ($fb->I5b ?? 0) + (float) ($fb->I6b ?? 0) + (float) ($fb->I7b ?? 0) + (float) ($fb->I8b ?? 0);
-
-                if ($sumB > 0) {
-                    $totalSum = $sumBase + $sumB;
-                    $totalItem = 16;
-                } else {
-                    $totalSum = $sumBase;
-                    $totalItem = 8;
-                }
-
-                if ($totalSum <= 0) {
-                    continue;
-                }
-
-                if ($totalItem > 0) {
-                    $avg = min(4, max(1, $totalSum / $totalItem));
-                    $allScores[] = $avg;
-                }
-            }
-        }
-
-        if (empty($allScores)) {
-            return 0;
-        }
-
-        $averageScore = array_sum($allScores) / count($allScores);
-
-        return round(($averageScore / 4) * 100, 1);
-    }
-
-    public function calculateKepuasanPesertaPelatihanDetail($itemDetail, $personId)
-    {
-        $detail = $itemDetail->detailTargetKPI->first();
-
-        if (!$detail || !is_numeric($detail->detail_jangka) || !is_numeric($detail->nilai_target)) {
-            return $this->getDefaultDetailResponse();
-        }
-
-        $nilaiTarget = (float) $detail->nilai_target;
-        $tahun = (int) $detail->detail_jangka;
-
-        if ($nilaiTarget <= 0 || $tahun < 2000 || $tahun > now()->year + 5) {
-            return $this->getDefaultDetailResponse();
-        }
-
-        $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
-        $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
-
-        $allScores = [];
-        $scoreDatePairs = [];
-        $namaIndikator = $this->getNamaIndikatorInstruktur();
-        $indikatorStats = [];
-        for ($idx = 1; $idx <= 8; ++$idx) {
-            $indikatorStats['I' . $idx] = [
-                'kode' => 'I' . $idx,
-                'nama' => $namaIndikator['I' . $idx],
-                'sum' => 0.0,
-                'n' => 0,
-                'puas' => 0,
-            ];
-        }
-        $sebaran = ['< 2.5' => 0, '2.5 - 2.99' => 0, '3.0 - 3.49' => 0, '3.5 - 3.99' => 0, '4.0' => 0];
-        $daftarResponden = [];
-        $dilewatiKosong = 0;
-
-        if ($personId !== null) {
-            $kodeKaryawan = karyawan::select('id', 'kode_karyawan')->where('id', $personId)->first();
-
-            if ($kodeKaryawan) {
-                $rkmList = RKM::whereYear('tanggal_awal', $tahun)
-                    ->where(function ($query) use ($kodeKaryawan) {
-                        $query->where('instruktur_key', $kodeKaryawan->kode_karyawan)->orWhere('instruktur_key2', $kodeKaryawan->kode_karyawan)->orWhere('asisten_key', $kodeKaryawan->kode_karyawan);
-                    })
-                    ->select('id', 'instruktur_key', 'instruktur_key2', 'asisten_key')
-                    ->get();
-
-                if (!$rkmList->isEmpty()) {
-                    $rkmIds = $rkmList->pluck('id')->filter()->toArray();
-                    $namaMateriMap = $this->getNamaMateriMap($rkmIds);
-
-                    $feedbacks = Nilaifeedback::whereBetween('created_at', [$start, $end])
-                        ->whereIn('id_rkm', $rkmIds)
-                        ->select('id_rkm', 'created_at', 'I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b', 'I1as', 'I2as', 'I3as', 'I4as', 'I5as', 'I6as', 'I7as', 'I8as')
-                        ->get();
-
-                    foreach ($feedbacks as $fb) {
-                        $rkm = $rkmList->firstWhere('id', $fb->id_rkm);
-                        if (!$rkm) {
-                            continue;
-                        }
-
-                        $avg = 0;
-                        $peran = '';
-                        $scores = [];
-                        if ($rkm->instruktur_key == $kodeKaryawan->kode_karyawan) {
-                            $scores = [(float) ($fb->I1 ?? 0), (float) ($fb->I2 ?? 0), (float) ($fb->I3 ?? 0), (float) ($fb->I4 ?? 0), (float) ($fb->I5 ?? 0), (float) ($fb->I6 ?? 0), (float) ($fb->I7 ?? 0), (float) ($fb->I8 ?? 0)];
-                            $avg = array_sum($scores) / 8;
-                        } elseif ($rkm->instruktur_key2 == $kodeKaryawan->kode_karyawan) {
-                            $peran = 'Instruktur 2';
-                            $scores = [(float) ($fb->I1b ?? 0), (float) ($fb->I2b ?? 0), (float) ($fb->I3b ?? 0), (float) ($fb->I4b ?? 0), (float) ($fb->I5b ?? 0), (float) ($fb->I6b ?? 0), (float) ($fb->I7b ?? 0), (float) ($fb->I8b ?? 0)];
-                            $avg = array_sum($scores) / 8;
-                        } elseif ($rkm->asisten_key == $kodeKaryawan->kode_karyawan) {
-                            $peran = 'Asisten';
-                            $scores = [(float) ($fb->I1as ?? 0), (float) ($fb->I2as ?? 0), (float) ($fb->I3as ?? 0), (float) ($fb->I4as ?? 0), (float) ($fb->I5as ?? 0), (float) ($fb->I6as ?? 0), (float) ($fb->I7as ?? 0), (float) ($fb->I8as ?? 0)];
-                            $avg = array_sum($scores) / 8;
-                        }
-
-                        if (array_sum($scores) <= 0) {
-                            ++$dilewatiKosong;
-                            continue;
-                        }
-
-                        $avg = min(4, max(1, $avg));
-                        $allScores[] = $avg;
-                        $tglStr = $fb->created_at->format('Y-m-d');
-                        $scoreDatePairs[] = ['score' => $avg, 'date' => $tglStr];
-
-                        foreach ($scores as $idx => $val) {
-                            $k = 'I' . ($idx + 1);
-                            if ($val > 0) {
-                                $indikatorStats[$k]['sum'] += $val;
-                                $indikatorStats[$k]['n']++;
-                                if ($val >= 3.5) {
-                                    $indikatorStats[$k]['puas']++;
-                                }
-                            }
-                        }
-
-                        $bucket = $avg >= 4.0 ? '4.0' : ($avg >= 3.5 ? '3.5 - 3.99' : ($avg >= 3.0 ? '3.0 - 3.49' : ($avg >= 2.5 ? '2.5 - 2.99' : '< 2.5')));
-                        $sebaran[$bucket]++;
-
-                        $daftarResponden[] = [
-                            'tanggal' => $tglStr,
-                            'id_rkm' => $fb->id_rkm,
-                            'nama_materi' => $namaMateriMap[$fb->id_rkm] ?? '-',
-                            'peran' => $peran,
-                            'skor' => round($avg, 2),
-                            'persen' => round(($avg / 4) * 100, 1),
-                            'puas' => $avg >= 3.5,
-                        ];
-                    }
-                }
-            }
-        } else {
-            $feedbacks = Nilaifeedback::whereBetween('created_at', [$start, $end])
-                ->select('id_rkm', 'created_at', 'I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8', 'I1b', 'I2b', 'I3b', 'I4b', 'I5b', 'I6b', 'I7b', 'I8b')
-                ->get();
-
-            $namaMateriMap = $this->getNamaMateriMap($feedbacks->pluck('id_rkm')->filter()->unique()->values()->all());
-
-            foreach ($feedbacks as $fb) {
-                $baseArr = [(float) ($fb->I1 ?? 0), (float) ($fb->I2 ?? 0), (float) ($fb->I3 ?? 0), (float) ($fb->I4 ?? 0), (float) ($fb->I5 ?? 0), (float) ($fb->I6 ?? 0), (float) ($fb->I7 ?? 0), (float) ($fb->I8 ?? 0)];
-                $bArr = [(float) ($fb->I1b ?? 0), (float) ($fb->I2b ?? 0), (float) ($fb->I3b ?? 0), (float) ($fb->I4b ?? 0), (float) ($fb->I5b ?? 0), (float) ($fb->I6b ?? 0), (float) ($fb->I7b ?? 0), (float) ($fb->I8b ?? 0)];
-                $sumBase = array_sum($baseArr);
-                $sumB = array_sum($bArr);
-
-                if ($sumB > 0) {
-                    $totalSum = $sumBase + $sumB;
-                    $totalItem = 16;
-                } else {
-                    $totalSum = $sumBase;
-                    $totalItem = 8;
-                }
-
-                if ($totalSum <= 0) {
-                    ++$dilewatiKosong;
-                    continue;
-                }
-
-                if ($totalItem > 0) {
-                    $avg = min(4, max(1, $totalSum / $totalItem));
-                    $allScores[] = $avg;
-                    $tglStr = $fb->created_at->format('Y-m-d');
-                    $scoreDatePairs[] = ['score' => $avg, 'date' => $tglStr];
-
-                    foreach ($baseArr as $idx => $val) {
-                        $k = 'I' . ($idx + 1);
-                        if ($val > 0) {
-                            $indikatorStats[$k]['sum'] += $val;
-                            $indikatorStats[$k]['n']++;
-                            if ($val >= 3.5) {
-                                $indikatorStats[$k]['puas']++;
-                            }
-                        }
-                    }
-
-                    $bucket = $avg >= 4.0 ? '4.0' : ($avg >= 3.5 ? '3.5 - 3.99' : ($avg >= 3.0 ? '3.0 - 3.49' : ($avg >= 2.5 ? '2.5 - 2.99' : '< 2.5')));
-                    $sebaran[$bucket]++;
-
-                    $daftarResponden[] = [
-                        'tanggal' => $tglStr,
-                        'id_rkm' => $fb->id_rkm,
-                        'nama_materi' => $namaMateriMap[$fb->id_rkm] ?? '-',
-                        'peran' => $sumB > 0 ? 'Instruktur' : 'Instruktur',
-                        'skor' => round($avg, 2),
-                        'persen' => round(($avg / 4) * 100, 1),
-                        'puas' => $avg >= 3.5,
-                    ];
-                }
-            }
-        }
-
-        if (empty($allScores)) {
-            return $this->getDefaultDetailResponse();
-        }
-
-        $totalResponden = count($allScores);
-        $respondenPuas = collect($allScores)->filter(fn($skor) => $skor >= 3.5)->count();
-        $averageScore = array_sum($allScores) / $totalResponden;
-
-        $progress = round(($averageScore / 4) * 100, 1);
-        $gapRaw = $progress - $nilaiTarget;
-        $gap = rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
-
-        $monthlyData = [];
-        $dailyBreakdownPerMonth = [];
-        $monthlyProgressRaw = [];
-        $dailyProgressPerMonthRaw = [];
-
-        foreach ($scoreDatePairs as $pair) {
-            $date = Carbon::parse($pair['date']);
-            $monthKey = $date->format('Y-m');
-            $dayKey = $pair['date'];
-            $score = $pair['score'];
-
-            $monthlyData[$monthKey][] = $score;
-            $dailyBreakdownPerMonth[$monthKey][$dayKey] = $score;
-            $monthlyProgressRaw[$monthKey][] = $score;
-            $dailyProgressPerMonthRaw[$monthKey][$dayKey][] = $score;
-        }
-
-        $monthlyAverages = [];
-        foreach ($monthlyData as $month => $vals) {
-            $monthlyAverages[$month] = round(array_sum($vals) / count($vals), 1);
-        }
-
-        $monthlyProgress = [];
-        $perBulanRows = [];
-        foreach ($monthlyProgressRaw as $month => $vals) {
-            $avgM = array_sum($vals) / count($vals);
-            $pctM = round(($avgM / 4) * 100, 1);
-            $monthlyProgress[$month] = $pctM;
-            $puasM = count(array_filter($vals, fn($v) => $v >= 3.5));
-            $perBulanRows[] = [
-                'bulan' => $month,
-                'responden' => count($vals),
-                'puas' => $puasM,
-                'belum_puas' => count($vals) - $puasM,
-                'rata_skor' => round($avgM, 2),
-                'persen' => $pctM,
-            ];
-        }
-        usort($perBulanRows, fn($a, $b) => strcmp($a['bulan'], $b['bulan']));
-
-        $dailyProgressPerMonth = [];
-        foreach ($dailyProgressPerMonthRaw as $month => $days) {
-            foreach ($days as $day => $vals) {
-                $dailyProgressPerMonth[$month][$day] = round((array_sum($vals) / count($vals) / 4) * 100, 1);
-            }
-        }
-
-        ksort($monthlyAverages);
-        ksort($dailyBreakdownPerMonth);
-        ksort($monthlyProgress);
-        ksort($dailyProgressPerMonth);
-
-        $indikatorRows = array_values(
-            array_map(
-                fn($v) => [
-                    'kode' => $v['kode'],
-                    'nama' => $v['nama'],
-                    'terisi' => $v['n'],
-                    'rata' => $v['n'] > 0 ? round($v['sum'] / $v['n'], 2) : 0,
-                    'pct_puas' => $v['n'] > 0 ? round(($v['puas'] / $v['n']) * 100, 1) : 0,
-                ],
-                $indikatorStats,
-            ),
-        );
-
-        usort($daftarResponden, fn($a, $b) => $a['skor'] <=> $b['skor'] ?: strcmp($b['tanggal'], $a['tanggal']));
-
-        return [
-            'progress' => $progress,
-            'gap' => $gap,
-            'pie_chart' => ['above' => $respondenPuas, 'below' => $totalResponden - $respondenPuas],
-            'monthly_data' => $monthlyAverages,
-            'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
-            'monthly_progress' => $monthlyProgress,
-            'daily_progress_per_month' => $dailyProgressPerMonth,
-            'analisis' => [
-                'tipe' => 'ins_kepuasan',
-                'data' => [
-                    'tahun' => $tahun,
-                    'target' => $nilaiTarget,
-                    'progress' => $progress,
-                    'untuk_person' => $personId !== null,
-                    'total_responden' => $totalResponden,
-                    'puas' => $respondenPuas,
-                    'belum_puas' => $totalResponden - $respondenPuas,
-                    'rata_skor' => round($averageScore, 2),
-                    'sebaran' => $sebaran,
-                    'indikator' => $indikatorRows,
-                    'per_bulan' => $perBulanRows,
-                    'daftar_responden' => $daftarResponden,
-                    'kontrol' => [['kunci' => 'total_bulan', 'a' => $totalResponden, 'b' => array_sum(array_column($perBulanRows, 'responden'))], ['kunci' => 'total_sebaran', 'a' => $totalResponden, 'b' => array_sum($sebaran)], ['kunci' => 'persen_ulang', 'a' => $progress, 'b' => round(($averageScore / 4) * 100, 1)]],
-                    'cek' => [['kunci' => 'dilewati_kosong', 'jumlah' => $dilewatiKosong], ['kunci' => 'belum_puas', 'jumlah' => $totalResponden - $respondenPuas]],
-                ],
-            ],
-        ];
     }
 
     public function calculateUpselingLanjutanMateri($item, $personId): float

@@ -33,7 +33,10 @@ class CustomerCareKPIService
         $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
-        $feedbacks = Nilaifeedback::whereBetween('created_at', [$start, $end])->get();
+        $feedbacks = Nilaifeedback::select('F2', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7')
+            ->has('rkm')
+            ->whereBetween('created_at', [$start, $end])
+            ->get();
 
         if ($feedbacks->isEmpty()) {
             return 0;
@@ -43,15 +46,15 @@ class CustomerCareKPIService
         $respondenPuas = 0;
 
         foreach ($feedbacks as $fb) {
-            $values = [
-                (float)($fb->F1 ?? 0), (float)($fb->F2 ?? 0), (float)($fb->F3 ?? 0),
-                (float)($fb->F4 ?? 0), (float)($fb->F5 ?? 0), (float)($fb->P1 ?? 0),
-                (float)($fb->P2 ?? 0), (float)($fb->P3 ?? 0), (float)($fb->P4 ?? 0),
-                (float)($fb->P5 ?? 0), (float)($fb->P6 ?? 0), (float)($fb->P7 ?? 0)
-            ];
+            $ratings = [];
+            foreach (['F2','P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'] as $kolom) {
+                $val = $fb->{$kolom};
+                if (!is_null($val) && $val !== '' && is_numeric($val)) {
+                    $ratings[] = (float) $val;
+                }
+            }
 
-            $avg = array_sum($values) / 12;
-            $avg = min(4, max(1, $avg));
+            $avg = !empty($ratings) ? (array_sum($ratings) / count($ratings)) : 0.0;
 
             $totalResponden++;
             if ($avg >= 3.5) {
@@ -85,7 +88,7 @@ class CustomerCareKPIService
         $end       = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
         $threshold = 3.5;
 
-        $codesF = ['F1', 'F2', 'F3', 'F4', 'F5'];
+        $codesF = ['F2'];
         $codesP = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'];
         $codes  = array_merge($codesF, $codesP);
 
@@ -113,10 +116,11 @@ class CustomerCareKPIService
                 'email',
                 'TextP',
                 'TextF',
-                'F1', 'F2', 'F3', 'F4', 'F5',
+                'F2',
                 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7',
                 'created_at'
             )
+            ->has('rkm')
             ->whereBetween('created_at', [$start, $end])
             ->orderBy('created_at')
             ->get();
@@ -131,7 +135,10 @@ class CustomerCareKPIService
             ->values();
 
         $rkmMap = $rkmIds->isNotEmpty()
-            ? RKM::whereIn('id', $rkmIds)->get(['id', 'tanggal_awal', 'status'])->keyBy('id')
+            ? RKM::with(['materi', 'perusahaan'])
+                ->whereIn('id', $rkmIds)
+                ->get(['id', 'materi_key', 'perusahaan_key', 'tanggal_awal', 'tanggal_akhir', 'status'])
+                ->keyBy('id')
             : collect();
 
         $totalResponden = 0;
@@ -247,9 +254,9 @@ class CustomerCareKPIService
                 $cekCount['tanpa_email']++;
             }
 
-            $avg    = min(4, max(1, array_sum($values) / count($codes)));
-            $avgF   = count($fValues) > 0 ? round(array_sum($fValues) / count($fValues), 2) : 0.0;
-            $avgP   = count($pValues) > 0 ? round(array_sum($pValues) / count($pValues), 2) : 0.0;
+            $avg    = $filledCount > 0 ? (array_sum($values) / $filledCount) : 0.0;
+            $avgF   = count($fValues) > 0 ? round(array_sum($fValues) / count($fValues), 1) : 0.0;
+            $avgP   = count($pValues) > 0 ? round(array_sum($pValues) / count($pValues), 1) : 0.0;
             $isPuas = $avg >= $threshold;
             $pct    = $isPuas ? 100 : 0;
 
@@ -312,6 +319,14 @@ class CustomerCareKPIService
             $hasTextF = $textF !== '';
             $hasTextP = $textP !== '';
 
+            $hasRkmId = !is_null($fb->id_rkm) && $fb->id_rkm !== '';
+            $rkmModel = $hasRkmId ? $rkmMap->get($fb->id_rkm) : null;
+            $namaMateri = $rkmModel?->materi?->nama_materi ?? (!$hasRkmId ? 'Tanpa Materi' : 'Materi tidak diketahui');
+            $namaPerusahaan = $rkmModel?->perusahaan?->nama_perusahaan ?? '-';
+            $tglAwalRkm = $rkmModel && $rkmModel->tanggal_awal ? Carbon::parse($rkmModel->tanggal_awal)->format('Y-m-d') : null;
+            $tglAkhirRkm = $rkmModel && $rkmModel->tanggal_akhir ? Carbon::parse($rkmModel->tanggal_akhir)->format('Y-m-d') : null;
+            $rkmKey = (!$hasRkmId && !$tglAwalRkm) ? 'tanpa_rkm' : ($namaMateri.'|'.($tglAwalRkm ?? '-'));
+
             if ($hasTextF || $hasTextP) {
                 $monthlySummary[$monthKey]['komentar']++;
                 $komentarSummary['total_dengan_komentar']++;
@@ -321,17 +336,21 @@ class CustomerCareKPIService
                 $komentarSummary[$isPuas ? 'komentar_puas' : 'komentar_belum_puas']++;
 
                 $komentarRows[] = [
-                    'id'       => $fb->id,
-                    'id_rkm'   => $fb->id_rkm,
-                    'email'    => $fb->email,
-                    'tanggal'  => $date->format('Y-m-d H:i'),
-                    'bulan'    => $monthKey,
-                    'avg'      => round($avg, 2),
-                    'avg_f'    => $avgF,
-                    'avg_p'    => $avgP,
-                    'puas'     => $isPuas,
-                    'text_f'   => $hasTextF ? $textF : null,
-                    'text_p'   => $hasTextP ? $textP : null,
+                    'id'            => $fb->id,
+                    'id_rkm'        => $fb->id_rkm,
+                    'nama_materi'   => $namaMateri,
+                    'perusahaan'    => $namaPerusahaan,
+                    'tanggal_awal'  => $tglAwalRkm,
+                    'tanggal_akhir' => $tglAkhirRkm,
+                    'email'         => $fb->email,
+                    'tanggal'       => $date->format('Y-m-d H:i'),
+                    'bulan'         => $monthKey,
+                    'avg'           => round($avg, 1),
+                    'avg_f'         => $avgF,
+                    'avg_p'         => $avgP,
+                    'puas'          => $isPuas,
+                    'text_f'        => $hasTextF ? $textF : null,
+                    'text_p'        => $hasTextP ? $textP : null,
                 ];
             } else {
                 $cekCount['tanpa_komentar']++;
@@ -342,21 +361,28 @@ class CustomerCareKPIService
                 $hasTextP ? 'Pelayanan: ' . $textP : null,
             ])));
 
-            $rkmKey = (!is_null($fb->id_rkm) && $fb->id_rkm !== '') ? (string) $fb->id_rkm : 'tanpa_rkm';
-            $rkmModel = $rkmKey !== 'tanpa_rkm' ? $rkmMap->get($fb->id_rkm) : null;
-            $rkmAgg[$rkmKey] ??= [
-                'id_rkm'          => $rkmKey === 'tanpa_rkm' ? null : $fb->id_rkm,
-                'tanggal_awal'    => $rkmModel && $rkmModel->tanggal_awal ? Carbon::parse($rkmModel->tanggal_awal)->format('Y-m-d') : null,
-                'total'           => 0,
-                'puas'            => 0,
-                'tidak'           => 0,
-                'sum'             => 0.0,
-                'sum_f'           => 0.0,
-                'n_f'             => 0,
-                'sum_p'           => 0.0,
-                'n_p'             => 0,
-                'jumlah_komentar' => 0,
-            ];
+            if (!isset($rkmAgg[$rkmKey])) {
+                $rkmAgg[$rkmKey] = [
+                    'id_rkm'          => $rkmKey === 'tanpa_rkm' ? null : $fb->id_rkm,
+                    'nama_materi'     => $namaMateri,
+                    'perusahaan'      => $namaPerusahaan,
+                    'tanggal_awal'    => $tglAwalRkm,
+                    'tanggal_akhir'   => $tglAkhirRkm,
+                    'total'           => 0,
+                    'puas'            => 0,
+                    'tidak'           => 0,
+                    'sum'             => 0.0,
+                    'sum_f'           => 0.0,
+                    'n_f'             => 0,
+                    'sum_p'           => 0.0,
+                    'n_p'             => 0,
+                    'jumlah_komentar' => 0,
+                ];
+            } elseif ($namaPerusahaan !== '-' && !str_contains($rkmAgg[$rkmKey]['perusahaan'], $namaPerusahaan)) {
+                $rkmAgg[$rkmKey]['perusahaan'] = $rkmAgg[$rkmKey]['perusahaan'] === '-'
+                    ? $namaPerusahaan
+                    : $rkmAgg[$rkmKey]['perusahaan'].' | '.$namaPerusahaan;
+            }
             $rkmAgg[$rkmKey]['total']++;
             $rkmAgg[$rkmKey][$isPuas ? 'puas' : 'tidak']++;
             $rkmAgg[$rkmKey]['sum'] += $avg;
@@ -375,11 +401,15 @@ class CustomerCareKPIService
             $rows[] = [
                 'id'            => $fb->id,
                 'id_rkm'        => $fb->id_rkm,
+                'nama_materi'   => $namaMateri,
+                'perusahaan'    => $namaPerusahaan,
+                'tanggal_awal'  => $tglAwalRkm,
+                'tanggal_akhir' => $tglAkhirRkm,
                 'email'         => $fb->email,
                 'tanggal'       => $date->format('Y-m-d H:i'),
                 'bulan'         => $monthKey,
                 'scores'        => $scores,
-                'avg'           => round($avg, 2),
+                'avg'           => round($avg, 1),
                 'avg_f'         => $avgF,
                 'avg_p'         => $avgP,
                 'jumlah_kosong' => count($codes) - $filledCount,
@@ -430,9 +460,9 @@ class CustomerCareKPIService
                 'total'    => $v['total'],
                 'puas'     => $v['puas'],
                 'tidak'    => $v['tidak'],
-                'avg'      => round($v['sum'] / $v['total'], 2),
-                'avg_f'    => $v['n_f'] > 0 ? round($v['sum_f'] / $v['n_f'], 2) : 0,
-                'avg_p'    => $v['n_p'] > 0 ? round($v['sum_p'] / $v['n_p'], 2) : 0,
+                'avg'      => round($v['sum'] / $v['total'], 1),
+                'avg_f'    => $v['n_f'] > 0 ? round($v['sum_f'] / $v['n_f'], 1) : 0,
+                'avg_p'    => $v['n_p'] > 0 ? round($v['sum_p'] / $v['n_p'], 1) : 0,
                 'pct'      => round(($v['puas'] / $v['total']) * 100, 1),
                 'komentar' => $v['komentar'],
             ];
@@ -444,14 +474,17 @@ class CustomerCareKPIService
             $sumRkmTotal += $v['total'];
             $rkmSummary[] = [
                 'id_rkm'          => $v['id_rkm'],
+                'nama_materi'     => $v['nama_materi'],
+                'perusahaan'      => $v['perusahaan'],
                 'tanggal_awal'    => $v['tanggal_awal'],
+                'tanggal_akhir'   => $v['tanggal_akhir'],
                 'total'           => $v['total'],
                 'puas'            => $v['puas'],
                 'tidak'           => $v['tidak'],
                 'pct'             => $v['total'] > 0 ? round(($v['puas'] / $v['total']) * 100, 1) : 0,
-                'avg'             => $v['total'] > 0 ? round($v['sum'] / $v['total'], 2) : 0,
-                'avg_f'           => $v['n_f'] > 0 ? round($v['sum_f'] / $v['n_f'], 2) : 0,
-                'avg_p'           => $v['n_p'] > 0 ? round($v['sum_p'] / $v['n_p'], 2) : 0,
+                'avg'             => $v['total'] > 0 ? round($v['sum'] / $v['total'], 1) : 0,
+                'avg_f'           => $v['n_f'] > 0 ? round($v['sum_f'] / $v['n_f'], 1) : 0,
+                'avg_p'           => $v['n_p'] > 0 ? round($v['sum_p'] / $v['n_p'], 1) : 0,
                 'jumlah_komentar' => $v['jumlah_komentar'],
             ];
         }
@@ -469,7 +502,7 @@ class CustomerCareKPIService
                 'kode'       => $c,
                 'kategori'   => $questionMeta[$c]['kategori'],
                 'label'      => $questionMeta[$c]['pertanyaan'],
-                'avg'        => round($avg, 2),
+                'avg'        => round($avg, 1),
                 'min'        => $n > 0 ? $s['min'] : 0,
                 'max'        => $n > 0 ? $s['max'] : 0,
                 'n'          => $n,
@@ -490,12 +523,12 @@ class CustomerCareKPIService
             $kategoriSummary[] = [
                 'kategori'          => $k,
                 'jumlah_pertanyaan' => $v['jumlah_pertanyaan'],
-                'avg'               => $v['n'] > 0 ? round($v['sum'] / $v['n'], 2) : 0,
+                'avg'               => $v['n'] > 0 ? round($v['sum'] / $v['n'], 1) : 0,
             ];
         }
 
-        $avgDimF = $dimF['n'] > 0 ? round($dimF['sum'] / $dimF['n'], 2) : 0;
-        $avgDimP = $dimP['n'] > 0 ? round($dimP['sum'] / $dimP['n'], 2) : 0;
+        $avgDimF = $dimF['n'] > 0 ? round($dimF['sum'] / $dimF['n'], 1) : 0;
+        $avgDimP = $dimP['n'] > 0 ? round($dimP['sum'] / $dimP['n'], 1) : 0;
 
         $dimensiSummary = [
             'fasilitas' => [
@@ -508,11 +541,11 @@ class CustomerCareKPIService
                 'n'          => $dimP['n'],
                 'pct_tinggi' => $dimP['n'] > 0 ? round(($dimP['high'] / $dimP['n']) * 100, 1) : 0,
             ],
-            'selisih_f_p' => round($avgDimF - $avgDimP, 2),
+            'selisih_f_p' => round($avgDimF - $avgDimP, 1),
             'kuadran'     => $kuadran,
         ];
 
-        $totalDb = Nilaifeedback::whereBetween('created_at', [$start, $end])->count();
+        $totalDb = Nilaifeedback::has('rkm')->whereBetween('created_at', [$start, $end])->count();
         $feedbackKontrol = [
             ['kunci' => 'total_db', 'a' => $totalResponden, 'b' => $totalDb],
             ['kunci' => 'total_bulan', 'a' => $totalResponden, 'b' => $sumBulanTotal],
@@ -549,9 +582,9 @@ class CustomerCareKPIService
                 'total'       => $totalResponden,
                 'puas'        => $respondenPuas,
                 'tidak_puas'  => $totalResponden - $respondenPuas,
-                'avg_overall' => round($sumAvg / $totalResponden, 2),
-                'min_avg'     => round($minAvg, 2),
-                'max_avg'     => round($maxAvg, 2),
+                'avg_overall' => round($sumAvg / $totalResponden, 1),
+                'min_avg'     => round($minAvg, 1),
+                'max_avg'     => round($maxAvg, 1),
                 'skala_maks'  => 4,
             ],
             'question_codes'      => $codes,
@@ -1154,7 +1187,7 @@ class CustomerCareKPIService
             })
             ->get();
 
-        $rkmList = RKM::where('status', '0')->whereYear('tanggal_awal', $tahun)->get();
+        $rkmList = RKM::with('materi')->where('status', '0')->whereYear('tanggal_awal', $tahun)->get();
 
         $totalChecklist = $semuaChecklist->count();
         $statUtama = array_fill_keys($komponenUtama, 0);
@@ -1231,13 +1264,17 @@ class CustomerCareKPIService
             $bulanStat[$bk]['total']++;
 
             $rkmId = $rkmRow->getKey();
+            $namaMateri = $rkmRow->materi?->nama_materi ?? 'Materi tidak diketahui';
+            $tglAkhir = $rkmRow->tanggal_akhir ? Carbon::parse($rkmRow->tanggal_akhir)->format('Y-m-d') : null;
             $cek = $cekPerRkm[$rkmId] ?? null;
 
             if ($cek && $cek['tuntas']) {
                 $bulanStat[$bk]['tuntas']++;
                 $semuaKelas[] = [
                     'rkm_id' => $rkmId,
+                    'nama_materi' => $namaMateri,
                     'tanggal' => $tglAwal->format('Y-m-d'),
+                    'tanggal_akhir' => $tglAkhir,
                     'bulan' => $bk,
                     'tanggal_keperluan' => $cek['tanggal_keperluan'],
                     'tuntas' => true,
@@ -1255,7 +1292,9 @@ class CustomerCareKPIService
                 $bulanStat[$bk]['tanpa']++;
                 $itemBelum = [
                     'rkm_id' => $rkmId,
+                    'nama_materi' => $namaMateri,
                     'tanggal' => $tglAwal->format('Y-m-d'),
+                    'tanggal_akhir' => $tglAkhir,
                     'bulan' => $bk,
                     'tanggal_keperluan' => null,
                     'tuntas' => false,
@@ -1271,7 +1310,9 @@ class CustomerCareKPIService
                 $persenLengkap = round((($totalItemChecklist - $jmlKurang) / $totalItemChecklist) * 100, 1);
                 $itemBelum = [
                     'rkm_id' => $rkmId,
+                    'nama_materi' => $namaMateri,
                     'tanggal' => $tglAwal->format('Y-m-d'),
+                    'tanggal_akhir' => $tglAkhir,
                     'bulan' => $bk,
                     'tanggal_keperluan' => $cek['tanggal_keperluan'],
                     'tuntas' => false,

@@ -337,7 +337,9 @@
                     $auth === 'HRD' ||
                     $auth === 'Education Manager' ||
                     $auth === 'GM' ||
-                    $auth === 'SPV Sales')
+                    $auth === 'SPV Sales' ||
+                    $auth === 'Direktur Utama' ||
+                    $auth === 'Direktur')
                 <li class="menu-item {{ Request::routeIs('kpi.index') ? 'active' : '' }}">
                     <a class="menu-link" href="{{ route('kpi.index') }}">
                         <i class="menu-icon fa-solid fa-bullseye"></i>

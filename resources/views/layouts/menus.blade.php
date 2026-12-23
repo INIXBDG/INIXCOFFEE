@@ -1474,7 +1474,7 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                            @if (in_array($jabatanAuth, ['Koordinator ITSM', 'HRD', 'Education Manager', 'GM', 'SPV Sales']))
+                                            @if (in_array($jabatanAuth, ['Koordinator ITSM', 'HRD', 'Education Manager', 'GM', 'SPV Sales', 'Direktur Utama', 'Direktur']))
                                                 <div class="col-sm-6 mt-2" data-card-id="target_divisi">
                                                     <div class="card" id="card-hover">
                                                         <div class="card-body d-flex">

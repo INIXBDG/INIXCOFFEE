@@ -1731,7 +1731,8 @@
                         perbaiki: "{{ route('kelengkapan-data.pa.perbaiki') }}",
                         detailPeluang: "{{ url('/crm/peluang/detail') }}",
                         cariPeluang: "{{ route('kelengkapan-data.pa.cari-peluang') }}",
-                        cariRkm: "{{ route('kelengkapan-data.pa.cari-rkm') }}"
+                        cariRkm: "{{ route('kelengkapan-data.pa.cari-rkm') }}",
+                        tandai: "{{ route('kelengkapan-data.pa.tandai') }}",
                     };
 
                     const BAHASA = {
@@ -1827,7 +1828,7 @@
 
                     const STATE_KEY = 'kd_state';
                     const PANJANG_HALAMAN = [10, 25, 50, 100];
-                    const FILTER_VALID = ['semua', 'sudah', 'belum', 'wajib'];
+                    const FILTER_VALID = ['semua', 'sudah', 'belum', 'wajib', 'tanpa', 'exclude'];
 
                     function bacaState() {
                         const sumber = location.search || sessionStorage.getItem(STATE_KEY) || '';
@@ -1897,7 +1898,9 @@
                         semua: 'Semua prospect',
                         sudah: 'Sudah ada PA',
                         belum: 'Belum ada PA',
-                        wajib: 'Harus dilengkapi'
+                        wajib: 'Harus dilengkapi',
+                        tanpa: 'Tidak ada PA',
+                        exclude: 'Tidak dihitung'
                     };
                     const WARNA = {
                         bruto: '#bfdbfe',
@@ -1924,11 +1927,15 @@
                         return String(Math.round(n));
                     };
 
-                    const cocokView = d =>
-                        filterPA === 'semua' ||
-                        (filterPA === 'sudah' && d.punya_pa) ||
-                        (filterPA === 'belum' && !d.punya_pa) ||
-                        (filterPA === 'wajib' && d.perlu_lengkapi);
+                    const cocokView = d => {
+                        if (filterPA === 'exclude') return d.status_pa === 'tidak_dihitung';
+                        if (d.status_pa === 'tidak_dihitung') return false;
+                        return filterPA === 'semua' ||
+                            (filterPA === 'sudah' && d.punya_pa) ||
+                            (filterPA === 'belum' && !d.punya_pa && !d.status_pa) ||
+                            (filterPA === 'wajib' && d.perlu_lengkapi) ||
+                            (filterPA === 'tanpa' && d.status_pa === 'tanpa_pa');
+                    };
 
                     function bucketDari(t, g) {
                         if (g === 'tahun') return {
@@ -2089,11 +2096,14 @@
                         $('#skopPA').text(`${labelSkop} \u00B7 ${NAMA_VIEW[filterPA]}`);
                         $('#skopListPA').text(`${labelSkop} \u00B7 periode diatur di tab Ringkasan & Analisis`);
 
+                        const hitung = skop.filter(d => d.status_pa !== 'tidak_dihitung');
                         const hv = {
-                            semua: skop.length,
-                            sudah: skop.filter(d => d.punya_pa).length,
-                            belum: skop.filter(d => !d.punya_pa).length,
-                            wajib: skop.filter(d => d.perlu_lengkapi).length
+                            semua: hitung.length,
+                            sudah: hitung.filter(d => d.punya_pa).length,
+                            belum: hitung.filter(d => !d.punya_pa && !d.status_pa).length,
+                            wajib: hitung.filter(d => d.perlu_lengkapi).length,
+                            tanpa: hitung.filter(d => d.status_pa === 'tanpa_pa').length,
+                            exclude: skop.length - hitung.length
                         };
 
                         $('#cntDaftarPA').text(hv.semua);
@@ -2128,7 +2138,7 @@
                             )
                         );
 
-                        const data = skop.filter(cocokView);
+                        const data = filterPA === 'exclude' ? [] : skop.filter(cocokView);
                         const bs = susunBucket(data);
                         const agg = data.reduce((a, d) => {
                             a.bruto += d.bruto;
@@ -2282,6 +2292,43 @@
                         segarkan();
                     });
 
+                    function tombolTanda(r) {
+                        if (r.punya_pa) return '';
+                        const btn = (status, teks, warna) =>
+                            `<button type="button" class="btn btn-sm btn-outline-${warna} k-tanda me-1 mt-1"
+                                data-id="${r.id_peluang}" data-status="${status}">${teks}</button>`;
+                        return r.status_pa ?
+                            btn('', 'Batalkan tanda', 'secondary') :
+                            btn('tanpa_pa', 'Tidak ada PA', 'primary') + btn('tidak_dihitung', 'Tidak dihitung', 'secondary');
+                    }
+
+                    $(document).on('click', '.k-tanda', function() {
+                        const tombol = $(this),
+                            status = tombol.data('status');
+                        const tanya = {
+                            tanpa_pa: 'Tandai tidak ada PA? Bruto tetap dihitung, PA = 0.',
+                            tidak_dihitung: 'Keluarkan prospect ini dari perhitungan?'
+                        };
+                        if (!confirm(tanya[status] || 'Batalkan tanda pada prospect ini?')) return;
+
+                        tombol.prop('disabled', true);
+                        $.post(URL_APP.tandai, {
+                                id_peluang: tombol.data('id'),
+                                status: status
+                            })
+                            .done(() => tabelPA.ajax.reload(() => {
+                                if (!tabelPerlu) return;
+                                const daftar = dataProspect.filter(d => d.perlu_lengkapi)
+                                    .sort((a, b) => (b.umur_hari ?? -1) - (a.umur_hari ?? -1));
+                                $('#infoPerluLengkapi').text(`${daftar.length} prospect menunggu PA`);
+                                tabelPerlu.clear().rows.add(daftar).draw(false);
+                            }, false))
+                            .fail(xhr => {
+                                alert(xhr.responseJSON?.message || 'Gagal menyimpan.');
+                                tombol.prop('disabled', false);
+                            });
+                    });
+
                     function initTabelPA() {
                         const s = bacaState();
                         tabelPA = $('#tabelPA').DataTable({
@@ -2342,12 +2389,12 @@
                                     data: 'punya_pa',
                                     render: function(v, type, r) {
                                         if (type === 'sort') return v ? 1 : 0;
-                                        if (type !== 'display') return v ? 'Sudah ada PA' : 'Belum ada PA';
-                                        if (v)
-                                            return '<span class="kd-badge kd-badge--ok">Sudah ada PA</span>';
-                                        return r.perlu_lengkapi ?
-                                            '<span class="kd-badge kd-badge--warn" title="Sudah closed win, PA harus dilengkapi">Belum ada PA</span>' :
-                                            '<span class="kd-badge kd-badge--muted" title="Belum closed win, PA belum wajib">Belum ada PA</span>';
+                                        const teks = v ? 'Sudah ada PA' :
+                                            r.status_pa === 'tanpa_pa' ? 'Tidak ada PA' :
+                                            r.status_pa === 'tidak_dihitung' ? 'Tidak dihitung' : 'Belum ada PA';
+                                        if (type !== 'display') return teks;
+                                        const warna = v ? 'ok' : r.status_pa === 'tanpa_pa' ? 'info' : r.perlu_lengkapi ? 'warn' : 'muted';
+                                        return `<span class="kd-badge kd-badge--${warna}">${teks}</span><div>${tombolTanda(r)}</div>`;
                                     }
                                 },
                                 {
@@ -2521,8 +2568,8 @@
                                     data: 'id_peluang',
                                     orderable: false,
                                     searchable: false,
-                                    render: id =>
-                                        `<a class="kd-detail" href="${URL_APP.detailPeluang}/${id}">Detail</a>`
+                                    render: (id, t, r) =>
+                                        `<a class="kd-detail" href="${URL_APP.detailPeluang}/${id}">Detail</a><div class="text-nowrap">${tombolTanda(r)}</div>`
                                 }
                             ]
                         });
