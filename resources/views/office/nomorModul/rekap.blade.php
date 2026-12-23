@@ -160,7 +160,18 @@
                         <h6 class="mb-0 fw-bold">Materi Regular</h6>
                     </div>
                     <div class="card-body">
-                        <canvas id="chart-regular" height="120"></canvas>
+                        <div id="chart-regular-scroll" class="overflow-auto d-none">
+                            <div id="chart-regular-wrap" style="position:relative; width:100%; min-width:680px; height:220px;">
+                                <canvas id="chart-regular"></canvas>
+                            </div>
+                        </div>
+                        <div id="chart-regular-navigation" class="d-none d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+                            <span id="chart-regular-info" class="small text-muted"></span>
+                            <div class="btn-group btn-group-sm">
+                                <button type="button" class="btn btn-outline-secondary" id="chart-regular-prev" onclick="changeChartPage('regular', -1)">Sebelumnya</button>
+                                <button type="button" class="btn btn-outline-secondary" id="chart-regular-next" onclick="changeChartPage('regular', 1)">Berikutnya</button>
+                            </div>
+                        </div>
                         <div class="text-muted small text-center py-4 d-none" id="chart-regular-empty">Tidak ada data</div>
                     </div>
                 </div>
@@ -170,7 +181,18 @@
                         <h6 class="mb-0 fw-bold">Materi Authorize</h6>
                     </div>
                     <div class="card-body">
-                        <canvas id="chart-authorize" height="120"></canvas>
+                        <div id="chart-authorize-scroll" class="overflow-auto d-none">
+                            <div id="chart-authorize-wrap" style="position:relative; width:100%; min-width:680px; height:220px;">
+                                <canvas id="chart-authorize"></canvas>
+                            </div>
+                        </div>
+                        <div id="chart-authorize-navigation" class="d-none d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+                            <span id="chart-authorize-info" class="small text-muted"></span>
+                            <div class="btn-group btn-group-sm">
+                                <button type="button" class="btn btn-outline-secondary" id="chart-authorize-prev" onclick="changeChartPage('authorize', -1)">Sebelumnya</button>
+                                <button type="button" class="btn btn-outline-secondary" id="chart-authorize-next" onclick="changeChartPage('authorize', 1)">Berikutnya</button>
+                            </div>
+                        </div>
                         <div class="text-muted small text-center py-4 d-none" id="chart-authorize-empty">Tidak ada data</div>
                     </div>
                 </div>
@@ -180,10 +202,14 @@
 
     
     <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            loadRekap();
+        });
         const URL_REKAP = "{{ route('office.modul.rekap.json') }}";
         const URL_EXPORT = @json(route('office.modul.rekap.export'));
         const PER_PAGE = 20;
-        const CHART_TOP_N = 15;
+        const CHART_PAGE_SIZE = 10;
+        const chartPages = { regular: 1, authorize: 1 };
 
         // State per tabel: baris hasil agregasi + halaman aktif
         const tableState = {
@@ -336,68 +362,128 @@
             renderTable(key);
         }
 
+        // Pecah nama materi yang panjang menjadi beberapa baris.
+        function wrapChartLabel(label, maxChars = 28) {
+            let remaining = String(label || '-').trim() || '-';
+            const lines = [];
+
+            while (remaining.length > maxChars) {
+                const whitespace = remaining.lastIndexOf(' ', maxChars);
+                const cut = whitespace > 0 ? whitespace : maxChars;
+                lines.push(remaining.slice(0, cut));
+                remaining = remaining.slice(cut).trim();
+            }
+
+            if (remaining) lines.push(remaining);
+            return lines;
+        }
+
+        function changeChartPage(key, direction) {
+            const totalPages = Math.max(1, Math.ceil(tableState[key].rows.length / CHART_PAGE_SIZE));
+            chartPages[key] = Math.max(1, Math.min(totalPages, chartPages[key] + direction));
+            renderChart(key);
+        }
+
         function renderChart(key) {
+            // Render ketika tab Grafik terlihat agar ukuran canvas tidak salah.
+            if (!document.getElementById('tab-grafik').classList.contains('active')) {
+                return;
+            }
+
             const canvas = document.getElementById(`chart-${key}`);
+            const wrap = document.getElementById(`chart-${key}-wrap`);
+            const scroll = document.getElementById(`chart-${key}-scroll`);
             const emptyEl = document.getElementById(`chart-${key}-empty`);
-            const rows = tableState[key].rows; // semua data, tanpa slice
+            const navigation = document.getElementById(`chart-${key}-navigation`);
+            const allRows = tableState[key].rows;
 
             if (chartInstances[key]) {
                 chartInstances[key].destroy();
                 chartInstances[key] = null;
             }
 
-            if (rows.length === 0) {
-                canvas.classList.add('d-none');
+            if (allRows.length === 0) {
+                scroll.classList.add('d-none');
+                navigation.classList.add('d-none');
                 emptyEl.classList.remove('d-none');
                 return;
             }
 
-            canvas.classList.remove('d-none');
+            const totalPages = Math.ceil(allRows.length / CHART_PAGE_SIZE);
+            chartPages[key] = Math.max(1, Math.min(totalPages, chartPages[key]));
+            const start = (chartPages[key] - 1) * CHART_PAGE_SIZE;
+            const rows = allRows.slice(start, start + CHART_PAGE_SIZE);
+            const labels = rows.map(row => wrapChartLabel(row.name));
+            const maxLines = Math.max(...labels.map(lines => lines.length));
+            const rowHeight = Math.max(38, maxLines * 15 + 14);
+
+            // Tinggi mengikuti jumlah baris dan panjang label, bukan tinggi canvas tetap.
+            wrap.style.height = `${Math.max(180, rows.length * rowHeight + 64)}px`;
+            scroll.classList.remove('d-none');
             emptyEl.classList.add('d-none');
+            navigation.classList.remove('d-none');
+            document.getElementById(`chart-${key}-info`).textContent =
+                `${start + 1}–${start + rows.length} dari ${allRows.length} materi`;
+            document.getElementById(`chart-${key}-prev`).disabled = chartPages[key] === 1;
+            document.getElementById(`chart-${key}-next`).disabled = chartPages[key] === totalPages;
 
             const barColor = key === 'authorize' ? '#ffc107' : '#0d6efd';
 
             chartInstances[key] = new Chart(canvas.getContext('2d'), {
                 type: 'bar',
                 data: {
-                    labels: rows.map((r) => r.name),
+                    labels,
                     datasets: [{
-                        label: 'Jumlah Modul',
-                        data: rows.map((r) => r.jumlahModul),
+                        label: 'Jumlah Data Modul',
+                        data: rows.map(row => row.jumlahModul),
                         backgroundColor: barColor,
                         borderRadius: 4,
+                        maxBarThickness: 24,
                     }],
                 },
                 options: {
+                    indexAxis: 'y',
                     responsive: true,
                     maintainAspectRatio: false,
+                    layout: {
+                        padding: { top: 8, right: 12, bottom: 8, left: 4 },
+                    },
                     plugins: {
                         legend: { display: false },
                         tooltip: {
                             callbacks: {
+                                title: (items) => rows[items[0].dataIndex].name,
                                 afterLabel: (ctx) => {
                                     const row = rows[ctx.dataIndex];
-                                    return `Kategori: ${row.kategori}\nVendor: ${row.vendor}`;
+                                    return [`Kategori: ${row.kategori}`, `Vendor: ${row.vendor}`];
                                 },
                             },
                         },
                     },
                     scales: {
                         x: {
-                            ticks: {
-                                autoSkip: false,
-                                maxRotation: 60,
-                                minRotation: 45,
-                            },
-                        },
-                        y: {
                             beginAtZero: true,
                             ticks: { precision: 0 },
+                            title: { display: true, text: 'Jumlah Data Modul' },
+                        },
+                        y: {
+                            grid: { display: false },
+                            ticks: {
+                                autoSkip: false,
+                                padding: 8,
+                                maxRotation: 0,
+                                font: { size: 12, lineHeight: 1.2 },
+                            },
                         },
                     },
                 },
             });
         }
+
+        document.getElementById('tab-grafik-btn').addEventListener('shown.bs.tab', () => {
+            renderChart('regular');
+            renderChart('authorize');
+        });
 
         function getRekapFilterParams() {
             const params = new URLSearchParams();
@@ -432,6 +518,8 @@
                     tableState.regular = { rows: buildRows(data.data_regular), page: 1 };
                     tableState.authorize = { rows: buildRows(data.data_authorize), page: 1 };
 
+                    chartPages.regular = 1;
+                    chartPages.authorize = 1;
                     renderTable('regular');
                     renderTable('authorize');
                     renderChart('regular');
@@ -444,6 +532,8 @@
                     document.getElementById('total-authorize').textContent = 0;
                     tableState.regular = { rows: [], page: 1 };
                     tableState.authorize = { rows: [], page: 1 };
+                    chartPages.regular = 1;
+                    chartPages.authorize = 1;
                     renderTable('regular');
                     renderTable('authorize');
                     renderChart('regular');
