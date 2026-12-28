@@ -29,6 +29,7 @@ Route::get('/list-bulan', [DashboardItsmController::class, 'getListBulan']);
 // Rekap Pembelian ITSM (Khusus Koordinator ITSM / Ardhan)
 Route::prefix('itsm/rekap-pembelian')->name('itsm.rekap-pembelian.')->group(function () {
     Route::get('/', [RekapPembelianItsmController::class, 'index'])->name('index');
+    Route::get('/export/{type}', [RekapPembelianItsmController::class, 'exportData'])->name('export');
     Route::get('/detail/{id}', [RekapPembelianItsmController::class, 'getDetail'])->name('detail');
 });
 
@@ -103,7 +104,7 @@ Route::prefix('system/documentation')->name('documentation.')->group(function ()
 // 20. LOGS, SCHEDULE & DEVELOPMENT UTILITIES
 // =========================================================================
 Route::get('inixcoffeeloglarapelixb95', [LogViewerController::class, 'index'])->middleware('logviewer.access');
-Route::get('/dbstan', [\Itpathsolutions\DBStan\Http\Controllers\DBStanController::class, 'index'])
+Route::get('/dbstan', [Itpathsolutions\DBStan\Http\Controllers\DBStanController::class, 'index'])
     ->middleware('permission:Akses Development')
     ->name('dbstan.index');
 
