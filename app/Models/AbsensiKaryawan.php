@@ -17,6 +17,8 @@ class AbsensiKaryawan extends Model
         'keterangan',
         'keterangan_pulang',
         'foto',
+        'latitude',
+        'longitude',
     ];
     public function karyawan()
     {

@@ -3,20 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\absensi_noRecord;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use App\Models\AbsensiKaryawan;
 use App\Models\izinTigaJam;
 use App\Models\karyawan;
 use App\Models\pembatalanCuti;
 use App\Models\pengajuancuti;
-use App\Models\User;
 use App\Models\SuratPerjalanan;
+use App\Models\User;
+use App\Support\JpegExifMetadata;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
-
+use Illuminate\Support\Facades\Storage;
 
 class AbsensiController extends Controller
 {
@@ -24,11 +23,12 @@ class AbsensiController extends Controller
     {
         $this->middleware('auth');
     }
+
     public function cekip()
     {
         // dd(request()->ip());
         $ip = request()->ip();
-        $ipaddr = explode(".", $ip);
+        $ipaddr = explode('.', $ip);
         // dd($ipaddr);
         if ($ipaddr[0] == '192' && $ipaddr[1] == '168') {
             return response()->json(['success' => 'Absen Normal']);
@@ -36,9 +36,11 @@ class AbsensiController extends Controller
             return response()->json(['success' => 'Absen Luar']);
         }
     }
+
     public function create()
     {
         $user = User::with('karyawan')->where('status_akun', '1')->get();
+
         return view('absensi.create', compact('user'));
     }
 
@@ -50,11 +52,13 @@ class AbsensiController extends Controller
             'keterangan' => 'required|string',
             'id_karyawan' => 'required|integer',
             'foto' => 'required|string',
+            'latitude' => 'nullable|required_with:longitude|numeric|between:-90,90',
+            'longitude' => 'nullable|required_with:latitude|numeric|between:-180,180',
             'client_time' => 'sometimes|date',
             'perintah_spj' => 'sometimes|boolean',
         ], [
             'keterangan.required' => 'Jenis absen harus dipilih',
-            'foto.required' => 'Foto absen wajib diambil'
+            'foto.required' => 'Foto absen wajib diambil',
         ]);
 
         if ($validator->fails()) {
@@ -66,6 +70,9 @@ class AbsensiController extends Controller
 
         // Persiapan data
         $sekarang = Carbon::now('Asia/Jakarta');
+        $waktuFoto = $request->filled('client_time')
+            ? Carbon::parse($request->input('client_time'))->setTimezone('Asia/Jakarta')
+            : $sekarang;
         $jabatan = $request->input('jabatan') ?? auth()->user()->jabatan;
 
         // Validasi duplikasi absen
@@ -73,8 +80,19 @@ class AbsensiController extends Controller
             return response()->json(['error' => 'Anda sudah melakukan absen masuk hari ini'], 400);
         }
 
+        $karyawan = karyawan::find($request->id_karyawan);
+        if (!$karyawan) {
+            return response()->json(['error' => 'Data karyawan tidak ditemukan'], 404);
+        }
+
         // Proses foto
-        $fotoPath = $this->processFoto($request->foto);
+        $fotoPath = $this->processFoto(
+            $request->foto,
+            $karyawan->nama_lengkap,
+            $waktuFoto,
+            $request->input('latitude'),
+            $request->input('longitude')
+        );
         if (!$fotoPath) {
             return response()->json(['error' => 'Gagal menyimpan foto absen'], 500);
         }
@@ -98,10 +116,10 @@ class AbsensiController extends Controller
         $hari_ini = Carbon::today();
         $hari_ini_tea = $hari_ini->toDateString();
 
-        if($jabatan == 'Office Boy'){
+        if ($jabatan == 'Office Boy') {
             // Cari data absensi untuk KEMARIN ATAU HARI INI
             $data = AbsensiKaryawan::where('id_karyawan', $request->id_karyawan)
-                                   ->where(function($query) use ($kemarintea, $hari_ini_tea) {
+                                   ->where(function ($query) use ($kemarintea, $hari_ini_tea) {
                                        $query->where('tanggal', $kemarintea)
                                              ->orWhere('tanggal', $hari_ini_tea);
                                    })
@@ -109,7 +127,7 @@ class AbsensiController extends Controller
                                    ->first();
 
             // Pastikan data ditemukan sebelum mengakses propertinya
-            if($data && $data->jam_keluar == null){
+            if ($data && $data->jam_keluar == null) {
                 $data->jam_keluar = $sekarang->toTimeString();
                 $data->save();
             }
@@ -121,6 +139,8 @@ class AbsensiController extends Controller
             'tanggal' => $sekarang->toDateString(),
             'jam_masuk' => $sekarang->toTimeString(),
             'foto' => $fotoPath,
+            'latitude' => $request->input('latitude'),
+            'longitude' => $request->input('longitude'),
             'keterangan' => $validationResult['keterangan'],
             'waktu_keterlambatan' => $validationResult['keterlambatan'],
             // 'shift' => $request->shift
@@ -130,8 +150,8 @@ class AbsensiController extends Controller
             'success' => 'Absen masuk berhasil',
             'data' => [
                 'jam_masuk' => $sekarang->format('H:i:s'),
-                'keterangan' => $validationResult['keterangan']
-            ]
+                'keterangan' => $validationResult['keterangan'],
+            ],
         ]);
     }
 
@@ -141,7 +161,7 @@ class AbsensiController extends Controller
             Log::channel('absensi')->info('Time check masuk', [
                 'server' => now('Asia/Jakarta')->toDateTimeString(),
                 'client' => $request->client_time,
-                'diff_seconds' => now('Asia/Jakarta')->diffInSeconds($request->client_time)
+                'diff_seconds' => now('Asia/Jakarta')->diffInSeconds($request->client_time),
             ]);
         }
     }
@@ -153,7 +173,7 @@ class AbsensiController extends Controller
             ->exists();
     }
 
-    private function processFoto($imageData)
+    private function processFoto($imageData, $namaKaryawan, Carbon $capturedAt, $latitude, $longitude)
     {
         try {
             if (strpos($imageData, 'data:image/jpeg;base64,') === false) {
@@ -162,13 +182,30 @@ class AbsensiController extends Controller
 
             $image = str_replace('data:image/jpeg;base64,', '', $imageData);
             $image = str_replace(' ', '+', $image);
-            $imageName = 'absensi_' . time() . '.jpeg';
-            $filePath = 'absensi/' . $imageName;
+            $image = base64_decode($image, true);
+            if ($image === false) {
+                return false;
+            }
 
-            Storage::put('public/' . $filePath, base64_decode($image));
+            $image = JpegExifMetadata::embed(
+                $image,
+                $capturedAt,
+                $latitude === null ? null : (float) $latitude,
+                $longitude === null ? null : (float) $longitude
+            );
+            $namaKaryawan = trim(preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $namaKaryawan), '_-');
+            $namaKaryawan = $namaKaryawan ?: 'karyawan';
+            $imageName = $namaKaryawan.'-'.time().'.jpeg';
+            $filePath = 'absensi/'.$imageName;
+
+            if (!Storage::put('public/'.$filePath, $image)) {
+                throw new \RuntimeException('Tidak dapat menyimpan foto absensi.');
+            }
+
             return $filePath;
         } catch (\Exception $e) {
-            Log::error('Error proses foto: ' . $e->getMessage());
+            Log::error('Error proses foto: '.$e->getMessage());
+
             return false;
         }
     }
@@ -191,7 +228,7 @@ class AbsensiController extends Controller
             return [
                 'valid' => true,
                 'keterangan' => 'Masuk (Inhouse Bandung)',
-                'keterlambatan' => '00:00:00'
+                'keterlambatan' => '00:00:00',
             ];
         }
 
@@ -209,7 +246,7 @@ class AbsensiController extends Controller
                 return [
                     'valid' => true,
                     'keterangan' => 'Masuk (SPJ)',
-                    'keterlambatan' => '00:00:00'
+                    'keterlambatan' => '00:00:00',
                 ];
             }
         }
@@ -218,9 +255,9 @@ class AbsensiController extends Controller
         if (!$waktu->between($config['jamAwal'], $config['jamAkhir'])) {
             return [
                 'valid' => false,
-                'message' => 'Waktu absen tidak sesuai shift. Jam kerja: ' .
-                    $config['jamAwal']->format('H:i') . ' - ' .
-                    $config['jamAkhir']->format('H:i')
+                'message' => 'Waktu absen tidak sesuai shift. Jam kerja: '.
+                    $config['jamAwal']->format('H:i').' - '.
+                    $config['jamAkhir']->format('H:i'),
             ];
         }
 
@@ -229,7 +266,7 @@ class AbsensiController extends Controller
             return [
                 'valid' => true,
                 'keterangan' => 'Masuk',
-                'keterlambatan' => '00:00:00'
+                'keterlambatan' => '00:00:00',
             ];
         }
 
@@ -245,7 +282,7 @@ class AbsensiController extends Controller
             if ($waktu->lessThan($batasAwalMasuk)) {
                 return [
                     'valid' => false,
-                    'message' => 'Anda belum bisa absen. Minimal pukul ' . $batasAwalMasuk->format('H:i')
+                    'message' => 'Anda belum bisa absen. Minimal pukul '.$batasAwalMasuk->format('H:i'),
                 ];
             } elseif ($waktu->greaterThan($batasAkhirMasuk)) {
                 $diffMinutes = $waktu->diffInMinutes($batasAkhirMasuk);
@@ -257,36 +294,33 @@ class AbsensiController extends Controller
                 $keteranganOut = 'Masuk (Izin 3 Jam)';
                 $keterlambatan = '00:00:00';
             }
+        } elseif ($waktu->greaterThan($config['jamMulaiShift'])) {
+            $batasToleransi = $config['jamMulaiShift']->copy();
 
-            } elseif ($waktu->greaterThan($config['jamMulaiShift'])) {
-
-                    $batasToleransi = $config['jamMulaiShift']->copy();
-
-                    // Aplikasi toleransi hingga detik ke-59 khusus selain Office Boy
-                    if ($jabatan !== 'Office Boy') {
-                        $batasToleransi->endOfMinute(); // Menjadi 08:00:59
-                    }
-
-                    // Jika waktu melewati 08:00:59 (misal: 08:01:00)
-                    if ($waktu->greaterThan($batasToleransi)) {
-
-                        $diffSeconds = $waktu->diffInSeconds($config['jamMulaiShift']);
-
-                        $hours = intdiv($diffSeconds, 3600);
-                        $minutes = intdiv(($diffSeconds % 3600), 60);
-                        $seconds = $diffSeconds % 60;
-
-                        $keterlambatan = sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
-                        $keteranganOut = 'Telat';
-                    }
-                }
-
-                return [
-                    'valid' => true,
-                    'keterangan' => $keteranganOut,
-                    'keterlambatan' => $keterlambatan
-                ];
+            // Aplikasi toleransi hingga detik ke-59 khusus selain Office Boy
+            if ($jabatan !== 'Office Boy') {
+                $batasToleransi->endOfMinute(); // Menjadi 08:00:59
             }
+
+            // Jika waktu melewati 08:00:59 (misal: 08:01:00)
+            if ($waktu->greaterThan($batasToleransi)) {
+                $diffSeconds = $waktu->diffInSeconds($config['jamMulaiShift']);
+
+                $hours = intdiv($diffSeconds, 3600);
+                $minutes = intdiv($diffSeconds % 3600, 60);
+                $seconds = $diffSeconds % 60;
+
+                $keterlambatan = sprintf('%02d:%02d:%02d', $hours, $minutes, $seconds);
+                $keteranganOut = 'Telat';
+            }
+        }
+
+        return [
+            'valid' => true,
+            'keterangan' => $keteranganOut,
+            'keterlambatan' => $keterlambatan,
+        ];
+    }
 
     private function getShiftConfig($dayOfWeek, $jabatan, $shift)
     {
@@ -296,7 +330,7 @@ class AbsensiController extends Controller
         $config = [
             'jamAwal' => Carbon::createFromTimeString('00:00:00'),
             'jamAkhir' => Carbon::createFromTimeString('23:59:59'),
-            'jamMulaiShift' => Carbon::createFromTimeString('08:00:00')
+            'jamMulaiShift' => Carbon::createFromTimeString('08:00:00'),
         ];
 
         // Penyesuaian berdasarkan jabatan dan shift
@@ -366,12 +400,12 @@ class AbsensiController extends Controller
         // Proses simpan gambar
         $image = str_replace('data:image/jpeg;base64,', '', $imageData);
         $image = str_replace(' ', '+', $image);
-        $imageName = time() . '.jpeg';
-        $filePath = 'absensi/' . $imageName;
+        $imageName = time().'.jpeg';
+        $filePath = 'absensi/'.$imageName;
 
         // Coba simpan gambar, tangani error jika gagal
         try {
-            Storage::put('public/' . $filePath, base64_decode($image));
+            Storage::put('public/'.$filePath, base64_decode($image));
         } catch (\Exception $e) {
             return response()->json(['error' => 'Gagal menyimpan foto.'], 500);
         }
@@ -413,7 +447,6 @@ class AbsensiController extends Controller
             ->where('jenis_PK', 'No Record')
             // ->where('approval', 1)
             ->get();
-
 
         $schemeWork = absensi_noRecord::where('id_karyawan', $id_karyawan)
             ->where('jenis_PK', 'Scheme Work')
@@ -472,10 +505,8 @@ class AbsensiController extends Controller
             return $item->total_keterlambatan !== '00:00:00' || $item->highest_keterlambatan !== '00:00:00';
         })->values(); // Reset keys on the filtered collection
 
-
         $topKaryawan = $leaderboard->take(3);
         $remainingLeaderboard = $leaderboard->slice(3)->values();
-
 
         $totalketerlambatans = AbsensiKaryawan::select('id_karyawan', DB::raw('SUM(TIME_TO_SEC(waktu_keterlambatan)) as total_keterlambatan'))
             ->whereMonth('tanggal', $month)
@@ -495,10 +526,10 @@ class AbsensiController extends Controller
         // Tambahkan query izin tiga jam
         $izinTigaJam = izinTigaJam::where('id_karyawan', $id_karyawan)
             ->whereMonth('tanggal_pengajuan', $month)
-            ->whereYear('tanggal_pengajuan', $year) 
+            ->whereYear('tanggal_pengajuan', $year)
             ->orderBy('tanggal_pengajuan', 'desc')
             ->get();
-            
+
         // return $totalketerlambatan;
         return view('absensi.absensi', compact(
             'absen',
@@ -513,8 +544,8 @@ class AbsensiController extends Controller
         ));
     }
 
-        /**
-     * Format waktu keterlambatan dalam jam & menit
+    /**
+     * Format waktu keterlambatan dalam jam & menit.
      */
     private function formatKeterlambatan($totalSeconds)
     {
@@ -528,11 +559,11 @@ class AbsensiController extends Controller
         $formattedTime = '';
 
         if ($hours > 0) {
-            $formattedTime .= $hours . ' jam ';
+            $formattedTime .= $hours.' jam ';
         }
 
         if ($minutes > 0) {
-            $formattedTime .= $minutes . ' menit';
+            $formattedTime .= $minutes.' menit';
         }
 
         // Jika detiknya kecil tapi ada keterlambatan
@@ -543,7 +574,6 @@ class AbsensiController extends Controller
         return trim($formattedTime);
     }
 
-
     public function storeKeluar(Request $request)
     {
         $this->validate($request, [
@@ -552,12 +582,12 @@ class AbsensiController extends Controller
         ]);
 
         // Ambil waktu sekarang
-        $sekarang = \Carbon\Carbon::now();
+        $sekarang = Carbon::now();
         $jamKeluar = $sekarang->copy(); // Gunakan Carbon instance untuk jam keluar
         $jamKeluarTime = $jamKeluar->format('H:i:s');
         // return $jamKeluar;
         // Tentukan tanggal absensi: jika sebelum jam 08:00:00, gunakan tanggal kemarin
-        $tanggal = ($jamKeluar->lt(\Carbon\Carbon::createFromTimeString('10:00:00')))
+        $tanggal = ($jamKeluar->lt(Carbon::createFromTimeString('10:00:00')))
             ? $sekarang->copy()->subDay()->toDateString()
             : $sekarang->toDateString();
         // return $tanggal;
@@ -568,7 +598,7 @@ class AbsensiController extends Controller
             ->first();
 
         if (!$absensi) {
-            return response()->json(['error' => 'Absen masuk tidak ditemukan untuk tanggal: ' . $tanggal], 404);
+            return response()->json(['error' => 'Absen masuk tidak ditemukan untuk tanggal: '.$tanggal], 404);
         }
 
         // Cek apakah sudah absen pulang
@@ -577,14 +607,13 @@ class AbsensiController extends Controller
         }
 
         // Simpan absen pulang
-        $keterangan_pulang = 'Pulang (' . $request->keterangan_pulang . ')';
+        $keterangan_pulang = 'Pulang ('.$request->keterangan_pulang.')';
         $absensi->keterangan_pulang = $keterangan_pulang;
         $absensi->jam_keluar = $jamKeluarTime;
         $absensi->save();
 
         return response()->json(['success' => 'Terimakasih telah bekerja hari ini! Hati-hati di jalan.']);
     }
-
 
     public function jumlahAbsensi($karyawanId, $bulan, $tahun)
     {
@@ -642,30 +671,31 @@ class AbsensiController extends Controller
             }
         }
 
-
         // Hitung total keterlambatan dalam detik jika ada data absensi
         $totalSeconds = $absensiKaryawan->sum(function ($item) {
             if (!empty($item->waktu_keterlambatan) && strpos($item->waktu_keterlambatan, ':') !== false) {
                 list($hours, $minutes, $seconds) = explode(':', $item->waktu_keterlambatan);
+
                 return $hours * 3600 + $minutes * 60 + $seconds;
             }
+
             return 0;
         });
 
         // Kondisi jika total keterlambatan lebih dari 0
         if ($totalSeconds > 0) {
             if ($totalSeconds > 900) {
-                $keterangan = "Terlambat > 15 menit";
+                $keterangan = 'Terlambat > 15 menit';
             } else {
-                $keterangan = "Terlambat " . floor($totalSeconds / 60) . " menit";
+                $keterangan = 'Terlambat '.floor($totalSeconds / 60).' menit';
             }
         } else {
-            $keterangan = "Tidak pernah terlambat";
+            $keterangan = 'Tidak pernah terlambat';
         }
 
         return response()->json([
             'success' => true,
-            'message' => 'Jumlah Absen ' . $bulan . '-' . $tahun,
+            'message' => 'Jumlah Absen '.$bulan.'-'.$tahun,
             'data' => [
                 'jumlah_absensi' => $jumlahAbsensi ?? 0, // Menangani kondisi null
                 'keterangan' => $keterangan,

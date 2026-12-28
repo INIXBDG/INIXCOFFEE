@@ -13,6 +13,8 @@ use App\Models\pengajuancuti;
 use App\Models\SuratPerjalanan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Carbon\Carbon;
 
@@ -65,6 +67,8 @@ class RekapitulasiAbsenController extends Controller
                     'jam_selesai' => Carbon::parse($izin->jam_selesai)->format('H:i'),
                 ]
                 : null;
+
+            $item->photo_metadata = $this->readAttendancePhotoMetadata($item->foto);
         }
 
         // Hitung total keterlambatan
@@ -81,6 +85,79 @@ class RekapitulasiAbsenController extends Controller
             'data' => $absensi,
             'total_keterlambatan' => $formattedTime,
         ]);
+    }
+
+    private function readAttendancePhotoMetadata(?string $photoPath): ?array
+    {
+        if (!$photoPath || !function_exists('exif_read_data')) {
+            return null;
+        }
+
+        $disk = Storage::disk('public');
+        $rootPath = realpath($disk->path(''));
+        $filePath = realpath($disk->path($photoPath));
+        if (!$rootPath || !$filePath || !str_starts_with($filePath, $rootPath.DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+
+        set_error_handler(function ($severity, $message) {
+            throw new \ErrorException($message, 0, $severity);
+        });
+
+        try {
+            $exif = exif_read_data($filePath, null, true, false);
+        } catch (\Throwable $e) {
+            Log::warning('Tidak dapat membaca metadata EXIF foto absensi', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        } finally {
+            restore_error_handler();
+        }
+
+        if (!is_array($exif)) {
+            return null;
+        }
+
+        $gps = $exif['GPS'] ?? [];
+        $latitude = null;
+        $longitude = null;
+        if (isset($gps['GPSLatitude'], $gps['GPSLatitudeRef'], $gps['GPSLongitude'], $gps['GPSLongitudeRef'])) {
+            $latitude = $this->gpsCoordinateToDecimal($gps['GPSLatitude'], $gps['GPSLatitudeRef']);
+            $longitude = $this->gpsCoordinateToDecimal($gps['GPSLongitude'], $gps['GPSLongitudeRef']);
+        }
+
+        return [
+            'captured_at' => $exif['EXIF']['DateTimeOriginal'] ?? null,
+            'timezone' => $exif['EXIF']['OffsetTimeOriginal']
+                ?? $exif['EXIF']['UndefinedTag:0x9011']
+                ?? null,
+            'latitude' => $latitude,
+            'longitude' => $longitude,
+        ];
+    }
+
+    private function gpsCoordinateToDecimal(array $coordinate, string $hemisphere): ?float
+    {
+        if (count($coordinate) !== 3) {
+            return null;
+        }
+
+        $parts = array_map(function ($value) {
+            $fraction = explode('/', (string) $value, 2);
+            $denominator = isset($fraction[1]) ? (float) $fraction[1] : 1;
+
+            return $denominator == 0 ? null : (float) $fraction[0] / $denominator;
+        }, $coordinate);
+
+        if (in_array(null, $parts, true)) {
+            return null;
+        }
+
+        $decimal = $parts[0] + ($parts[1] / 60) + ($parts[2] / 3600);
+
+        return in_array(strtoupper($hemisphere), ['S', 'W'], true) ? -$decimal : $decimal;
     }
 
     public function exportperKaryawan(Request $request, $year, $month)
