@@ -13,6 +13,12 @@ const allowedAssistantRoutes = [
     'mengurangi manual work dan error',
 ];
 
+// [INVERSE] Route dengan logika terbalik: nilai <= target = berhasil, > target = gagal.
+// Hanya memengaruhi status. Tampilan progress tetap mengikuti target.
+const inverseRoutes = [
+    'persentase gap kompetensi tim terhadap standar skill',
+];
+
 const allowedDoubleManualRoutes = [];
 
 const assistantRouteUrlMap = {
@@ -70,7 +76,7 @@ const assistantRouteUrlMap = {
     "evaluasi kinerja sales": "/crm/aktivitas",
     "laporan mom": "/crm/laporan-harian",
     "akurasi kelengkapan data penjualan": "/crm/laporanPenjualan",
-    "todo administrasi": "/crm/todo-administrasi",
+    "konsistensi webinar admin sales": "/crm/timeline-webinar/index",
     "ketepatan waktu po": "/office/modul/index",
     "kualitas dokumentasi support dan proctor": "/daftar-peserta-exam",
     "pendapatan penjualan project": "/projects/leads",
@@ -169,7 +175,7 @@ $(document).ready(function() {
             'kualitas dokumentasi support dan proctor': 'kualitas_dokumentasi_support_dan_proctor',
             'laporan mom': 'laporan_mom',
             'akurasi kelengkapan data penjualan': 'akurasi_kelengkapan_data_penjualan',
-            'todo administrasi': 'todo_administrasi',
+            'konsistensi webinar admin sales': 'konsistensi_webinar_admin_sales',
             'peserta puas dengan pelayanan dan fasilitas training': 'peserta_puas_dengan_pelayanan_dan_fasilitas_training',
             'dorong inovasi pelayanan': 'dorong_inovasi_pelayanan',
             'penanganan komplain perseta': 'penanganan_komplain_peserta',
@@ -290,6 +296,7 @@ $(document).ready(function() {
     $.ajax({
         url: window.KPI_CONFIG.getDataTarget,
         type: 'GET',
+        data: { per_page: 1 },
         success: function(response) {
             const routeSelect = $('#assistant_route');
             if (routeSelect.length && response.routes) {
@@ -378,16 +385,30 @@ $(document).ready(function() {
 
     loadContentForm();
 
-    let searchTimer;
-    $('#searchTarget').on('input', function() {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => {
-            const searchVal = $(this).val().trim();
-            currentPage = 1;
-            loadContentForm(1, searchVal);
-        }, 300);
-    });
+    let searchTimer = null;
+    const MIN_SEARCH_CHARS = 3;
 
+    function runSearch() {
+        clearTimeout(searchTimer);
+        const val = $('#searchTarget').val().trim();
+        if (val.length > 0 && val.length < MIN_SEARCH_CHARS) return;
+        currentPage = 1;
+        loadContentForm(1, val, true);
+    }
+
+    $('#searchTarget')
+    .on('input', function() {
+        clearTimeout(searchTimer);
+        const val = $(this).val().trim();
+        if (val.length > 0 && val.length < MIN_SEARCH_CHARS) return;
+        searchTimer = setTimeout(runSearch, 500);
+    })
+    .on('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            runSearch();
+        }
+    });
     initInputFormatting();
     $('#modalFormManual').on('show.bs.modal', function() { resetFormManual(); });
     $('#modalFormManual').on('hidden.bs.modal', function() { resetFormManual(); });
@@ -488,22 +509,24 @@ $(document).ready(function() {
                 const startDate = new Date(startOfYear);
                 const deadlineDate = new Date(tenggatWaktu);
 
+                // [INVERSE] Route inverse: sudah ada penilaian DAN progress (gap) <= target.
+                // Route normal: progress >= target.
                 const isInverse = dataDetail.is_inverse === true
-                    || data.condition === 'persentase gap kompetensi tim terhadap standar skill';
+                    || inverseRoutes.includes(data.condition);
 
-                const progressVal = dataDetail.progress ?? 0;
-                const targetVal   = data.nilai_target ?? 0;
+                const progressVal = Number(dataDetail.progress ?? 0);
+                const targetVal   = Number(data.nilai_target ?? 0);
 
-                const capai = isInverse
-                    ? progressVal <= targetVal
-                    : progressVal >= targetVal;
+                const achievement = Number(data.achievement ?? 0);
+                const capai = achievement >= 100;
+                const gi = KpiGrade.color(achievement);
 
                 if (isNaN(currentDate) || isNaN(startDate) || currentDate < startDate) {
                     Tercapai = "Belum Dimulai";
                 } else if (!isNaN(deadlineDate) && (currentDate > deadlineDate || currentDate.getTime() === deadlineDate.getTime())) {
                     Tercapai = capai ? "Mencapai Target" : "Target Gagal";
                 } else {
-                    Tercapai = capai ? "Mencapai Target" : "Sedang Berjalan";
+                    Tercapai = capai ? (isInverse ? "On Track" : "Mencapai Target") : "Sedang Berjalan";
                 }
 
                 const targetValueRaw = data.nilai_target ?? 0;
@@ -540,16 +563,13 @@ $(document).ready(function() {
                     gapValue = gapValueRaw;
                 }
 
-                let bgCard = Tercapai === "Mencapai Target" ? "success" : Tercapai === "Target Gagal" ? "danger" : Tercapai === "Sedang Berjalan" ? "warning" : "secondary";
-                let gapText = Tercapai === "Mencapai Target" ? "success" : "danger";
+                let bgCard = (Tercapai === "Mencapai Target" || Tercapai === "On Track") ? "success"
+                        : Tercapai === "Target Gagal" ? "danger"
+                        : Tercapai === "Sedang Berjalan" ? "warning" : "secondary";
+                let gapText = (Tercapai === "Mencapai Target" || Tercapai === "On Track") ? "success" : "danger";
 
-                let widthProgress;
-                if ((data.tipe_target === "rupiah" || data.tipe_target === "angka") && actualTarget > 0) {
-                    widthProgress = Math.min(100, Number(((progressValueRaw / actualTarget) * 100).toFixed(1)));
-                } else {
-                    widthProgress = Math.min(100, progressValueRaw || 0);
-                }
-
+                // Visual progress bar tetap mengikuti target (tidak terbalik)
+                const widthProgress = Math.min(100, achievement);
                 const contents = KpiDetail.buildContents(data, 'index');
 
                 body.append(`
@@ -564,7 +584,7 @@ $(document).ready(function() {
                     <div class="modal-body pt-2">
                         <div class="p-4 rounded-4 mb-3">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="badge bg-${bgCard} px-3 py-2">${Tercapai}</span>
+                                ${KpiGrade.pill(achievement, Tercapai, { nama: data.judul, kind: 'target' })}
                                 <span class="text-muted small">
                                     Deadline: <strong>${data.tenggat_waktu || '-'}</strong>
                                 </span>
@@ -576,22 +596,31 @@ $(document).ready(function() {
                                     <div class="fw-bold fs-4">${targetValue}</div>
                                 </div>
                                 <div class="col">
-                                    <div class="text-muted small">Progress</div>
-                                    <div class="fw-bold text-${bgCard}" style="font-size:40px">
+                                    <div class="text-muted small">Realisasi</div>
+                                    <div class="fw-bold" style="font-size:40px;color:${gi.text}">
                                         ${progressValue}
                                     </div>
                                 </div>
                                 <div class="col">
                                     <div class="text-muted small">Gap</div>
-                                    <div class="fw-bold text-${gapText} fs-4">
+                                    <div class="fw-bold fs-4" style="color:${gi.text}">
                                         ${gapValue}
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="progress mt-3" style="height:10px;">
-                                <div class="progress-bar bg-${bgCard}"
-                                    style="width:${widthProgress}%"></div>
+                            <div class="d-flex justify-content-between align-items-end mt-3 mb-1 flex-wrap gap-1">
+                                <div>
+                                    <span class="text-muted small">Pencapaian</span>
+                                    <span class="fw-bold fs-5 ms-1" style="color:${gi.text}">${fmt1(achievement)}%</span>
+                                </div>
+                                <div class="small text-muted">
+                                    Realisasi <strong class="text-dark">${progressValue}</strong>
+                                    dari target <strong class="text-dark">${targetValue}</strong>
+                                </div>
+                            </div>
+                            <div class="progress" style="height:10px;">
+                                <div class="progress-bar" style="width:${widthProgress}%;background:${gi.solid}"></div>
                             </div>
                         </div>
 
@@ -637,6 +666,12 @@ $(document).ready(function() {
                         ${contents.kontribusiSales ? `
                             <div class="mt-3">
                                 ${contents.kontribusiSales}
+                            </div>
+                        ` : ''}
+
+                        ${contents.statisticChart ? `
+                            <div class="mt-3">
+                                ${contents.statisticChart}
                             </div>
                         ` : ''}
 
@@ -745,7 +780,7 @@ $(document).ready(function() {
             deskripsi_kpi: $('#updateDeskripsi').val().trim(),
             karyawan: $('#updateKaryawan').val() || []
         };
-        
+
         if (!$('#updateTahun').prop('disabled') && $('#updateTahun').val()) {
             payload.detail_jangka = $('#updateTahun').val();
         }
@@ -769,7 +804,7 @@ $(document).ready(function() {
             }
         });
     });
-    
+
     $(document).on('click', '.buttonHapusTarget', function() {
         let id = $(this).data('id');
         Swal.fire({
@@ -1028,16 +1063,22 @@ $(document).ready(function() {
     }
 });
 
-function loadContentForm(page = 1, search = '') {
-    $('#kpi-skeleton-view').removeClass('d-none');
-    $('#kpi-real-view').addClass('d-none');
+let searchXhr = null;
 
-    $('#dt-space-reserver').css('min-height', 'auto');
+function loadContentForm(page = 1, search = '', keepView = false) {
+    if (searchXhr) searchXhr.abort();
 
-    $('#content_target').empty();
-    $('#paginationContainer').empty();
+    if (keepView) {
+        $('#content_target').css('opacity', 0.5);
+    } else {
+        $('#kpi-skeleton-view').removeClass('d-none');
+        $('#kpi-real-view').addClass('d-none');
+        $('#dt-space-reserver').css('min-height', 'auto');
+        $('#content_target').empty();
+        $('#paginationContainer').empty();
+    }
 
-    $.ajax({
+    searchXhr = $.ajax({
         url: window.KPI_CONFIG.getDataTarget,
         type: 'GET',
         data: { page: page, per_page: itemsPerPage, search: search },
@@ -1045,11 +1086,14 @@ function loadContentForm(page = 1, search = '') {
         success: function(response) {
             $('#kpi-skeleton-view').addClass('d-none');
             $('#kpi-real-view').removeClass('d-none');
+            $('#content_target').css('opacity', 1);
 
             if (!response.detail || response.detail.length === 0) {
                 $('#content_target').html('<tr><td colspan="10" class="text-center py-4 text-muted">Tidak ada data target</td></tr>');
                 allTargetData = [];
                 currentFilteredData = [];
+                totalPages = 1;
+                totalRecords = 0;
                 renderPagination();
                 return;
             }
@@ -1063,14 +1107,15 @@ function loadContentForm(page = 1, search = '') {
             renderTable();
             renderPagination();
         },
-        error: function(xhr) {
+        error: function(xhr, status) {
+            if (status === 'abort') return;
             $('#kpi-skeleton-view').addClass('d-none');
             $('#kpi-real-view').removeClass('d-none');
+            $('#content_target').css('opacity', 1);
             $('#content_target').html('<tr><td colspan="10" class="text-center py-4 text-danger">Gagal memuat data</td></tr>');
         }
     });
 }
-
 function processRawData(details) {
     const groupedByPembuat = {};
     details.forEach(item => {
@@ -1102,59 +1147,13 @@ function processRawData(details) {
                 }
             }
 
-            let statusText = '';
-            let badgeClass = 'bg-secondary';
-            let progressNumeric = parseFloat(item.progress) || 0;
-            let progressValueDisplay = progressNumeric;
-            const progress = parseFloat(item.progress) || 0;
+            const achievement = Number(item.achievement ?? 0);
+            const gradeInfo = KpiGrade.color(achievement);
+            const progressValueDisplay = fmt1(achievement) + '%';
+            const lengthProgress = Math.min(100, Math.round(achievement));
 
-            if (item.tipe_target === 'rupiah') {
-                const percentProgress = fmt1(actualTarget > 0 ? Math.min((progress / actualTarget) * 100, 100) : 0);
-                progressNumeric = parseFloat(percentProgress);
-                progressValueDisplay = `${percentProgress}%`;
-            } else if (item.tipe_target === 'angka') {
-                const percentProgress = fmt1(actualTarget > 0 ? Math.min((progress / actualTarget) * 100, 100) : 0);
-                progressNumeric = parseFloat(percentProgress);
-                progressValueDisplay = `${percentProgress}%`;
-            } else {
-                progressValueDisplay = fmt1(progressNumeric) + '%';
-            }
-
-            let lengthProgress = actualTarget > 0
-                ? Math.min(Math.round((progress / actualTarget) * 100), 100)
-                : 0;
-
-            let isTargetReached = false;
-
-            const isGapRoute = item.asistant_route === 'persentase gap kompetensi tim terhadap standar skill';
-
-            if (isGapRoute) {
-                const belumDinilai = item.progress === null || item.progress === undefined;
-                const gapValue = parseFloat(item.progress);
-                const targetGap = parseFloat(item.nilai_target) || 10;
-
-                if (belumDinilai || isNaN(gapValue)) {
-                    isTargetReached = false;
-                    lengthProgress = 0;
-                    progressValueDisplay = 'Belum dinilai';
-                } else {
-                    isTargetReached = gapValue <= targetGap;
-                    lengthProgress = Math.max(0, Math.min(100, Math.round(gapValue)));
-                    progressValueDisplay = `Gap ${fmt1(gapValue)}%`;
-                }
-            } else {
-                if (item.tipe_target === 'angka') {
-                    isTargetReached = (item.manual_value ?? 0) >= actualTarget;
-                } else if (item.tipe_target === 'rupiah') {
-                    isTargetReached = progress >= actualTarget;
-                } else {
-                    isTargetReached = progressNumeric >= item.nilai_target;
-                }
-            }
-
-            if (item.tipe_target === 'angka') isTargetReached = (item.manual_value ?? 0) >= actualTarget;
-            else if (item.tipe_target === 'rupiah') isTargetReached = progress >= actualTarget;
-            else isTargetReached = progressNumeric >= item.nilai_target;
+            const isInverse = item.is_inverse === true || inverseRoutes.includes(item.asistant_route);
+            const isTargetReached = achievement >= 100;
 
             let deadline;
             if (item.tenggat_waktu.includes('-')) {
@@ -1168,9 +1167,21 @@ function processRawData(details) {
             const isOverdue = nowDate > deadline;
             const isSameYear = nowDate.getFullYear() === deadline.getFullYear();
 
-            if (!isOverdue && isSameYear) { statusText = 'Sedang Berjalan'; badgeClass = 'bg-warning text-dark'; }
-            else if (isOverdue) { statusText = isTargetReached ? 'Selesai' : 'Gagal'; badgeClass = isTargetReached ? 'bg-success' : 'bg-danger'; }
-            else { statusText = 'Dalam Progress'; badgeClass = 'bg-warning text-dark'; }
+            let statusText;
+            if (!isOverdue && isSameYear) statusText = isTargetReached ? (isInverse ? 'On Track' : 'Mencapai Target') : 'Sedang Berjalan';
+            else if (isOverdue) statusText = isTargetReached ? 'Selesai' : 'Gagal';
+            else statusText = 'Dalam Progress';
+
+            const statusPill = KpiGrade.pill(achievement, statusText, { nama: item.judul, kind: 'target' });
+            const gradeBadge = KpiGrade.badge(KpiGrade.calc(achievement), { nama: item.judul, kind: 'target' });
+
+            if (item.tenggat_waktu.includes('-')) {
+                const parts = item.tenggat_waktu.split('-');
+                if (parts[0].length === 4) deadline = new Date(parts[0], parts[1] - 1, parts[2]);
+                else deadline = new Date(parts[2], parts[1] - 1, parts[0]);
+            } else {
+                deadline = new Date(item.tenggat_waktu);
+            }
 
             let buttonIsiForm = '';
             if (typeof allowedAssistantRoutes !== 'undefined' && allowedAssistantRoutes.includes(item.asistant_route)) {
@@ -1178,15 +1189,16 @@ function processRawData(details) {
             }
 
             const routeUrl = (typeof assistantRouteUrlMap !== 'undefined' && assistantRouteUrlMap[item.asistant_route]) || '#';
-            const progressBg = badgeClass === 'bg-success' ? '#28a745' : badgeClass === 'bg-danger' ? '#dc3545' : '#ffc107';
+            const progressBg = gradeInfo.solid;
             const jangkaDisplay = item.jangka_target.charAt(0).toUpperCase() + item.jangka_target.slice(1);
 
             processed.push({
-                id: item.id, judul: item.judul, jangkaDisplay, statusText, badgeClass, formattedTarget, jabatanDisplay,
+                id: item.id, judul: item.judul, jangkaDisplay, statusText, statusPill, gradeBadge, formattedTarget, jabatanDisplay,
                 divisi: item.divisi || '-', pembuat: item.pembuat || '-', lengthProgress, progressValueDisplay, progressBg,
                 tenggat_waktu: item.tenggat_waktu, buttonIsiForm, routeUrl, asistant_route: item.asistant_route,
                 deskripsi: item.deskripsi === '-' ? '' : (item.deskripsi || ''),
                 detailJangka: item.detail_jangka,
+                jangkaRaw: item.jangka_target,
                 jabatanRaw: Array.isArray(item.jabatan) ? item.jabatan : (item.jabatan ? [item.jabatan] : []),
                 karyawanTerpilih: item.karyawan_terpilih || [],
                 tipeLabel: item.tipe_target === 'persen' ? 'Persen (%)'
@@ -1217,14 +1229,14 @@ function renderTable() {
             <tr>
                 <td class="fw-bold buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.judul}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;"><span class="badge bg-light text-primary border border-primary">${item.jangkaDisplay}</span></td>
-                <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;"><span class="badge ${item.badgeClass}">${item.statusText}</span></td>
+                <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.statusPill}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.formattedTarget}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.jabatanDisplay}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.divisi}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;">${item.pembuat}</td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer; min-width:150px;">
                     <div class="progress" style="height: 12px;"><div class="progress-bar" style="width: ${item.lengthProgress}%; background: ${item.progressBg}"></div></div>
-                    <small>${item.progressValueDisplay}</small>
+                    <small>${item.progressValueDisplay}</small> ${item.gradeBadge}
                 </td>
                 <td class="buttonDetailTarget" data-id="${item.id}" style="cursor: pointer;"><small><i class="fa-solid fa-calendar-days me-1"></i> ${item.tenggat_waktu}</small></td>
                 <td>
@@ -1456,4 +1468,125 @@ $(document).on('hidden.bs.modal', '#modalPanduan, #modalPanduanPdf', function ()
         $('.modal-backdrop').remove();
         $('body').removeClass('modal-open').css({ overflow: '', 'padding-right': '' });
     }
+});
+
+let dataBermasalah = [];
+
+const JENIS_BERMASALAH = {
+    route_tidak_terdaftar: ['Route belum terdaftar', 'danger'],
+    belum_dibuat: ['Belum ditambahkan', 'warning'],
+    double: ['Double', 'danger'],
+    data_rusak: ['Data rusak', 'danger'],
+    tanpa_perhitungan: ['Perhitungan tidak ada', 'danger'],
+    function_tidak_tersedia: ['Fungsi Perhitungan Tidak Tersedia', 'danger'],
+};
+
+const labelJenisBermasalah = {
+    route_tidak_terdaftar: 'Route Tidak Terdaftar',
+    function_tidak_tersedia: 'Fungsi Perhitungan Tidak Tersedia',
+    belum_dibuat: 'Target Belum Dibuat',
+    double: 'Target Duplikat',
+    data_rusak: 'Data Rusak',
+    tanpa_perhitungan: 'Tanpa Perhitungan'
+};
+
+function renderBermasalah() {
+    const filter = $('#filterJenisBermasalah').val();
+    const list = filter ? dataBermasalah.filter(r => r.jenis === filter) : dataBermasalah;
+
+    $('#badgeBermasalah').text(dataBermasalah.length);
+    $('#infoBermasalah').text(list.length + ' dari ' + dataBermasalah.length + ' temuan');
+
+    if (!list.length) {
+        $('#bodyBermasalah').html('<tr><td colspan="6" class="text-center py-4 text-success"><i class="fa-solid fa-circle-check me-2"></i>Tidak ada target bermasalah.</td></tr>');
+        return;
+    }
+
+    const html = list.map(r => {
+        const j = JENIS_BERMASALAH[r.jenis] || [r.jenis, 'secondary'];
+        const jenisLabel = labelJenisBermasalah[r.jenis] || r.jenis;
+
+        const tombol = r.bisa_hapus
+            ? `<button type="button" class="btn btn-sm btn-outline-danger buttonHapusBermasalah" data-id="${r.id}"><i class="fa-solid fa-trash-can me-1"></i>Hapus</button>`
+            : '<span class="text-muted small">-</span>';
+
+        const idTeks = r.id ? ` <small class="text-muted">#${r.id}</small>` : '';
+
+        return `<tr>
+            <td><span class="badge bg-${j[1]} bg-opacity-10 text-${j[1]} border border-${j[1]}">${escHtml(jenisLabel)}</span></td>
+            <td class="fw-semibold">${escHtml(r.judul)}${idTeks}</td>
+            <td>${escHtml(r.route)}</td>
+            <td>${escHtml(r.jabatan)}</td>
+            <td class="small">${escHtml(r.keterangan)}</td>
+            <td>${tombol}</td>
+        </tr>`;
+    }).join('');
+
+    $('#bodyBermasalah').html(html);
+}
+
+function loadTargetBermasalah() {
+    $('#bodyBermasalah').html('<tr><td colspan="6" class="text-center py-4 text-muted"><i class="fa-solid fa-spinner fa-spin me-2"></i>Memeriksa target...</td></tr>');
+
+    $.ajax({
+        url: window.KPI_CONFIG.targetBermasalah,
+        type: 'GET',
+        dataType: 'json',
+        success: function (res) {
+            dataBermasalah = res.rows || [];
+            renderBermasalah();
+        },
+        error: function (xhr) {
+            const pesan = xhr.status === 403 ? 'Anda tidak memiliki akses ke halaman ini.' : 'Gagal memeriksa target. Silakan coba lagi.';
+            $('#bodyBermasalah').html(`<tr><td colspan="6" class="text-center py-4 text-danger">${pesan}</td></tr>`);
+        }
+    });
+}
+
+$(document).on('click', '#tabDaftar, #tabBermasalah', function (e) {
+    e.preventDefault();
+    const bermasalah = this.id === 'tabBermasalah';
+    $('#paneDaftar').toggleClass('d-none', bermasalah);
+    $('#paneBermasalah').toggleClass('d-none', !bermasalah);
+    $('#tabDaftar').toggleClass('active', !bermasalah);
+    $('#tabBermasalah').toggleClass('active', bermasalah);
+    if (bermasalah) loadTargetBermasalah();
+});
+
+$(document).on('change', '#filterJenisBermasalah', renderBermasalah);
+$(document).on('click', '#btnMuatUlangBermasalah', loadTargetBermasalah);
+
+$(document).on('click', '.buttonHapusBermasalah', function (e) {
+    e.stopPropagation();
+    const id = $(this).data('id');
+
+    Swal.fire({
+        title: 'Hapus target ini?',
+        text: 'Target #' + id + ' beserta daftar karyawannya akan dihapus permanen.',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Ya, hapus',
+        cancelButtonText: 'Batal',
+        confirmButtonColor: '#d33'
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+
+        $.ajax({
+            url: window.KPI_CONFIG.hapusTarget.replace('REPLACE_ID', id),
+            type: 'DELETE',
+            data: { _token: window.KPI_CONFIG.csrfToken },
+            success: function () {
+                Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Target dihapus.', timer: 1500, showConfirmButton: false });
+                loadTargetBermasalah();
+                loadContentForm(currentPage, $('#searchTarget').val().trim(), true);
+            },
+            error: function (xhr) {
+                Swal.fire({ icon: 'error', title: 'Gagal!', text: xhr.responseJSON?.message || 'Terjadi kesalahan saat menghapus data.' });
+            }
+        });
+    });
+});
+
+$(function () {
+    if ($('#tabBermasalah').length) loadTargetBermasalah();
 });

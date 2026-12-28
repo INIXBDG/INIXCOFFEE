@@ -1371,7 +1371,7 @@
                     sourceId);
 
                 let list = items.map(i =>
-                    `<li>${i.tipe}: ${currencyFormat.format(Number(i.harga) || 0)}</li>`).join('');
+                    `<li>${window.escapeHtml(i.tipe)}: ${window.escapeHtml(currencyFormat.format(Number(i.harga) || 0))}</li>`).join('');
 
                 Swal.fire({
                     title: 'Hapus semua biaya ini?',

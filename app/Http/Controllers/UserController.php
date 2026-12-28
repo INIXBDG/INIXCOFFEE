@@ -23,6 +23,9 @@ class UserController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View DataKaryawan|View HR|Managament Gaji|Akses Development', [
+            'only' => ['index', 'datas', 'getUsers'],
+        ]);
         $this->middleware('permission:Akses Development', [
             'only' => ['indexUser', 'editUser', 'updateUser', 'showUserDropdown', 'changeUser'],
         ]);
@@ -106,7 +109,8 @@ class UserController extends Controller
             return redirect()->route('user.index')->with('success', 'Akun Karyawan telah Ditambahkan');
         } catch (\Exception $e) {
             DB::rollback();
-            return redirect()->back()->with('error', 'Gagal menambahkan akun karyawan. Silakan coba lagi. Error: ' . $e->getMessage());
+            Log::error('Gagal menambahkan akun karyawan', ['error' => $e->getMessage()]);
+            return redirect()->back()->with('error', 'Gagal menambahkan akun karyawan. Silakan coba lagi.');
         }
     }
 
@@ -142,22 +146,29 @@ class UserController extends Controller
         // Ambil log aktivitas berdasarkan user yang SEDANG DILIHAT, bukan user yang login
         $targetUserId = $userId;
 
-        $dataAuth = activityLog::with('karyawan')
+        $dataAuth = activityLog::with('karyawan:id,nama_lengkap,jabatan')
             ->where('user_id', $targetUserId)
-            ->whereIn('status', ['Login', 'Logout'])
+            ->whereIn('status', ['login', 'logout', 'Login', 'Logout'])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->limit(500)
             ->get();
 
-        $dataVisit = activityLog::with('karyawan')
+        $dataVisit = activityLog::with('karyawan:id,nama_lengkap,jabatan')
             ->where('user_id', $targetUserId)
-            ->whereNotIn('status', ['Login', 'Logout', 'Absen Masuk', 'Absen keluar'])
+            ->whereNull('is_up')
+            ->whereNotIn('status', ['login', 'logout', 'Login', 'Logout', 'Absen Masuk', 'Absen Keluar'])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->limit(500)
             ->get();
 
-        $dataAbsen = activityLog::with('karyawan')
+        $dataAbsen = activityLog::with('karyawan:id,nama_lengkap,jabatan')
             ->where('user_id', $targetUserId)
             ->whereIn('status', ['Absen Masuk', 'Absen Keluar'])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->limit(500)
             ->get();
 
         return view('user.show', compact([
@@ -205,9 +216,22 @@ class UserController extends Controller
         $data = $request->validated();
 
         if (Hash::check($data['expassword'], $users->password)) {
-            $users->update([
+            $users->forceFill([
                 'password' => Hash::make($data['password']),
-            ]);
+                'remember_token' => \Illuminate\Support\Str::random(60),
+            ])->save();
+
+            // Cabut seluruh personal access token lama
+            $users->tokens()->delete();
+
+            // Jika mengganti password akun sendiri, perbarui hash sesi aktif & rotasi session ID
+            // sehingga seluruh sesi perangkat lain yang menyimpan hash lama otomatis ter-logout
+            if (auth()->id() === $users->id) {
+                Auth::setUser($users);
+                $request->session()->regenerate();
+                $request->session()->put('password_hash_web_user_id', $users->getAuthIdentifier());
+                $request->session()->put('password_hash_web', $users->getAuthPassword());
+            }
 
             return redirect()->route('user.show', ['hashid' => $users->hashids])
                 ->with('success', 'Password berhasil diperbarui.');
@@ -245,7 +269,9 @@ class UserController extends Controller
 
     public function datas()
     {
-        $users = User::with('karyawan')->get();
+        $users = User::select(['id', 'username', 'jabatan', 'status_akun', 'karyawan_id', 'id_instruktur', 'id_sales'])
+            ->with(['karyawan:id,nip,nama_lengkap,jabatan,divisi,kode_karyawan,cuti,status_aktif'])
+            ->get();
         return response()->json($users);
     }
 
@@ -271,6 +297,8 @@ class UserController extends Controller
 
             Auth::login($user);
             $request->session()->regenerate();
+            $request->session()->put('password_hash_web_user_id', $user->getAuthIdentifier());
+            $request->session()->put('password_hash_web', $user->getAuthPassword());
 
             return response()->json(['status' => 'success', 'redirect' => url('/home')]);
         } else {
@@ -280,7 +308,9 @@ class UserController extends Controller
 
     public function getUsers()
     {
-        $users = User::with('karyawan')->get();
+        $users = User::select(['id', 'username', 'jabatan', 'status_akun', 'karyawan_id', 'id_instruktur', 'id_sales'])
+            ->with(['karyawan:id,nip,nama_lengkap,jabatan,divisi,kode_karyawan,cuti,status_aktif'])
+            ->get();
         return response()->json($users);
     }
 

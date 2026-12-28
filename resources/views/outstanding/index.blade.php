@@ -83,8 +83,10 @@
                             <span class="sr-only">Singkron Data</span>
                         </button>
                         <div class="dropdown-menu">
-                            <a class="dropdown-item" href="{{ route('outstanding.singkronDataOutstanding') }}">Singkron Data
-                                Minggu Ini</a>
+                            <form action="{{ route('outstanding.singkronDataOutstanding') }}" method="POST" class="m-0">
+                                @csrf
+                                <button type="submit" class="dropdown-item">Singkron Data Minggu Ini</button>
+                            </form>
                             <a class="dropdown-item" href="#" data-bs-toggle="modal"
                                 data-bs-target="#modalSinkron">Singkron Data</a>
                         </div>
@@ -209,7 +211,8 @@
                 <div class="modal fade" id="modalSinkron" tabindex="-1" role="dialog"
                     aria-labelledby="modalSinkronLabel" aria-hidden="true">
                     <div class="modal-dialog" role="document">
-                        <form action="{{ route('outstanding.singkronDataOutstanding') }}" method="GET">
+                        <form action="{{ route('outstanding.singkronDataOutstanding') }}" method="POST">
+                            @csrf
                             <div class="modal-content">
                                 <div class="modal-header">
                                     <h5 class="modal-title" id="modalSinkronLabel">Pilih Tanggal Untuk Singkron

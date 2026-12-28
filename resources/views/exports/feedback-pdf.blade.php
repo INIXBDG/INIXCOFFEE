@@ -69,6 +69,9 @@
             </div>
 
             <!-- Pelayanan Table -->
+            @php
+                $showP8 = collect($item['data'])->contains(fn ($fb) => !empty($fb['supports_p8']));
+            @endphp
             <div class="table-category">
                 <h4 class="category-title">Pelayanan</h4>
                 <table class="table table-bordered table-striped">
@@ -81,6 +84,10 @@
                             <th>P 4</th>
                             <th>P 5</th>
                             <th>P 6</th>
+                            <th>P 7</th>
+                            @if ($showP8)
+                                <th>P 8</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody>
@@ -93,6 +100,10 @@
                                 <td>{{ $feedback['datafeedbacks']->P4 }}</td>
                                 <td>{{ $feedback['datafeedbacks']->P5 }}</td>
                                 <td>{{ $feedback['datafeedbacks']->P6 }}</td>
+                                <td>{{ $feedback['datafeedbacks']->P7 }}</td>
+                                @if ($showP8)
+                                    <td>{{ !empty($feedback['supports_p8']) ? ($feedback['datafeedbacks']->P8 ?? '-') : '-' }}</td>
+                                @endif
                             </tr>
                         @endforeach
                     </tbody>

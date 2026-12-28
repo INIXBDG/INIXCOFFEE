@@ -6,13 +6,24 @@
 
 @section('kpi_contents')
 
+    @php
+        $bolehSusulan = in_array(
+            auth()->user()->jabatan,
+            ['HRD', 'GM', 'Direktur Utama', 'Koordinator ITSM'],
+            true
+        );
+    @endphp
+
     <script>
         window.penilaianConfig = {
             routes: {
                 getForm: "{{ route('penilaian.form.get') }}",
                 getEvaluators: "{{ route('penilaian.form.evaluators') }}",
-                updateDivisiEvaluator: "{{ route('penilaian.form.updateDivisiEvaluator') }}"
+                updateDivisiEvaluator: "{{ route('penilaian.form.updateDivisiEvaluator') }}",
+                susulanInfo: "{{ route('penilaian.susulan.info') }}",
+                susulanStore: "{{ route('penilaian.susulan.store') }}"
             },
+            canSusulan: @json($bolehSusulan),
             csrfToken: "{{ csrf_token() }}"
         };
     </script>
@@ -205,6 +216,55 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-light" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="modalSusulan" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        <i class="fa-solid fa-circle-plus text-primary me-2"></i>
+                        Tambah Kriteria Susulan
+                        <small class="text-muted ms-2" id="susulanKodeLabel"></small>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="susulanLoading" class="text-center py-5">
+                        <div class="dataform-penilaian-loading-spinner"></div>
+                    </div>
+
+                    <div id="susulanContent" class="d-none">
+                        <div class="alert alert-info small">
+                            Kriteria/sub kriteria yang ditambahkan hanya berlaku untuk karyawan yang Anda centang.
+                            Isian lama tidak berubah. Evaluator yang sudah terdaftar akan menerima notifikasi untuk mengisi
+                            <strong>hanya item susulan</strong>. Untuk menambah sub kriteria ke kriteria yang sudah ada,
+                            pilih nama kriteria yang sama.
+                        </div>
+
+                        <h6 class="fw-bold mb-2">1. Pilih yang dinilai</h6>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" id="susulanCheckAll">
+                            <label class="form-check-label fw-semibold" for="susulanCheckAll">Pilih semua</label>
+                        </div>
+                        <div id="susulanEvaluatedList" class="border rounded p-3 mb-4" style="max-height:200px;overflow:auto"></div>
+
+                        <h6 class="fw-bold mb-2">2. Kriteria &amp; sub kriteria susulan</h6>
+                        <datalist id="susulanKriteriaList"></datalist>
+                        <div id="susulanKriteriaWrap"></div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddKriteriaSusulan">
+                            <i class="fa-solid fa-plus me-1"></i> Tambah Kriteria
+                        </button>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-primary" id="btnKirimSusulan" disabled>
+                        <i class="fa-solid fa-paper-plane me-1"></i> Simpan &amp; Kirim ke Evaluator
+                    </button>
                 </div>
             </div>
         </div>

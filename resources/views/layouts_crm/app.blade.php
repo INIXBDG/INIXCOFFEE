@@ -17,6 +17,7 @@
 
     <meta name="description" content="" />
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -295,11 +296,6 @@
                     $('#userFullName').text('Failed to load user');
                     $('#userRole').text('');
                 }
-            });
-
-            $('#logoutButton').on('click', function(e) {
-                e.preventDefault();
-                $('#logout-form').submit();
             });
         });
     </script>

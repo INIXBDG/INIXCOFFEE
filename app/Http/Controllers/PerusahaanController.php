@@ -19,10 +19,17 @@ use App\Models\Peluang;
 use Carbon\CarbonImmutable;
 use App\Models\RKM;
 use App\Models\SopPerusahaan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class PerusahaanController extends Controller
 {
+    private const SOP_FILTER_CACHE_KEY = 'perusahaan:sop_filter_options';
+
+    private function forgetSopFilterCache(): void
+    {
+        Cache::forget(self::SOP_FILTER_CACHE_KEY);
+    }
     public function __construct()
     {
         $this->middleware('auth');
@@ -38,41 +45,31 @@ class PerusahaanController extends Controller
     }
     public function index(): View
     {
-        // $perusahaans = Perusahaan::latest()->paginate(25);
-        $perusahaans = Perusahaan::with('karyawan')->paginate(25);
-
-
-        return view('perusahaan.index', compact('perusahaans'));
+        return view('perusahaan.index');
     }
-    public function getPerusahaanById(){
+
+    public function getPerusahaanById()
+    {
         $jabatan = auth()->user()->jabatan;
         $idSales = auth()->user()->id_sales;
-        if ($idSales == 'VN'){
-            $perusahaans = Perusahaan::where('nama_perusahaan', 'LIKE', '%'.request('q').'%')
-                    ->paginate(20);
-        }else if($jabatan == 'Customer Care' || $jabatan == 'Admin Holding'){
-            $perusahaans = Perusahaan::where('nama_perusahaan', 'LIKE', '%'.request('q').'%')
-                    ->paginate(20);
-        }
-        else{
-        $perusahaans = Perusahaan::where('sales_key', $idSales) // Sesuaikan dengan nama kolom yang sesuai di tabel Perusahaan
-                    ->where('nama_perusahaan', 'LIKE', '%'.request('q').'%')
-                    ->paginate(20);
+        $q = trim((string) request('q', ''));
+
+        $query = Perusahaan::query()
+            ->select(['id', 'nama_perusahaan', 'sales_key', 'lokasi'])
+            ->when($q !== '', fn ($builder) => $builder->where('nama_perusahaan', 'LIKE', "%{$q}%"));
+
+        if ($idSales !== 'VN' && !in_array($jabatan, ['Customer Care', 'Admin Holding'], true)) {
+            $query->where('sales_key', $idSales);
         }
 
-        return response()->json($perusahaans);
+        return response()->json($query->orderBy('nama_perusahaan')->paginate(20));
     }
 
-
-    /**
-     * create
-     *
-     * @return View
-     */
     public function create(): View
     {
-        $lokasi = lokasi::all();
-        $sales = karyawan::where('jabatan', 'sales')->get();
+        $lokasi = lokasi::select(['id', 'lokasi'])->orderBy('lokasi')->get();
+        $sales = karyawan::select(['id', 'kode_karyawan', 'nama_lengkap'])->where('jabatan', 'sales')->get();
+
         return view('perusahaan.create', compact('sales', 'lokasi'));
     }
 
@@ -138,6 +135,8 @@ class PerusahaanController extends Controller
             'foto_npwp' => $filename,
         ]);
 
+        $this->forgetSopFilterCache();
+
         // Redirect with success message
         return redirect()->route('perusahaan.index')->with(['success' => 'Data Berhasil Disimpan!']);
     }
@@ -153,10 +152,12 @@ class PerusahaanController extends Controller
      */
     public function show(string $id)
     {
-        //get post by ID
-        $post = Perusahaan::with('karyawan')->findOrFail($id);
-        $peserta = Peserta::where('perusahaan_key', $id)->get();
-        // return $post;
+        $post = Perusahaan::with('karyawan:id,kode_karyawan,nama_lengkap')->findOrFail($id);
+        $peserta = Peserta::select(['id', 'nama', 'email', 'perusahaan_key'])
+            ->where('perusahaan_key', (string) $id)
+            ->orderBy('nama')
+            ->get();
+
         return view('perusahaan.show', compact('post', 'peserta'));
     }
 
@@ -168,11 +169,9 @@ class PerusahaanController extends Controller
      */
     public function edit(string $id): View
     {
-        //get post by ID
         $perusahaans = Perusahaan::findOrFail($id);
-        $sales = karyawan::where('jabatan', 'sales')->get();
+        $sales = karyawan::select(['id', 'kode_karyawan', 'nama_lengkap'])->where('jabatan', 'sales')->get();
 
-        //render view with post
         return view('perusahaan.edit', compact('perusahaans', 'sales'));
     }
 
@@ -238,82 +237,117 @@ class PerusahaanController extends Controller
             ]);
         }
 
+        $this->forgetSopFilterCache();
+
         return redirect()->route('perusahaan.index')->with(['success' => 'Data Berhasil Diubah!']);
     }
 
     /**
      * destroy
      *
-     * @param  mixed $post
-     * @return void
+     * @param  mixed $id
+     * @return RedirectResponse
      */
     public function destroy($id): RedirectResponse
     {
-        // Temukan perusahaan dengan relasi rkms
-        $post = Perusahaan::with('rkms')->findOrFail($id);
+        $post = Perusahaan::findOrFail($id);
+        $fotoNpwp = $post->foto_npwp;
 
-        // Temukan peserta yang terkait dengan perusahaan
-        $peserta = Peserta::where('perusahaan_key', $id);
+        DB::transaction(function () use ($post, $id) {
+            $idStr = (string) $id;
+            $rkmIds = RKM::where('perusahaan_key', $idStr)->pluck('id')->all();
 
-        // Hapus semua rkms yang terkait dengan perusahaan ini
-        foreach ($post->rkms as $rkm) {
-            // Temukan entitas yang terkait dengan RKM
-            $registrasi = Registrasi::where('id_rkm', $rkm->id);
-            $feedback = Nilaifeedback::where('id_rkm', $rkm->id);
-            $exam = eksam::where('id_rkm', $rkm->id);
-            $comment = comment::where('rkm_key', $rkm->id);
+            if (!empty($rkmIds)) {
+                $rkmIdStrings = array_map('strval', $rkmIds);
+                Registrasi::whereIn('id_rkm', $rkmIdStrings)->delete();
+                Nilaifeedback::whereIn('id_rkm', $rkmIds)->delete();
+                eksam::whereIn('id_rkm', $rkmIds)->delete();
+                comment::whereIn('rkm_key', $rkmIds)->delete();
+                RKM::whereIn('id', $rkmIds)->delete();
+            }
 
-            // Hapus semua entitas yang terkait dengan RKM
-            $registrasi->delete();
-            $feedback->delete();
-            $exam->delete();
-            $comment->delete();
+            Peserta::where('perusahaan_key', $idStr)->delete();
+            $post->delete();
+        });
 
-            // Hapus RKM itu sendiri
-            $rkm->delete();
+        if ($fotoNpwp) {
+            Storage::delete('public/npwp/' . $fotoNpwp);
         }
 
-        // Hapus peserta yang terkait dengan perusahaan ini
-        $peserta->delete();
-
-        // Hapus perusahaan itu sendiri
-        Storage::delete('public/npwp/' . $post->foto_npwp);
-        $post->delete();
+        $this->forgetSopFilterCache();
 
         return redirect()->route('perusahaan.index')->with(['success' => 'Data Berhasil Dihapus!']);
     }
 
-    public function datas($tahun, $bulan,){
-        // Perhitungan startDate dan endDate yang benar
-        $startDate = "{$tahun}-{$bulan}-01";
+    public function datas($tahun, $bulan)
+    {
+        $startDate = sprintf('%04d-%02d-01', (int) $tahun, (int) $bulan);
         $endDate = date('Y-m-t', strtotime($startDate));
 
-        $rkms = RKM::with(['materi'])
-            ->join('materis', 'r_k_m_s.materi_key', '=', 'materis.id')
-            ->whereYear('tanggal_awal', $tahun)
-            ->whereMonth('tanggal_awal', $bulan)
+        $rkms = RKM::with(['materi:id,nama_materi,kode_materi,kategori_materi'])
             ->whereBetween('tanggal_awal', [$startDate, $endDate])
             ->whereBetween('tanggal_akhir', [$startDate, $endDate])
-            ->select('r_k_m_s.materi_key', 'r_k_m_s.ruang','r_k_m_s.metode_kelas','r_k_m_s.event',
-                DB::raw('GROUP_CONCAT(r_k_m_s.instruktur_key SEPARATOR ", ") AS instruktur_all'),
-                DB::raw('GROUP_CONCAT(r_k_m_s.perusahaan_key SEPARATOR ", ") AS perusahaan_all'),
-                DB::raw('GROUP_CONCAT(r_k_m_s.sales_key SEPARATOR ", ") AS sales_all'),
-                DB::raw('SUM(r_k_m_s.pax) AS total_pax'))
-            ->groupBy('r_k_m_s.materi_key', 'r_k_m_s.ruang','r_k_m_s.metode_kelas','r_k_m_s.event')
+            ->select(
+                'r_k_m_s.materi_key',
+                'r_k_m_s.ruang',
+                'r_k_m_s.metode_kelas',
+                'r_k_m_s.event',
+                DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.instruktur_key SEPARATOR ", ") AS instruktur_all'),
+                DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.perusahaan_key SEPARATOR ", ") AS perusahaan_all'),
+                DB::raw('GROUP_CONCAT(DISTINCT r_k_m_s.sales_key SEPARATOR ", ") AS sales_all'),
+                DB::raw('SUM(r_k_m_s.pax) AS total_pax')
+            )
+            ->groupBy('r_k_m_s.materi_key', 'r_k_m_s.ruang', 'r_k_m_s.metode_kelas', 'r_k_m_s.event')
             ->get();
 
-        foreach ($rkms as $row) {
-            $instruktur_ids = explode(', ', $row->instruktur_all);
-            $sales_ids = explode(', ', $row->sales_all);
-            $perusahaan_ids = explode(', ', $row->perusahaan_all);
+        // Kumpulkan semua ID unik untuk batch query (menghilangkan 3xN N+1 queries)
+        $parseCsv = static fn (?string $val): array => $val
+            ? array_values(array_unique(array_filter(array_map('trim', explode(',', $val)))))
+            : [];
 
-            $row->instruktur = karyawan::whereIn('kode_karyawan', $instruktur_ids)->get();
-            $row->sales = karyawan::whereIn('kode_karyawan', $sales_ids)->get();
-            $row->perusahaan = Perusahaan::whereIn('id', $perusahaan_ids)->get();
+        $allKaryawanCodes = [];
+        $allPerusahaanIds = [];
+        $rowMeta = [];
+
+        foreach ($rkms as $idx => $row) {
+            $instIds = $parseCsv($row->instruktur_all);
+            $salesIds = $parseCsv($row->sales_all);
+            $perIds = $parseCsv($row->perusahaan_all);
+
+            $rowMeta[$idx] = [$instIds, $salesIds, $perIds];
+            foreach ($instIds as $c) {
+                $allKaryawanCodes[$c] = true;
+            }
+            foreach ($salesIds as $c) {
+                $allKaryawanCodes[$c] = true;
+            }
+            foreach ($perIds as $p) {
+                $allPerusahaanIds[$p] = true;
+            }
+        }
+
+        $karyawanMap = !empty($allKaryawanCodes)
+            ? karyawan::select(['id', 'kode_karyawan', 'nama_lengkap', 'jabatan', 'divisi'])
+                ->whereIn('kode_karyawan', array_keys($allKaryawanCodes))
+                ->get()
+                ->keyBy('kode_karyawan')
+            : collect();
+
+        $perusahaanMap = !empty($allPerusahaanIds)
+            ? Perusahaan::select(['id', 'nama_perusahaan', 'kategori_perusahaan', 'lokasi', 'sales_key'])
+                ->whereIn('id', array_keys($allPerusahaanIds))
+                ->get()
+                ->keyBy('id')
+            : collect();
+
+        foreach ($rkms as $idx => $row) {
+            [$instIds, $salesIds, $perIds] = $rowMeta[$idx];
+            $row->instruktur = collect($instIds)->map(fn ($c) => $karyawanMap->get($c))->filter()->values();
+            $row->sales = collect($salesIds)->map(fn ($c) => $karyawanMap->get($c))->filter()->values();
+            $row->perusahaan = collect($perIds)->map(fn ($p) => $perusahaanMap->get((int) $p))->filter()->values();
         }
 
         return response()->json(['data' => $rkms]);
-
     }
 
     public function merge(Request $request)
@@ -327,48 +361,47 @@ class PerusahaanController extends Controller
         try {
             $primaryId = $request->primary_id;
             $duplicateId = $request->duplicate_id;
+            $primaryIdStr = (string) $primaryId;
+            $duplicateIdStr = (string) $duplicateId;
 
-            // 1. Pembaruan Relasi RKM
-            RKM::where('perusahaan_key', $duplicateId)
-                ->update(['perusahaan_key' => $primaryId]);
+            // 1. Pembaruan Relasi RKM (string binding agar memakai idx_rkms_perusahaan_deleted)
+            RKM::where('perusahaan_key', $duplicateIdStr)
+                ->update(['perusahaan_key' => $primaryIdStr]);
 
-            // 2. Pembaruan Relasi Peserta
-            Peserta::where('perusahaan_key', $duplicateId)
-                ->update(['perusahaan_key' => $primaryId]);
+            // 2. Pembaruan Relasi Peserta (string binding agar memakai idx_pesertas_perusahaan_key)
+            Peserta::where('perusahaan_key', $duplicateIdStr)
+                ->update(['perusahaan_key' => $primaryIdStr]);
 
             // 3. Pembaruan Relasi Contact
             Contact::where('id_perusahaan', $duplicateId)
                 ->update(['id_perusahaan' => $primaryId]);
 
             // 4. Pembaruan Relasi Peluang
-            // Berdasarkan relasi di model: hasMany(Peluang::class, 'id_contact', 'id')
             Peluang::where('id_contact', $duplicateId)
                 ->update(['id_contact' => $primaryId]);
 
-            // 5. Pembaruan Relasi Registrasi
-            // Sesuaikan kolom foreign key dengan skema database aktual (contoh: perusahaan_key)
-            // Registrasi::where('perusahaan_key', $duplicateId)->update(['perusahaan_key' => $primaryId]);
-
-            // 6. Penghapusan Data Perusahaan Duplikat
+            // 5. Penghapusan Data Perusahaan Duplikat
             Perusahaan::where('id', $duplicateId)->delete();
 
             DB::commit();
+            $this->forgetSopFilterCache();
 
             return response()->json([
-                'status' => 'success', 
-                'message' => 'Data perusahaan beserta relasi berhasil digabungkan.'
+                'status' => 'success',
+                'message' => 'Data perusahaan beserta relasi berhasil digabungkan.',
             ]);
-
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
-                'status' => 'error', 
-                'message' => 'Terjadi kesalahan sistem: ' . $e->getMessage()
+                'status' => 'error',
+                'message' => 'Terjadi kesalahan sistem: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    public function indexSop(Request $request){
+    public function indexSop(Request $request)
+    {
         $query = Perusahaan::query()
             ->select(['id', 'nama_perusahaan', 'kategori_perusahaan', 'status', 'sales_key'])
             ->when($request->kategori, fn ($q, $value) => $q->where('kategori_perusahaan', $value))
@@ -377,18 +410,30 @@ class PerusahaanController extends Controller
             ->orderBy('nama_perusahaan');
 
         $perusahaan = $query->paginate(20)->withQueryString();
-        $kategoriOptions = Perusahaan::whereNotNull('kategori_perusahaan')
-            ->distinct()
-            ->orderBy('kategori_perusahaan')
-            ->pluck('kategori_perusahaan');
-        $statusOptions = Perusahaan::whereNotNull('status')
-            ->distinct()
-            ->orderBy('status')
-            ->pluck('status');
-        $salesKeyOptions = Perusahaan::whereNotNull('sales_key')
-            ->distinct()
-            ->orderBy('sales_key')
-            ->pluck('sales_key');
+
+        $filterOptions = Cache::remember(self::SOP_FILTER_CACHE_KEY, now()->addMinutes(10), function () {
+            return [
+                'kategori' => Perusahaan::whereNotNull('kategori_perusahaan')
+                    ->distinct()
+                    ->orderBy('kategori_perusahaan')
+                    ->pluck('kategori_perusahaan')
+                    ->all(),
+                'status' => Perusahaan::whereNotNull('status')
+                    ->distinct()
+                    ->orderBy('status')
+                    ->pluck('status')
+                    ->all(),
+                'sales_key' => Perusahaan::whereNotNull('sales_key')
+                    ->distinct()
+                    ->orderBy('sales_key')
+                    ->pluck('sales_key')
+                    ->all(),
+            ];
+        });
+
+        $kategoriOptions = collect($filterOptions['kategori']);
+        $statusOptions = collect($filterOptions['status']);
+        $salesKeyOptions = collect($filterOptions['sales_key']);
 
         return view('office.sop.index', compact(
             'perusahaan',

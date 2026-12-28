@@ -59,21 +59,7 @@
                 </div>
 
                 <div class="container">
-                    @if ($suratperjalanan->tipe == 'Izin')
-                        <h5 class="text-center">Leave Form</h5>
-                    @endif
-                    @if ($suratperjalanan->tipe == 'Cuti')
-                        <h5 class="text-center">Annual Leave Form</h5>
-                    @endif
-                    @if ($suratperjalanan->tipe == 'Sakit')
-                        <h5 class="text-center">Sick leave Form</h5>
-                    @endif
-                    @if ($suratperjalanan->tipe == 'Berduka')
-                        <h5 class="text-center">Bereavement leave Form</h5>
-                    @endif
-                    @if ($suratperjalanan->tipe == 'Menikah')
-                        <h5 class="text-center">Marriage leave Form</h5>
-                    @endif
+                    <h5 class="text-center">{{ $formTitle ?? 'Leave Form' }}</h5>
                     
                     
                     <div class="row">
@@ -120,8 +106,9 @@
                                         Requested By :
                                     </td>
                                     <td class="text-center p-0">
-                                        <img style="width: 70px" src="{{ asset('storage/ttd/' . $suratperjalanan->karyawan->ttd) }}" alt="{{ $suratperjalanan->karyawan->nama_lengkap }}">
-                                        {{-- {{$suratperjalanan->karyawan->ttd}} --}}
+                                        @if (!empty($suratperjalanan->karyawan?->ttd))
+                                            <img style="width: 70px" src="{{ asset('storage/ttd/' . $suratperjalanan->karyawan->ttd) }}" alt="{{ $suratperjalanan->karyawan->nama_lengkap }}">
+                                        @endif
                                     </td>
                                 </tr>
                                 <tr>
@@ -129,9 +116,8 @@
                                         Manager :
                                     </td>
                                     <td class="text-center p-0">
-                                        @if ($suratperjalanan->approval_manager == '1')
+                                        @if ((string) $suratperjalanan->approval_manager === \App\Models\pengajuancuti::STATUS_APPROVED && !empty($manager?->ttd))
                                             <img style="width: 70px" src="{{ asset('storage/ttd/' . $manager->ttd) }}" alt="{{ $manager->nama_lengkap }}">
-                                        @else
                                         @endif
                                     </td>
                                 </tr>
@@ -139,7 +125,7 @@
                         </table>
                     </div>
                     <div class="col-md-6">
-                        @if ($suratperjalanan->tipe == 'Cuti')
+                        @if (!empty($deductsQuota))
                         <h5 class="">Leave Database</h5>
                         <table class="table table-bordered">
                             <tbody>

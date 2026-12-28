@@ -3,20 +3,27 @@
 namespace App\Http\Controllers;
 
 use App\Models\Tickets;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class DashboardItsmController extends Controller
 {
     /**
-     * Helper untuk menambahkan filter bulan ke query Eloquent.
+     * Helper untuk menambahkan filter bulan ke query Eloquent (sargable untuk index created_at).
      */
     private function applyMonthFilter($query, $month)
     {
         if ($month && $month !== 'all') {
-            // Asumsi 'created_at' adalah kolom tanggal tiket
-            $query->whereRaw("DATE_FORMAT(created_at, '%Y-%m') = ?", [$month]);
+            if (preg_match('/^(\d{4})-(\d{2})$/', (string) $month, $matches)) {
+                $start = Carbon::create((int) $matches[1], (int) $matches[2], 1)->startOfMonth();
+                $query->whereBetween('created_at', [
+                    $start->toDateTimeString(),
+                    $start->copy()->endOfMonth()->toDateTimeString(),
+                ]);
+            } else {
+                $query->whereRaw("DATE_FORMAT(created_at, '%Y-%m') = ?", [$month]);
+            }
         }
         return $query;
     }
@@ -105,8 +112,6 @@ class DashboardItsmController extends Controller
 
         $result = $query->pluck('avg_duration', 'keperluan');
 
-        Log::info('Result: ' . json_encode($result));
-
         return response()->json([
             'labels' => $result->keys(),
             'values' => $result->values()->map(fn($val) => round($val))
@@ -135,8 +140,21 @@ class DashboardItsmController extends Controller
     public function getRerataKetepatanResponse(Request $request)
     {
         // Ambil parameter filter
-        $tahun = $request->query('tahun', now()->year);
+        $tahun = (int) $request->query('tahun', now()->year);
         $bulan = $request->query('filterMonthKetepatan', 'all');
+
+        if ($bulan !== 'all' && is_numeric($bulan) && (int) $bulan >= 1 && (int) $bulan <= 12) {
+            $start = Carbon::create($tahun, (int) $bulan, 1)->startOfMonth();
+            $range = [$start->toDateTimeString(), $start->copy()->endOfMonth()->toDateTimeString()];
+        } elseif ($bulan !== 'all' && preg_match('/^(\d{4})-(\d{2})$/', (string) $bulan, $matches)) {
+            $start = Carbon::create((int) $matches[1], (int) $matches[2], 1)->startOfMonth();
+            $range = [$start->toDateTimeString(), $start->copy()->endOfMonth()->toDateTimeString()];
+        } else {
+            $range = [
+                sprintf('%04d-01-01 00:00:00', $tahun),
+                sprintf('%04d-12-31 23:59:59', $tahun),
+            ];
+        }
 
         // Query: hitung rata-rata response time dalam detik, group by keperluan
         $query = Tickets::select(
@@ -146,13 +164,8 @@ class DashboardItsmController extends Controller
             ->whereNotNull('tanggal_response')
             ->whereNotNull('jam_response')
             ->whereNotNull('timestamp')
-            ->whereYear('timestamp', $tahun)
+            ->whereBetween('timestamp', $range)
             ->groupBy('keperluan');
-
-        // Filter bulan jika dipilih
-        if ($bulan !== 'all' && is_numeric($bulan) && $bulan >= 1 && $bulan <= 12) {
-            $query->whereMonth('timestamp', $bulan);
-        }
 
         $result = $query->pluck('avg_response_seconds', 'keperluan');
 

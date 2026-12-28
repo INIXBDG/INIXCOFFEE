@@ -157,14 +157,16 @@ class KaryawanController extends Controller
 
         $karyawan->update($karyawanData);
 
-        if ($request->status_aktif === '0') {
-            $karyawan->resigned_at = now();
-            $karyawan->alasan_resign = $request->is_resign ? $request->alasan_resign : null;
-            $karyawan->save();
-        } else {
-            $karyawan->resigned_at = null;
-            $karyawan->alasan_resign = null;
-            $karyawan->save();
+        if ($this->canManageEmployeeData()) {
+            if ($request->status_aktif === '0') {
+                $karyawan->resigned_at = now();
+                $karyawan->alasan_resign = $request->is_resign ? $request->alasan_resign : null;
+                $karyawan->save();
+            } else {
+                $karyawan->resigned_at = null;
+                $karyawan->alasan_resign = null;
+                $karyawan->save();
+            }
         }
 
         $targetKodeKaryawan = $karyawan->kode_karyawan;
@@ -205,7 +207,7 @@ class KaryawanController extends Controller
             $user->save();
         }
 
-        if ($request->akhir_kontrak) {
+        if ($this->canManageEmployeeData() && $request->akhir_kontrak) {
             $administrasi = AdministrasiKaryawan::where('id_karyawan', $karyawan->id)
                                 ->where('nama_administrasi', 'like', '%Pembuatan Kontrak Kerja%')
                                 ->whereNotIn('status', ['selesai', 'terlambat'])
@@ -221,7 +223,7 @@ class KaryawanController extends Controller
             }
         } 
         
-        if ($request->akhir_tetap) {
+        if ($this->canManageEmployeeData() && $request->akhir_tetap) {
             $administrasi = AdministrasiKaryawan::where('id_karyawan', $karyawan->id)
                                 ->where('nama_administrasi', 'like', '%Pembuatan Administrasi Karyawan Tetap%')
                                 ->whereNotIn('status', ['selesai', 'terlambat'])
@@ -361,9 +363,11 @@ class KaryawanController extends Controller
         }
 
         $HRD = User::with('karyawan')->where('jabatan', 'HRD')->where('status_akun', '1')->first();
-        $user = User::with('karyawan')->find(Auth::id());
+        $user = User::with('karyawan')->findOrFail(Auth::id());
+        $karyawanId = $user->karyawan_id;
+        abort_unless($karyawanId, 404, 'Data karyawan tidak ditemukan.');
 
-        $tunjangan = TunjanganKaryawan::where('id_karyawan', Auth::id())
+        $tunjangan = TunjanganKaryawan::where('id_karyawan', $karyawanId)
             ->where('bulan', $bulan)
             ->where('tahun', $tahun)
             ->with('karyawan', 'jenistunjangan')
@@ -384,7 +388,7 @@ class KaryawanController extends Controller
             $gajiPokok        = (float) $user->karyawan->gaji;
             $tunjanganj = (float) ($user->karyawan->tunjangan_jabatan ?? 0);
         } else {
-            $logGaji = LogGaji::where('id_karyawan', Auth::id())
+            $logGaji = LogGaji::where('id_karyawan', $karyawanId)
                 ->where('bulan', $bulan)
                 ->where('tahun', $tahun)
                 ->orderByDesc('created_at')

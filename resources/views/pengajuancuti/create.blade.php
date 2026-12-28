@@ -37,14 +37,13 @@
                         <div class="row mb-3">
                             <label for="tipe" class="col-md-4 col-form-label text-md-start">{{ __('Jenis Cuti') }}</label>
                             <div class="col-md-6">
-                                <select name="tipe" id="tipe" class="form-select">
-                                    <option value="-">Pilih Jenis Cuti</option>
-                                    <option value="Cuti">Cuti</option>
-                                    <option value="Sakit">Sakit</option>
-                                    <option value="Izin">Izin</option>
-                                    <option value="Berduka">Berduka</option>
-                                    <option value="Menikah">Menikah</option>
-                                    <option value="Hamil & Melahirkan">Hamil & Melahirkan</option>
+                                <select name="tipe" id="tipe" class="form-select @error('tipe') is-invalid @enderror">
+                                    <option value="{{ $emptySelection }}">Pilih Jenis Cuti</option>
+                                    @foreach ($leaveTypes as $typeValue => $typeMeta)
+                                        <option value="{{ $typeValue }}" {{ old('tipe') === $typeValue ? 'selected' : '' }}>
+                                            {{ $typeMeta['label'] ?? $typeValue }}
+                                        </option>
+                                    @endforeach
                                 </select>
                                 @error('tipe')
                                     <span class="invalid-feedback" role="alert">
@@ -57,7 +56,7 @@
                         <div class="row mb-3" id="kontak-row">
                             <label for="kontak" class="col-md-4 col-form-label text-md-start">{{ __('Kontak yang bisa dihubungi') }}</label>
                             <div class="col-md-6">
-                                <input id="kontak" type="text" placeholder="Kontak yang bisa dihubungi" class="form-control @error('kontak') is-invalid @enderror" name="kontak" autocomplete="kontak" autofocus>
+                                <input id="kontak" type="text" placeholder="Kontak yang bisa dihubungi" class="form-control @error('kontak') is-invalid @enderror" name="kontak" value="{{ old('kontak') }}" autocomplete="kontak" autofocus>
                                 @error('kontak')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -69,7 +68,7 @@
                         <div class="row mb-3" id="alasan-row">
                             <label for="alasan" class="col-md-4 col-form-label text-md-start">{{ __('Alasan mengajukan cuti') }}</label>
                             <div class="col-md-6">
-                                <textarea name="alasan" class="form-control" id="alasan" cols="51" rows="5"></textarea>
+                                <textarea name="alasan" class="form-control @error('alasan') is-invalid @enderror" id="alasan" cols="51" rows="5">{{ old('alasan') }}</textarea>
                                 @error('alasan')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -79,32 +78,41 @@
                         </div>
 
                         <div class="row mb-3">
-                            <label for="backup_karyawan" class="col-md-4 col-form-label text-md-start">{{ __('Di Backup Oleh ') }}</label>
+                            <label for="backup_karyawan1" class="col-md-4 col-form-label text-md-start">{{ __('Di Backup Oleh ') }}</label>
                             <div class="col-md-6">
-                                <select name="backup_karyawan1" id="backup_karyawan1" class="form-select">
-                                    <option value="-">Pilih Karyawan</option>
+                                <select name="backup_karyawan1" id="backup_karyawan1" class="form-select mb-2 @error('backup_karyawan1') is-invalid @enderror">
+                                    <option value="{{ $emptySelection }}">Pilih Karyawan</option>
                                     @foreach ($karyawanall as $item)
-                                        <option value="{{$item->kode_karyawan}}">{{$item->nama_lengkap}}</option>
+                                        <option value="{{ $item->kode_karyawan }}" {{ old('backup_karyawan1') === $item->kode_karyawan ? 'selected' : '' }}>
+                                            {{ $item->nama_lengkap }}@if(!empty($showBackupDivision) && $item->divisi) ({{ $item->divisi }})@endif
+                                        </option>
                                     @endforeach
-                                </select>    
-                                <select name="backup_karyawan2" id="backup_karyawan1" class="form-select">
-                                    <option value="-">Pilih Karyawan</option>
+                                </select>
+                                @error('backup_karyawan1')
+                                    <span class="invalid-feedback d-block" role="alert">
+                                        <strong>{{ $message }}</strong>
+                                    </span>
+                                @enderror
+                                <select name="backup_karyawan2" id="backup_karyawan2" class="form-select @error('backup_karyawan2') is-invalid @enderror">
+                                    <option value="{{ $emptySelection }}">Pilih Karyawan</option>
                                     @foreach ($karyawanall as $item)
-                                        <option value="{{$item->kode_karyawan}}">{{$item->nama_lengkap}}</option>
+                                        <option value="{{ $item->kode_karyawan }}" {{ old('backup_karyawan2') === $item->kode_karyawan ? 'selected' : '' }}>
+                                            {{ $item->nama_lengkap }}@if(!empty($showBackupDivision) && $item->divisi) ({{ $item->divisi }})@endif
+                                        </option>
                                     @endforeach
-                                </select>                                 
-                                @error('tipe')
-                                    <span class="invalid-feedback" role="alert">
+                                </select>
+                                @error('backup_karyawan2')
+                                    <span class="invalid-feedback d-block" role="alert">
                                         <strong>{{ $message }}</strong>
                                     </span>
                                 @enderror
                             </div>
                         </div>
-                        
+
                         <div class="row mb-3" id="tanggal_awal-row">
                             <label for="tanggal_awal" class="col-md-4 col-form-label text-md-start">{{ __('Tanggal Mulai Cuti') }}</label>
                             <div class="col-md-6">
-                                <input type="date" class="form-control" name="tanggal_awal" id="tanggal_awal">
+                                <input type="date" class="form-control @error('tanggal_awal') is-invalid @enderror" name="tanggal_awal" id="tanggal_awal" value="{{ old('tanggal_awal') }}">
                                 @error('tanggal_awal')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -116,7 +124,7 @@
                         <div class="row mb-3" id="tanggal_akhir-row">
                             <label for="tanggal_akhir" class="col-md-4 col-form-label text-md-start">{{ __('Tanggal Selesai Cuti') }}</label>
                             <div class="col-md-6">
-                                <input type="date" class="form-control" name="tanggal_akhir" id="tanggal_akhir">
+                                <input type="date" class="form-control @error('tanggal_akhir') is-invalid @enderror" name="tanggal_akhir" id="tanggal_akhir" value="{{ old('tanggal_akhir') }}">
                                 @error('tanggal_akhir')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -128,7 +136,7 @@
                         <div class="row mb-3" id="durasi-row">
                             <label for="durasi" class="col-md-4 col-form-label text-md-start">{{ __('Durasi Hari') }}</label>
                             <div class="col-md-6">
-                                <input readonly id="durasi" type="text" placeholder="Durasi" class="form-control @error('durasi') is-invalid @enderror" name="durasi" autocomplete="durasi" autofocus>
+                                <input readonly id="durasi" type="text" placeholder="Durasi" class="form-control @error('durasi') is-invalid @enderror" name="durasi" value="{{ old('durasi') }}" autocomplete="durasi" autofocus>
                                 @error('durasi')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -152,7 +160,7 @@
                         <div class="row mb-3" id="surat_sakit-row">
                             <label for="surat_sakit" class="col-md-4 col-form-label text-md-start">{{ __('Surat Sakit') }}</label>
                             <div class="col-md-6">
-                                <input type="file" name="surat_sakit" id="surat_sakit" class="form-control">
+                                <input type="file" name="surat_sakit" id="surat_sakit" class="form-control @error('surat_sakit') is-invalid @enderror">
                                 @error('surat_sakit')
                                     <span class="invalid-feedback" role="alert">
                                         <strong>{{ $message }}</strong>
@@ -177,144 +185,164 @@
 
 <script>
     $(document).ready(function () {
-        // Initial hide of fields based on the default value of the select
-        $('#cuti-row, #surat_sakit-row').hide();
-        var jabatan = "{{auth()->user()->jabatan}}";
-        function calculateDuration() {
-            var startDate = new Date($('#tanggal_awal').val());
-            var endDate = new Date($('#tanggal_akhir').val());
+        const leaveTypesConfig = @json($leaveTypes);
+        const excludedWeekdays = @json($excludedWeekdays);
 
-            if (!isNaN(startDate) && !isNaN(endDate)) {
-                var daysDifference = 0;
-                var currentDate = startDate;
+        function parseIsoDate(dateStr) {
+            if (!dateStr) return null;
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return null;
+            const date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+            return isNaN(date.getTime()) ? null : date;
+        }
 
-                while (currentDate <= endDate) {
-                    var dayOfWeek = currentDate.getDay(); // 0 = Minggu, 6 = Sabtu
+        function formatIsoDate(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
 
-                    if (jabatan === "Technical Support" || jabatan === "Driver") {
-                        // Jika jabatan adalah Technical Support atau Driver, hitung Senin sampai Sabtu (exclude Minggu)
-                        if (dayOfWeek !== 0) { // Exclude Minggu (0)
-                            daysDifference++;
-                        }
-                    } else if (jabatan === "Office Boy") {
-                        // Jika jabatan adalah Office Boy, hitung Sabtu dan Minggu juga
-                        daysDifference++; // Hitung semua hari termasuk Sabtu dan Minggu
-                    } else {
-                        // Untuk jabatan lainnya, hitung hanya Senin sampai Jumat (exclude Sabtu dan Minggu)
-                        if (dayOfWeek !== 6 && dayOfWeek !== 0) { // Exclude Sabtu (6) dan Minggu (0)
-                            daysDifference++;
-                        }
-                    }
+        function getSelectedTypeMeta() {
+            const selectedType = $('#tipe').val();
+            return leaveTypesConfig[selectedType] || null;
+        }
 
-                    currentDate.setDate(currentDate.getDate() + 1); // Pindah ke hari berikutnya
-                }
+        function calculateVariableDuration() {
+            const startDate = parseIsoDate($('#tanggal_awal').val());
+            const endDate = parseIsoDate($('#tanggal_akhir').val());
 
-                $('#durasi').val(daysDifference > 0 ? daysDifference : 0);
-            } else {
+            if (!startDate || !endDate) {
                 $('#durasi').val('');
+                return;
+            }
+
+            let daysDifference = 0;
+            const currentDate = new Date(startDate.getTime());
+
+            while (currentDate <= endDate) {
+                const dayOfWeek = currentDate.getDay();
+                if (!excludedWeekdays.includes(dayOfWeek)) {
+                    daysDifference++;
+                }
+                currentDate.setDate(currentDate.getDate() + 1);
+            }
+
+            $('#durasi').val(daysDifference > 0 ? daysDifference : 0);
+        }
+
+        function calculateFixedDuration(meta, showValidationAlert) {
+            const fixedDays = Number(meta.fixed_duration_days);
+            const startDateStr = $('#tanggal_awal').val();
+            $('#durasi').prop('readonly', true).val(fixedDays);
+
+            if (!startDateStr) {
+                $('#tanggal_akhir').val('');
+                return;
+            }
+
+            const startDate = parseIsoDate(startDateStr);
+            if (!startDate) {
+                $('#tanggal_akhir').val('');
+                return;
+            }
+
+            if (meta.disallow_past_start_date) {
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                if (startDate < today) {
+                    if (showValidationAlert) {
+                        alert('Tanggal awal tidak boleh kurang dari hari ini!');
+                    }
+                    $('#tanggal_akhir').val('');
+                    return;
+                }
+            }
+
+            const endDate = new Date(startDate.getTime());
+            if (meta.fixed_duration_mode === 'calendar') {
+                endDate.setDate(endDate.getDate() + (fixedDays - 1));
+            } else {
+                let daysCounted = 0;
+                while (daysCounted < fixedDays) {
+                    const dayOfWeek = endDate.getDay();
+                    if (dayOfWeek !== 6 && dayOfWeek !== 0) {
+                        daysCounted++;
+                    }
+                    if (daysCounted < fixedDays) {
+                        endDate.setDate(endDate.getDate() + 1);
+                    }
+                }
+            }
+
+            $('#tanggal_akhir').val(formatIsoDate(endDate));
+        }
+
+        function recalculateDatesAndDuration(showValidationAlert) {
+            const meta = getSelectedTypeMeta();
+            if (meta && meta.fixed_duration_days) {
+                calculateFixedDuration(meta, showValidationAlert);
+                return;
+            }
+            calculateVariableDuration();
+        }
+
+        function applyLeaveTypeRules(isUserChange) {
+            const meta = getSelectedTypeMeta();
+
+            $('#cuti-row, #surat_sakit-row').hide();
+            $('#tanggal_awal').prop('readonly', false);
+            $('#tanggal_akhir').prop('readonly', false);
+            $('#durasi').prop('readonly', true);
+
+            if (!meta) {
+                if (isUserChange) {
+                    $('#durasi').val('');
+                }
+                return;
+            }
+
+            if (meta.deducts_quota) {
+                $('#cuti-row').show();
+            }
+
+            if (meta.requires_attachment_field) {
+                $('#surat_sakit-row').show();
+            }
+
+            if (meta.fixed_duration_days) {
+                $('#tanggal_akhir').prop('readonly', true);
+                calculateFixedDuration(meta, isUserChange);
+                return;
+            }
+
+            if (meta.clear_duration_on_select && isUserChange && !$('#tanggal_akhir').val()) {
+                $('#durasi').val('');
+                return;
+            }
+
+            if ($('#tanggal_awal').val() && $('#tanggal_akhir').val()) {
+                calculateVariableDuration();
             }
         }
 
+        $('#tanggal_awal').on('change', function () {
+            recalculateDatesAndDuration(true);
+        });
 
-        $('#tanggal_awal, #tanggal_akhir').on('change', calculateDuration);
+        $('#tanggal_akhir').on('change', function () {
+            const meta = getSelectedTypeMeta();
+            if (!meta || !meta.fixed_duration_days) {
+                calculateVariableDuration();
+            }
+        });
 
         $('#tipe').on('change', function () {
-            var selectedType = $(this).val();
-
-            switch (selectedType) {
-                case 'Cuti':
-                    $('#cuti-row').show();
-                    $('#surat_sakit-row').hide();
-                    $('#tanggal_awal').prop('readonly', false); 
-                    $('#tanggal_akhir').prop('readonly', false);
-                    break;
-
-                case 'Sakit':
-                    $('#surat_sakit-row').show();
-                    $('#cuti-row').hide();
-                    $('#tanggal_awal').prop('readonly', false); 
-                    $('#tanggal_akhir').prop('readonly', false);
-                    break;
-
-                case 'Izin':
-                    $('#cuti-row, #surat_sakit-row').hide();
-                    $('#durasi').prop('readonly', true); // Allow editing the duration
-                    $('#tanggal_awal').prop('readonly', false); 
-                    $('#tanggal_akhir').prop('readonly', false);
-                    $('#durasi').val('');
-                    break;
-
-                case 'Menikah':
-                    $('#cuti-row, #surat_sakit-row').hide();
-                    $('#durasi').prop('readonly', true).val(3); // Duration fixed to 3 days for marriage
-                    $('#tanggal_awal').prop('readonly', false); 
-                    $('#tanggal_akhir').prop('readonly', true); // Prevent manual editing of the end date
-
-                    $('#tanggal_awal').on('change', function () {
-                        var startDate = new Date($(this).val());
-                        var daysCounted = 0;
-                        var currentDate = new Date(startDate); // Copy startDate to avoid mutating it
-
-                        while (daysCounted < 3) {
-                            var dayOfWeek = currentDate.getDay();
-                            
-                            // Only count the day if it's not Saturday (6) or Sunday (0)
-                            if (dayOfWeek !== 6 && dayOfWeek !== 0) {
-                                daysCounted++;
-                            }
-
-                            // Move to the next day, but only if the target days are not reached
-                            if (daysCounted < 3) {
-                                currentDate.setDate(currentDate.getDate() + 1);
-                            }
-                        }
-
-                        $('#durasi').prop('readonly', true).val(3); // Duration fixed to 3 days for marriage
-                        $('#tanggal_akhir').val(currentDate.toISOString().split('T')[0]); // Set end date based on calculated days
-                    });
-                    break;
-                    case 'Hamil & Melahirkan':
-                        $('#cuti-row, #surat_sakit-row').hide();
-                        $('#durasi').prop('readonly', true).val(90);  // Durasi cuti 90 hari
-                        $('#tanggal_awal').prop('readonly', false);
-                        $('#tanggal_akhir').prop('readonly', true);
-
-                        $('#tanggal_awal').off('change').on('change', function () {
-                            var startDateStr = $(this).val();
-                            if (!startDateStr) {
-                                alert('Tanggal awal harus diisi!');
-                                $('#tanggal_akhir').val('');
-                                return;
-                            }
-
-                            var startDate = new Date(startDateStr);
-                            var today = new Date();
-                            today.setHours(0, 0, 0, 0);
-                            if (startDate < today) {
-                                alert('Tanggal awal tidak boleh kurang dari hari ini!');
-                                $('#tanggal_akhir').val('');
-                                return;
-                            }
-
-                            // Hitung tanggal akhir dengan 90 hari kalender (termasuk Sabtu & Minggu)
-                            var endDate = new Date(startDate);
-                            endDate.setDate(endDate.getDate() + 89); // 89 karena tanggal mulai dihitung sebagai hari pertama
-
-                            $('#durasi').val(90);
-                            $('#tanggal_akhir').val(endDate.toISOString().split('T')[0]);
-                        });
-                        break;
-
-
-                default:
-                    $('#cuti-row, #surat_sakit-row').hide();
-                    $('#durasi').val('');
-                    break;
-            }
-
+            applyLeaveTypeRules(true);
         });
-    });
 
+        applyLeaveTypeRules(false);
+    });
 </script>
 
 @endsection

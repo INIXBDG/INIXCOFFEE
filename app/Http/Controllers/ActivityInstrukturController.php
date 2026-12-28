@@ -111,6 +111,7 @@ class ActivityInstrukturController extends Controller
                 'extendedProps' => [
                     'type' => 'manual',
                     'is_locked' => $locked,
+                    'can_delete' => (int) $activity->user_id === (int) $userId,
                     'desc' => $activity->desc,
                     'activity_type' => $activity->activity_type,
                     'status' => $activity->status,
@@ -473,6 +474,48 @@ class ActivityInstrukturController extends Controller
 
         } catch (\Exception $e) {
             return redirect()->route('activities.index')->with(['error' => 'Gagal menyimpan: ' . $e->getMessage()]);
+        }
+    }
+
+    public function delete(Request $request)
+    {
+        $validated = $request->validate([
+            'activity_id' => 'required|integer',
+        ]);
+
+        // Hanya aktivitas manual milik user yang sedang login.
+        $activity = ActivityInstruktur::whereNull('id_rkm')
+            ->where('user_id', Auth::id())
+            ->find($validated['activity_id']);
+
+        if (!$activity) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Aktivitas tidak ditemukan atau akses ditolak.',
+            ], 404);
+        }
+
+        // Locking tetap dinonaktifkan, mengikuti aturan sebelumnya.
+
+        try {
+            if (!$activity->delete()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Gagal menghapus aktivitas.',
+                ], 500);
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Aktivitas berhasil dihapus.',
+            ]);
+        } catch (\Exception $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal menghapus aktivitas.',
+            ], 500);
         }
     }
 

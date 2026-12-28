@@ -10,6 +10,7 @@
     <meta name="description" content="INIX HR - Human Resource Management System">
     <meta name="author" content="INIXINDO">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
 
     <title>@yield('title', 'INIX HR')</title>
 
@@ -720,6 +721,11 @@
                         </p>
 
                         <div class="mb-3">
+                            <label class="form-label">Password akun login Anda <span class="text-danger">*</span></label>
+                            <input type="password" name="account_password" class="form-control"
+                                autocomplete="current-password" required>
+                        </div>
+                        <div class="mb-3">
                             <label class="form-label">1. Nomor identifikasi perpajakan yang tercatat atas nama badan
                                 usaha tersebut adalah? <span class="text-danger">*</span></label>
                             <input type="text" name="npwp" class="form-control" maxlength="50"
@@ -894,17 +900,16 @@
                         <button class="btn btn-outline-secondary px-4" type="button" data-bs-dismiss="modal">
                             <i class="fas fa-times me-2"></i>Batal
                         </button>
-                        <a class="btn px-4" href="{{ route('logout') }}"
-                            onclick="event.preventDefault(); document.getElementById('logout-form').submit();"
+                        <button type="submit" form="logout-form" class="btn px-4" data-logout-trigger
                             style="background:var(--danger);color:#fff;font-weight:600;border:none;border-radius:8px">
                             <i class="fas fa-sign-out-alt me-2"></i>Logout
-                        </a>
+                        </button>
                     </div>
                 </div>
             </div>
         </div>
 
-        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none" data-no-loading="true">
             @csrf
         </form>
 
@@ -1084,11 +1089,6 @@
                         $('#userFullName, .user-name').text('User');
                         $('#userRole, .user-role').text('Guest');
                     }
-                });
-
-                $('#logoutButton').on('click', function(e) {
-                    e.preventDefault();
-                    $('#logout-form').submit();
                 });
             });
         </script>

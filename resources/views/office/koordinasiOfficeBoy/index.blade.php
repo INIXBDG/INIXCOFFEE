@@ -400,7 +400,7 @@
             if (action === 'terima') {
                 Swal.fire({
                     title: 'Terima tugas?',
-                    html: `Terima tugas <b>${namaTugas}</b>?`,
+                    html: `Terima tugas <b>${window.escapeHtml(namaTugas)}</b>?`,
                     icon: 'question',
                     showCancelButton: true,
                     confirmButtonText: 'Ya',
@@ -451,7 +451,7 @@
             } else if (action === 'selesai') {
                 Swal.fire({
                     title: 'Selesaikan tugas?',
-                    html: `Selesaikan tugas <b>${namaTugas}</b>?`,
+                    html: `Selesaikan tugas <b>${window.escapeHtml(namaTugas)}</b>?`,
                     icon: 'question',
                     showCancelButton: true,
                     confirmButtonText: 'Ya',

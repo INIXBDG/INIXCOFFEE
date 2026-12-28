@@ -564,51 +564,26 @@ class DaftarTugasController extends Controller
     {
         $request->validate([
             'tugas_id' => 'required|exists:kontrol_tugas,id',
-            'bukti_before' => 'nullable|image|mimes:jpg,jpeg,png|max:5120',
-            'bukti_after' => 'nullable|image|mimes:jpg,jpeg,png|max:5120',
-            'waktu_mulai' => 'nullable|string|max:50',
+            'bukti_after' => 'required|image|mimes:jpg,jpeg,png|max:5120',
             'waktu_selesai' => 'nullable|string|max:50',
-            'tanggal_mulai' => 'nullable|date_format:Y-m-d',
             'tanggal_selesai' => 'nullable|date_format:Y-m-d',
         ]);
 
         $tugas = KontrolTugas::findOrFail($request->tugas_id);
         $buktiData = $this->parseBukti($tugas->bukti);
-        $nowTime = Carbon::now('Asia/Jakarta')->format('H:i');
-        $nowDate = Carbon::now('Asia/Jakarta')->toDateString();
 
-        if ($request->hasFile('bukti_before')) {
-            if ($buktiData['before'] && Storage::disk('public')->exists($buktiData['before'])) {
-                Storage::disk('public')->delete($buktiData['before']);
-            }
-            $buktiData['before'] = $request->file('bukti_before')->store('bukti-tugas', 'public');
-            $buktiData['waktu_mulai'] = $request->filled('waktu_mulai') ? $request->waktu_mulai : $nowTime;
-            $buktiData['tanggal_mulai'] = $request->filled('tanggal_mulai') ? $request->tanggal_mulai : $nowDate;
+        if ($buktiData['after'] && Storage::disk('public')->exists($buktiData['after'])) {
+            Storage::disk('public')->delete($buktiData['after']);
         }
 
-        if ($request->hasFile('bukti_after')) {
-            if (empty($buktiData['before'])) {
-                return response()->json(
-                    [
-                        'success' => false,
-                        'message' => 'Foto Before wajib diupload terlebih dahulu sebelum mengupload Foto After',
-                    ],
-                    422,
-                );
-            }
-            if ($buktiData['after'] && Storage::disk('public')->exists($buktiData['after'])) {
-                Storage::disk('public')->delete($buktiData['after']);
-            }
-            $buktiData['after'] = $request->file('bukti_after')->store('bukti-tugas', 'public');
-            $buktiData['waktu_selesai'] = $request->filled('waktu_selesai') ? $request->waktu_selesai : $nowTime;
-            $buktiData['tanggal_selesai'] = $request->filled('tanggal_selesai') ? $request->tanggal_selesai : $nowDate;
-        }
+        $buktiData['after'] = $request->file('bukti_after')->store('bukti-tugas', 'public');
+        $buktiData['waktu_selesai'] = $request->filled('waktu_selesai') ? $request->waktu_selesai : Carbon::now('Asia/Jakarta')->format('H:i');
+        $buktiData['tanggal_selesai'] = $request->filled('tanggal_selesai') ? $request->tanggal_selesai : Carbon::now('Asia/Jakarta')->toDateString();
 
-        $tugas->update(['bukti' => json_encode($buktiData)]);
-
-        if (!empty($buktiData['after'])) {
-            $tugas->update(['status' => 1]);
-        }
+        $tugas->update([
+            'bukti' => json_encode($buktiData),
+            'status' => 1,
+        ]);
 
         return response()->json([
             'success' => true,
@@ -878,7 +853,12 @@ class DaftarTugasController extends Controller
         $totalSelesai = $reportType === 'tugas' ? $data->where('status', 1)->count() : 0;
         $totalPending = $totalTugas - $totalSelesai;
 
+        $counts = KontrolTugas::selectRaw('id_DaftarTugas, COUNT(*) as c')
+            ->groupBy('id_DaftarTugas')
+            ->pluck('c', 'id_DaftarTugas');
+
         $pdf = Pdf::loadView('office.reports.daftar_tugas_pdf', [
+            'counts' => $counts,
             'data' => $data,
             'reportType' => $reportType,
             'startDate' => $request->start_date,

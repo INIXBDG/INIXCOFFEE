@@ -12,7 +12,30 @@ class karyawan extends Model
 {
     use HasFactory;
     use Notifiable;
+
+    public const STATUS_AKTIF = '1';
+    public const STATUS_NONAKTIF = '0';
+
     protected $appends = ['hashids'];
+
+    protected $hidden = [
+        'gaji',
+        'tunjangan_jabatan',
+        'nik',
+        'NPWP',
+        'rekening_maybank',
+        'rekening_bca',
+        'KTP',
+        'KK',
+        'SIM_A',
+        'SIM_B',
+        'SIM_C',
+        'Ijazah',
+        'CV',
+        'doc_kontrak',
+        'doc_probation',
+        'skema_gaji',
+    ];
 
     protected $casts = [
         'bpjs_status_changed_at' => 'datetime',
@@ -58,6 +81,8 @@ class karyawan extends Model
         'ttd',
         'cuti',
         'whatsapp',
+        'telegram_id',
+        'telegram_pic_name',
         'Telepon',
         'gaji',
         'tunjangan_jabatan',
@@ -79,6 +104,11 @@ class karyawan extends Model
     public function user()
     {
         return $this->hasOne(User::class, 'karyawan_id');
+    }
+
+    public function scopeAktif($query)
+    {
+        return $query->where('status_aktif', self::STATUS_AKTIF);
     }
 
     public function pph21()

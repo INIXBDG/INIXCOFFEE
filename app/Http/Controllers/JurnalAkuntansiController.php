@@ -19,6 +19,20 @@ class JurnalAkuntansiController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View LaporanAnalisis Accounting|View Income Statement|Store LaporanAnalisis Accounting|Update LaporanAnalisis Accounting');
+        $this->middleware('permission:Store LaporanAnalisis Accounting|Update LaporanAnalisis Accounting|View Income Statement', [
+            'only' => [
+                'storeManualNetSales',
+                'storeManual',
+                'storeManualSuratPerjalanan',
+                'edit',
+                'update',
+                'storePettyCash',
+                'importExcel',
+                'otomatisasiJurnal',
+                'autoCreateJurnalSuratPerjalanan',
+            ],
+        ]);
     }
 
     /**

@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="vapid-public-key" content="{{ config('services.vapid.public_key') }}">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
     <meta name="user-id" content="{{ auth()->id() }}">
     <meta name="pusher-app-key" content="{{ config('broadcasting.connections.pusher.key') }}">
     <meta name="pusher-app-cluster" content="{{ config('broadcasting.connections.pusher.options.cluster') }}">
@@ -267,7 +268,7 @@
     </div>
 
     <div class="modal fade" id="loadingModal" tabindex="-1" aria-labelledby="spinnerModalLabel"
-        aria-hidden="true">
+        data-bs-backdrop="static" data-bs-keyboard="false" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="cube">
                 <div class="cube_item cube_x"></div>
@@ -340,7 +341,7 @@
                             aria-label="Logout">
                             <img src="{{ asset('icon/power.svg') }}" class="img-responsive" width="30px">
                         </button>
-                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+                        <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none" data-no-loading="true">
                             @csrf
                         </form>
                     </li>
@@ -1239,6 +1240,22 @@
                                                     </div>
                                                 @endcan
                                                 @can('Daftar Peserta Exam')
+                                                    <div class="col-sm-6 mt-2" data-card-id="operasional_exam">
+                                                        <div class="card" id="card-hover">
+                                                            <div class="card-body d-flex">
+                                                                <div class="col-md-2"><img
+                                                                        src="{{ asset('icon/calendar.svg') }}"
+                                                                        class="img-responsive" width="30px"></div>
+                                                                <div class="col-md-10" style="margin-left: 10px"><a
+                                                                        href="{{ route('exam.operasional') }}"
+                                                                        class="link stretched-link text-decoration-none">
+                                                                        <h5 class="card-title">Operasional Exam</h5>
+                                                                    </a>
+                                                                    <p class="card-text">Assign peserta &amp; set tanggal pelaksanaan exam.</p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                     <div class="col-sm-6 mt-2" data-card-id="daftar_peserta_exam">
                                                         <div class="card" id="card-hover">
                                                             <div class="card-body d-flex">
@@ -1491,7 +1508,7 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                            @if (in_array($jabatanAuth, ['Koordinator ITSM', 'HRD', 'Education Manager', 'GM', 'SPV Sales']))
+                                            @if (in_array($jabatanAuth, ['Koordinator ITSM', 'HRD', 'Education Manager', 'GM', 'SPV Sales', 'Direktur Utama', 'Direktur']))
                                                 <div class="col-sm-6 mt-2" data-card-id="target_divisi">
                                                     <div class="card" id="card-hover">
                                                         <div class="card-body d-flex">
@@ -2154,7 +2171,6 @@
                                                 </div>
                                             </div>
                                         </div>
-                                    @endcan
                                     <div class="col-sm-6 mt-2">
                                         <div class="card" id="card-hover">
                                             <div class="card-body d-flex">
@@ -2185,6 +2201,7 @@
                                             </div>
                                         </div>
                                     </div>
+                                    @endcan
                                 </div>
                             </div>
                         </div>
@@ -2194,7 +2211,7 @@
 
             <div class="tab-pane fade" id="pills-dashboard" role="tabpanel"
                 aria-labelledby="pills-dashboard-tab">
-                @include('partials.dashboard')
+                <div id="dashboard-content" class="w-100"></div>
             </div>
         </div>
     </main>

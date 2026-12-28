@@ -33,9 +33,7 @@
             </div>
         </div>
 
-        <div class="horizontal-ruler-labels" style="position: relative; width: 100%; height: 20px;">
-            <div class="horizontal-ruler-labels" style="position: relative; width: 100%;"></div>
-        </div>
+        <div class="horizontal-ruler-labels" style="position: relative; width: 100%; height: 20px;"></div>
     </div>
 </div>
 <!-- Card: Project Target Car -->
@@ -102,13 +100,13 @@
         @endphp
         <ul class="nav nav-tabs" id="chart" role="tablist">
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="inix-tab" data-bs-toggle="tab" data-bs-target="#inix-tab-pane"
+                <button class="nav-link active" id="inix-tab" data-bs-toggle="tab" data-bs-target="#inix-tab-pane"
                     type="button" role="tab" aria-controls="inix-tab-pane" aria-selected="true">Inixindo Dalam
                     Angka</button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="sales-tab" data-bs-toggle="tab" data-bs-target="#sales-tab-pane"
-                    type="button" role="tab" aria-controls="sales-tab-pane" aria-selected="true"
+                    type="button" role="tab" aria-controls="sales-tab-pane" aria-selected="false"
                     {{ $salesDisabled ? '' : 'disabled' }}>Sales</button>
             </li>
             <li class="nav-item" role="presentation">
@@ -128,7 +126,7 @@
             </li>
         </ul>
         <div class="tab-content" id="chartContent" style="">
-            <div class="tab-pane fade" id="inix-tab-pane" role="tabpanel" aria-labelledby="inix-tab" tabindex="0">
+            <div class="tab-pane fade show active" id="inix-tab-pane" role="tabpanel" aria-labelledby="inix-tab" tabindex="0">
                 <div class="container-fluid px-0">
                     
                     <!-- Section 1: Keterlambatan Leaderboard -->
@@ -425,13 +423,13 @@
 
                 </div>
             </div>
-            <div class="tab-pane fade show " id="sales-tab-pane" role="tabpanel" aria-labelledby="sales-tab"
+            <div class="tab-pane fade" id="sales-tab-pane" role="tabpanel" aria-labelledby="sales-tab"
                 tabindex="0" style="height: auto">
-                <ul class="nav nav-pills mb-3" id="pills-tab" role="tablist">
+                <ul class="nav nav-pills mb-3" id="sales-pills-tab" role="tablist">
                     <li class="nav-item mx-1" role="presentation">
                         <button class="nav-link" id="pills-perquartal-tab" data-bs-toggle="pill"
                             data-bs-target="#pills-perquartal" type="button" role="tab"
-                            aria-controls="pills-perquartal" aria-selected="true">Penjualan Per Sales Per
+                            aria-controls="pills-perquartal" aria-selected="false">Penjualan Per Sales Per
                             Triwulan</button>
                     </li>
                     <li class="nav-item mx-1" role="presentation">
@@ -441,7 +439,7 @@
                     </li>
                 </ul>
                 <div class="tab-content" id="sales-pills-tabContent">
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-perquartal" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-perquartal" role="tabpanel"
                         aria-labelledby="pills-perquartal-tab" tabindex="0">
                         <div class="col-12" id="chartjs">
                             <label for="salesKeySelect">Pilih Sales:</label>
@@ -451,7 +449,7 @@
                             <canvas id="PenjualanPerSalesPerQuartalChart"></canvas>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-bulan" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-bulan" role="tabpanel"
                         aria-labelledby="pills-bulan-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasPenjualanPerSalesPerTahun">
@@ -463,11 +461,11 @@
             </div>
             <div class="tab-pane fade" id="office-tab-pane" role="tabpanel" aria-labelledby="office-tab"
                 tabindex="0">
-                <ul class="nav nav-pills mb-3" id="pills-tab" role="tablist">
+                <ul class="nav nav-pills mb-3" id="office-pills-tab" role="tablist">
                     <li class="nav-item mx-1" role="presentation">
                         <button class="nav-link" id="pills-analisiskelas-tab" data-bs-toggle="pill"
                             data-bs-target="#pills-analisiskelas" type="button" role="tab"
-                            aria-controls="pills-analisiskelas" aria-selected="true">Rekap Analisa Margin</button>
+                            aria-controls="pills-analisiskelas" aria-selected="false">Rekap Analisa Margin</button>
                     </li>
                     <li class="nav-item mx-1" role="presentation">
                         <button class="nav-link" id="pills-absen-tab" data-bs-toggle="pill"
@@ -486,7 +484,7 @@
                     </li>
                 </ul>
                 <div class="tab-content" id="office-pills-tabContent">
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-analisiskelas" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-analisiskelas" role="tabpanel"
                         aria-labelledby="pills-analisiskelas-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasKelasAnalisisChart">
@@ -494,7 +492,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-absen" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-absen" role="tabpanel"
                         aria-labelledby="pills-absen-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasAbsenChart">
@@ -502,7 +500,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-absenperbulan" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-absenperbulan" role="tabpanel"
                         aria-labelledby="pills-absenperbulan-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="ContainerCanvasAbsenPerBulan">
@@ -527,7 +525,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-souvenir" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-souvenir" role="tabpanel"
                         aria-labelledby="pills-souvenir-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="SouvenirChartContainerCanvas">
@@ -647,11 +645,11 @@
                         </div> --}}
                     {{-- </div> --}}
                 </div>
-                <ul class="nav nav-pills mb-3" id="pills-tab" role="tablist">
+                <ul class="nav nav-pills mb-3" id="instruktur-pills-tab" role="tablist">
                     <li class="nav-item mx-1" role="presentation">
                         <button class="nav-link" id="pills-nilaifeedbackperbulan-tab" data-bs-toggle="pill"
                             data-bs-target="#pills-nilaifeedbackperbulan" type="button" role="tab"
-                            aria-controls="pills-nilaifeedbackperbulan" aria-selected="true">Nilai Feedback Per
+                            aria-controls="pills-nilaifeedbackperbulan" aria-selected="false">Nilai Feedback Per
                             Bulan</button>
                     </li>
                     <li class="nav-item mx-1" role="presentation">
@@ -671,6 +669,7 @@
                             aria-controls="pills-totalMengajarPerMateri" aria-selected="false">Total Mengajar Per
                             Materi
                             Per Bulan</button>
+                    </li>
                     <li class="nav-item mx-1" role="presentation">
                         <button class="nav-link" id="pills-jumlahUpdateMateriPerbulan-tab" data-bs-toggle="pill"
                             data-bs-target="#pills-jumlahUpdateMateriPerbulan" type="button" role="tab"
@@ -681,8 +680,7 @@
                     <li class="nav-item mx-1" role="presentation">
                         <button class="nav-link" id="pills-silabusPerInstrukturPerTahun-tab" data-bs-toggle="pill"
                             data-bs-target="#pills-silabusPerInstrukturPerTahun" type="button" role="tab"
-                            aria-controls="pills-silabusPerInstrukturPerTahun" aria-selected="false"
-                            onclick="loadSilabusPerInstrukturPerTahunChart()">
+                            aria-controls="pills-silabusPerInstrukturPerTahun" aria-selected="false">
                             Silabus Per Instruktur Per Tahun
                         </button>
                     </li>
@@ -701,7 +699,7 @@
                     </li>
                 </ul>
                 <div class="tab-content" id="feedback-pills-tabContent">
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-nilaifeedbackperbulan"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-nilaifeedbackperbulan"
                         role="tabpanel" aria-labelledby="pills-nilaifeedbackperbulan-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasNilaiFeedback">
@@ -726,11 +724,11 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-totalmengajar" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-totalmengajar" role="tabpanel"
                         aria-labelledby="pills-totalmengajar-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasTotalMengajarChart">
-                                <label for="monthSelect" class="form-label">Pilih Bulan:</label>
+                                <label for="monthSelect_totalmengajar" class="form-label">Pilih Bulan:</label>
                                 <select class="form-select" id="monthSelect_totalmengajar"
                                     onchange="updateChartTotalMengajar(this.value)">
                                     <option value="1">Januari</option>
@@ -751,11 +749,11 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-totalMateri" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-totalMateri" role="tabpanel"
                         aria-labelledby="pills-totalMateri-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasTotalMateri">
-                                <label for="monthSelect" class="form-label">Pilih Bulan:</label>
+                                <label for="monthSelect_totalMateri" class="form-label">Pilih Bulan:</label>
                                 <select class="form-select" id="monthSelect_totalMateri"
                                     onchange="updateChartTotalMateri(this.value)">
                                     <option value="All">Semua</option>
@@ -777,37 +775,11 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-totalMateri" role="tabpanel"
-                        aria-labelledby="pills-totalMateri-tab" tabindex="0">
-                        <div class="row justify-content-center">
-                            <div class="col-12" id="containerCanvasTotalMateri">
-                                <label for="monthSelect" class="form-label">Pilih Bulan:</label>
-                                <select class="form-select" id="monthSelect_totalMateri"
-                                    onchange="updateChartTotalMateri(this.value)">
-                                    <option value="All">Semua</option>
-                                    <option value="1">Januari</option>
-                                    <option value="2">Februari</option>
-                                    <option value="3">Maret</option>
-                                    <option value="4">April</option>
-                                    <option value="5">Mei</option>
-                                    <option value="6">Juni</option>
-                                    <option value="7">Juli</option>
-                                    <option value="8">Agustus</option>
-                                    <option value="9">September</option>
-                                    <option value="10">Oktober</option>
-                                    <option value="11">November</option>
-                                    <option value="12">Desember</option>
-                                </select>
-                                <canvas id="totalMateriChart" width="400" height="200"></canvas>
-
-                            </div>
-                        </div>
-                    </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-totalMengajarPerMateri"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-totalMengajarPerMateri"
                         role="tabpanel" aria-labelledby="pills-totalMengajarPerMateri-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasTotalMengajarPerMateri">
-                                <label for="monthSelect" class="form-label">Pilih Bulan:</label>
+                                <label for="monthSelect_totalMengajarPerMateri" class="form-label">Pilih Bulan:</label>
                                 <select class="form-select" id="monthSelect_totalMengajarPerMateri"
                                     onchange="updateChartTotalMengajarPerMateri(this.value)">
                                     <option value="All">Semua</option>
@@ -831,7 +803,7 @@
                     <div class="tab-pane fade" id="pills-jumlahUpdateMateriPerbulan" role="tabpanel"
                         aria-labelledby="pills-jumlahUpdateMateriPerbulan-tab">
                         <div
-                            class="card shadow-sm p-4 position-relatived-flex flex-column align-items-center text-center">
+                            class="card shadow-sm p-4 position-relative d-flex flex-column align-items-center text-center">
                             <label for="monthSelect_JumlahUpdateMateriPerbulan" class="form-label fw-medium mb-2">
                                 Pilih Bulan
                             </label>
@@ -991,7 +963,7 @@
                 </ul>
 
                 <div class="tab-content" id="itsm-pills-tabContent">
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-jumlah-pic" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-jumlah-pic" role="tabpanel"
                         aria-labelledby="pills-jumlah-pic-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasPicChart">
@@ -1003,7 +975,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-jumlah-ticketing" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-jumlah-ticketing" role="tabpanel"
                         aria-labelledby="pills-jumlah-ticketing-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasjumlahTicketing">
@@ -1015,7 +987,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-rerata-durasi" role="tabpanel"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-rerata-durasi" role="tabpanel"
                         aria-labelledby="pills-rerata-durasi-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasRerataDurasi">
@@ -1027,7 +999,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-rerata-ketepatan-response"
+                    <div class="tab-pane fade" style="height:auto;" id="pills-rerata-ketepatan-response"
                         role="tabpanel" aria-labelledby="pills-rerata-ketepatan-response-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasKetepatanRespond">
@@ -1039,8 +1011,8 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-jumlah-permintaan"
-                        role="tabpanel" aria-labelledby="pills-jumlah-permintaan" tabindex="0">
+                    <div class="tab-pane fade" style="height:auto;" id="pills-jumlah-permintaan"
+                        role="tabpanel" aria-labelledby="pills-jumlah-permintaan-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasPermintaanPerbulan">
                                 <h3>Jumlah Permintaan Per Bulan</h3>
@@ -1048,8 +1020,8 @@
                             </div>
                         </div>
                     </div>
-                    <div class="tab-pane fade show" style="height:auto;" id="pills-permintaan-sering-diajukan"
-                        role="tabpanel" aria-labelledby="pills-permintaan-sering-tab" tabindex="0">
+                    <div class="tab-pane fade" style="height:auto;" id="pills-permintaan-sering-diajukan"
+                        role="tabpanel" aria-labelledby="pills-permintaan-sering-diajukan-tab" tabindex="0">
                         <div class="row justify-content-center">
                             <div class="col-12" id="containerCanvasPermintaanSering">
                                 <h3>Permintaan Yang Sering Diajukan</h3>
@@ -1443,7 +1415,7 @@
                                     <label class="form-label fw-bold">Pilih Bulan Webinar:</label>
                                     <select id="eventSlaFilter" class="form-select">
                                         <option value="" selected disabled>-- Pilih Event --</option>
-                                        @foreach (\App\Models\YearMapping::where('year', date('Y'))->orderBy('month')->get() as $map)
+                                        @foreach (($yearMappings ?? \App\Models\YearMapping::select(['id', 'month', 'theme'])->where('year', date('Y'))->orderBy('month')->get()) as $map)
                                             <option value="{{ $map->id }}">
                                                 Bulan
                                                 {{ \Carbon\Carbon::createFromDate(null, $map->month)->translatedFormat('F') }}
@@ -1680,7 +1652,7 @@
 
                     <div class="tab-pane fade" id="pills-uptime-presentase" role="tabpanel"
                         aria-labelledby="pills-uptime-presentase-tab" tabindex="0">
-                        <div class="container-fluid" id="sla-digital-container">
+                        <div class="container-fluid" id="uptime-presentase-container">
                             <div class="row mb-4">
                                 <div class="col-12">
                                     <h4 class="mb-4 text-primary fw-semibold">
@@ -1770,7 +1742,7 @@
 </div>
 <style>
     #pills-uptime-presentase,
-    #pills-uptime-presentase #sla-digital-container {
+    #pills-uptime-presentase #uptime-presentase-container {
         overflow: visible;
     }
 
@@ -2545,17 +2517,6 @@
         position: relative;
         height: 500px;
         width: 100%;
-    }
-
-    @media (max-width: 768px) {
-        .late-avatar-box {
-            width: 72px;
-            height: 72px;
-        }
-
-        .stat-value {
-            font-size: 1.4rem;
-        }
     }
 
     @media (max-width: 768px) {

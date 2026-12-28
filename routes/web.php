@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\AbsensiKaryawanController;
+use App\Http\Controllers\AbsensiController;
 use App\Http\Controllers\ActivityInstrukturController;
 use App\Http\Controllers\Api\apiController;
 use App\Http\Controllers\Api\RKMController;
@@ -125,7 +125,7 @@ Route::middleware(['auth'])->group(function () {
     )->name('csrf-token.refresh');
 
     Route::get('/forum', [ForumSSOController::class, 'redirect'])->name('forum.sso');
-    Route::get('/forum/logout', [ForumSSOController::class, 'logout']);
+    Route::post('/forum/logout', [ForumSSOController::class, 'logout'])->name('forum.logout');
     Route::post('/pusher/auth', [PusherAuthController::class, 'auth']);
 
     Route::get('/admin/layout-setting', [DashboardLayoutController::class, 'index'])->name('admin.layout-setting');
@@ -297,7 +297,7 @@ Route::middleware(['auth'])->group(function () {
     });
 
     // Kelas Analisis
-    Route::get('sinkronDataKelasAnalisis/{year}/{monthStart}/{monthEnd}', [KelasAnalisisController::class, 'sinkronDataKelasAnalisis'])->name('sinkronDataKelasAnalisis');
+    Route::post('sinkronDataKelasAnalisis/{year}/{monthStart}/{monthEnd}', [KelasAnalisisController::class, 'sinkronDataKelasAnalisis'])->name('sinkronDataKelasAnalisis');
     Route::get('analisisrkm/{year}/{monthStart}/{monthEnd}', [KelasAnalisisController::class, 'getRkmDataPerBulanPerMinggu']);
     Route::get('analisisrkm/{id}/create', [KelasAnalisisController::class, 'create']);
     Route::get('getAnalisisRKM/{year}/{month}/{week}', [KelasAnalisisController::class, 'getRkmDataByMonthAndWeek']);
@@ -333,7 +333,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/exam/{id}/upload-invoice', [examController::class, 'uploadInvoice'])->name('exam.uploadInvoice');
     Route::post('/exam/{id}/update-kurs', [examController::class, 'updateKurs'])->name('exam.updateKurs');
     Route::get('/exam/get-kurs/{id}', [examController::class, 'getKurs'])->name('exam.getKurs');
-    Route::post('/exam/{id}/update-tanggal', [examController::class, 'updateTanggal'])->name('exam.updateTanggal');
+    Route::post('/exam/{id}/update-tanggal', [examController::class, 'updateTanggal'])
+        ->name('exam.updateTanggal')
+        ->middleware('can:kelola-jadwal-exam');
     Route::delete('/exam/{id}/delete-invoice/{filename}', [examController::class, 'deleteSpecificInvoice'])->name('exam.deleteSpecificInvoice');
     Route::put('/exam/update/status', [examController::class, 'updateStatus'])->name('exam.updateStatus');
     Route::get('getHistoriExam', [examController::class, 'getHistoriExam'])->name('getHistoriExam');
@@ -374,18 +376,28 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/registexam/cc/{id}', [registexamController::class, 'createcc'])->name('exam.createcc');
     Route::put('/registexam/cc/{id}', [registexamController::class, 'storecc'])->name('exam.storecc');
 
-    Route::prefix('daftar-peserta-exam')->name('daftar-peserta-exam.')->group(function () {
-        Route::get('/', [DaftarPesertaExamController::class, 'index'])->name('index');
-        Route::get('/create/{id}', [DaftarPesertaExamController::class, 'create'])->name('create');
-        Route::post('/store', [DaftarPesertaExamController::class, 'store'])->name('store');
-        Route::get('/get-data', [DaftarPesertaExamController::class, 'getData'])->name('get-data');
-        Route::get('/{id}/edit', [DaftarPesertaExamController::class, 'edit'])->name('edit');
-        Route::put('/{id}', [DaftarPesertaExamController::class, 'update'])->name('update');
-        Route::post('/store-peserta-ajax', [DaftarPesertaExamController::class, 'storePesertaAjax'])->name('storeAjax');
+    Route::middleware('can:Daftar Peserta Exam')->group(function () {
+        Route::get('/exam-operasional', [DaftarPesertaExamController::class, 'operasionalIndex'])->name('exam.operasional');
+        Route::get('/exam-operasional/data', [DaftarPesertaExamController::class, 'getOperasionalData'])->name('exam.operasional.data');
     });
 
-    Route::get('/rekap-penilaian-exam', [RekapPenilaianExamController::class, 'indexRekap'])->name('exam.rekap-penilaian');
-    Route::get('/rekap-penilaian-exam/data', [RekapPenilaianExamController::class, 'getRekapPenilaian'])->name('exam.rekap-penilaian.data');
+    Route::prefix('daftar-peserta-exam')
+        ->name('daftar-peserta-exam.')
+        ->middleware('can:Daftar Peserta Exam')
+        ->group(function () {
+            Route::get('/', [DaftarPesertaExamController::class, 'index'])->name('index');
+            Route::get('/create/{id}', [DaftarPesertaExamController::class, 'create'])->name('create');
+            Route::post('/store', [DaftarPesertaExamController::class, 'store'])->name('store');
+            Route::get('/get-data', [DaftarPesertaExamController::class, 'getData'])->name('get-data');
+            Route::get('/{id}/edit', [DaftarPesertaExamController::class, 'edit'])->name('edit');
+            Route::put('/{id}', [DaftarPesertaExamController::class, 'update'])->name('update');
+            Route::post('/store-peserta-ajax', [DaftarPesertaExamController::class, 'storePesertaAjax'])->name('storeAjax');
+        });
+
+    Route::middleware('can:Fitur Penilaian Exam')->group(function () {
+        Route::get('/rekap-penilaian-exam', [RekapPenilaianExamController::class, 'indexRekap'])->name('exam.rekap-penilaian');
+        Route::get('/rekap-penilaian-exam/data', [RekapPenilaianExamController::class, 'getRekapPenilaian'])->name('exam.rekap-penilaian.data');
+    });
 
     // =========================================================================
     // 7. FEEDBACK, KOMPLAIN & SURVEY KEPUASAN
@@ -547,31 +559,31 @@ Route::middleware(['auth'])->group(function () {
     Route::get('RekapitulasiAbsenperKaryawanExport/{year}/{month}', [RekapitulasiAbsenController::class, 'exportperKaryawan'])->name('RekapitulasiAbsenperKaryawanExport');
     Route::get('RekapitulasiAbsenperBulanExport/{year}/{month}', [RekapitulasiAbsenController::class, 'exportperBulan'])->name('RekapitulasiAbsenperBulanExport');
     Route::get('RekapitulasiWaktuKeterlambatanExport/{year}', [RekapitulasiAbsenController::class, 'exportKeterlambatan'])->name('RekapitulasiWaktuKeterlambatanExport');
-    Route::get('jumlahAbsensi/{id_karyawan}/{bulan}/{tahun}', [AbsensiKaryawanController::class, 'jumlahAbsensi'])->name('jumlahAbsensi');
-    Route::get('/cekip', [AbsensiKaryawanController::class, 'cekip'])->name('cekip');
+    Route::get('jumlahAbsensi/{id_karyawan}/{bulan}/{tahun}', [AbsensiController::class, 'jumlahAbsensi'])->name('jumlahAbsensi');
+    Route::get('/cekip', [AbsensiController::class, 'cekip'])->name('cekip');
 
     Route::prefix('absensi')->name('absensi.')->group(function () {
-        Route::post('/', [AbsensiKaryawanController::class, 'storeAbsensi'])->name('masuk');
-        Route::post('/update', [AbsensiKaryawanController::class, 'storeKeluar'])->name('keluar');
-        Route::get('/create', [AbsensiKaryawanController::class, 'create'])->name('create');
-        Route::post('/manual', [AbsensiKaryawanController::class, 'absenManual'])->name('manual');
-        Route::get('/karyawan', [AbsensiKaryawanController::class, 'absensiKaryawan'])->name('karyawan');
+        Route::post('/', [AbsensiController::class, 'storeAbsensi'])->name('masuk');
+        Route::post('/update', [AbsensiController::class, 'storeKeluar'])->name('keluar');
+        Route::get('/create', [AbsensiController::class, 'create'])->name('create');
+        Route::post('/manual', [AbsensiController::class, 'absenManual'])->name('manual');
+        Route::get('/karyawan', [AbsensiController::class, 'absensiKaryawan'])->name('karyawan');
         Route::get('/{id}/edit', [RekapitulasiAbsenController::class, 'edit'])->name('edit');
 
-        Route::get('/pengajuan-klaim/no-recorded', [AbsensiKaryawanController::class, 'noRecord'])->name('noRecord');
-        Route::post('/create/pengajuan-klaim/no-recorded', [AbsensiKaryawanController::class, 'createNoRecord'])->name('createNoRecord');
-        Route::post('/approve/pengajuan-klaim/no-recorded', [AbsensiKaryawanController::class, 'ApproveNoRecord'])->name('approveNoRecord');
-        Route::post('/delete/pengajuan-klaim/no-recorded', [AbsensiKaryawanController::class, 'deleteNoRecord'])->name('deleteNoRecord');
+        Route::get('/pengajuan-klaim/no-recorded', [pengajuanKlaimController::class, 'noRecord'])->name('noRecord');
+        Route::post('/create/pengajuan-klaim/no-recorded', [pengajuanKlaimController::class, 'createNoRecord'])->name('createNoRecord');
+        Route::post('/approve/pengajuan-klaim/no-recorded', [pengajuanKlaimController::class, 'approval'])->name('approveNoRecord');
+        Route::post('/delete/pengajuan-klaim/no-recorded', [pengajuanKlaimController::class, 'deleteNoRecord'])->name('deleteNoRecord');
 
-        Route::get('/pengajuan-klaim/scheme-work', [AbsensiKaryawanController::class, 'schemeWork'])->name('schemeWork');
-        Route::post('/create/pengajuan-klaim/scheme_work', [AbsensiKaryawanController::class, 'createSchemeWork'])->name('createSchemeWork');
-        Route::post('/approve/pengajuan-klaim/scheme-work', [AbsensiKaryawanController::class, 'ApproveSchemeWork'])->name('approveSchemeWork');
-        Route::post('/delete/pengajuan-klaim/scheme-work', [AbsensiKaryawanController::class, 'deleteSchemeWork'])->name('deleteSchemeWork');
+        Route::get('/pengajuan-klaim/scheme-work', [pengajuanKlaimController::class, 'schemeWork'])->name('schemeWork');
+        Route::post('/create/pengajuan-klaim/scheme_work', [pengajuanKlaimController::class, 'createSchemeWork'])->name('createSchemeWork');
+        Route::post('/approve/pengajuan-klaim/scheme-work', [pengajuanKlaimController::class, 'approval'])->name('approveSchemeWork');
+        Route::post('/delete/pengajuan-klaim/scheme-work', [pengajuanKlaimController::class, 'deleteSchemeWork'])->name('deleteSchemeWork');
 
-        Route::get('/pengajuan-klaim/cancel-leave', [AbsensiKaryawanController::class, 'cancelLeave'])->name('cancelLeave');
-        Route::post('/create/pengajuan-klaim/cancel-leave', [AbsensiKaryawanController::class, 'createCancelLeave'])->name('createCancelLeave');
-        Route::post('/approve/pengajuan-klaim/cancel-leave', [AbsensiKaryawanController::class, 'ApproveCancelLeave'])->name('approveCancelLeave');
-        Route::post('/delete/pengajuan-klaim/cancel-leave', [AbsensiKaryawanController::class, 'deleteCancelLeave'])->name('deleteCancelLeave');
+        Route::get('/pengajuan-klaim/cancel-leave', [pengajuanKlaimController::class, 'cancelLeave'])->name('cancelLeave');
+        Route::post('/create/pengajuan-klaim/cancel-leave', [pengajuanKlaimController::class, 'createCancelLeave'])->name('createCancelLeave');
+        Route::post('/approve/pengajuan-klaim/cancel-leave', [pengajuanKlaimController::class, 'approval'])->name('approveCancelLeave');
+        Route::post('/delete/pengajuan-klaim/cancel-leave', [pengajuanKlaimController::class, 'deleteCancelLeave'])->name('deleteCancelLeave');
     });
 
     // Lembur & Overtime
@@ -621,7 +633,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('getMengajarInstruktur/{id}/{month}/{year}', [rekapInstrukturController::class, 'getMengajarInstruktur'])->name('getMengajarInstruktur');
     Route::get('cekLevel/{id}', [rekapInstrukturController::class, 'cekLevel'])->name('cekLevel');
     Route::get('getListMengajar/{bulan}/{tahun}', [rekapInstrukturController::class, 'getListMengajar'])->name('getListMengajar');
-    Route::get('sinkronData', [rekapInstrukturController::class, 'sinkronData'])->name('sinkronData');
+    Route::post('sinkronData', [rekapInstrukturController::class, 'sinkronData'])->name('sinkronData');
     Route::get('getTunjanganEdu/{id}/{month}/{year}', [rekapInstrukturController::class, 'getTunjanganEdu'])->name('getTunjanganEdu');
 
     // =========================================================================
@@ -646,7 +658,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('getOutstandingRKM/{year}/{month}', [OutstandingController::class, 'getOutstandingRKM'])->name('getOutstandingRKM');
     Route::get('getOutstandingPA', [OutstandingController::class, 'getOutstandingPA'])->name('getOutstandingPA');
     Route::get('/outstanding/{id}/detail', [OutstandingController::class, 'detailPA'])->name('detailDataOutstanding');
-    Route::get('singkronDataOutstandingRKM', [OutstandingController::class, 'singkronDataOutstanding'])->name('outstanding.singkronDataOutstanding');
+    Route::post('singkronDataOutstandingRKM', [OutstandingController::class, 'singkronDataOutstanding'])->name('outstanding.singkronDataOutstanding');
     Route::get('/outstanding/export/excel', [OutstandingController::class, 'exportExcel'])->name('outstanding.export.excel');
     Route::get('/outstanding/export/pdf', [OutstandingController::class, 'exportPdf'])->name('outstanding.export.pdf');
     Route::get('/download/dokumen/{id}', [OutstandingController::class, 'dokumenGabungan'])->name('dokumenGabungan');
@@ -717,6 +729,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/export-pdf', [ExpenseHubController::class, 'PDF'])->name('pdf');
         Route::put('/approved', [ExpenseHubController::class, 'approved'])->name('approved');
         Route::get('/show/{id}', [ExpenseHubController::class, 'show'])->name('show');
+        Route::get('/detail/{id}', [ExpenseHubController::class, 'show'])->name('detail');
         Route::delete('/destroy/{id}', [ExpenseHubController::class, 'destroy'])->name('destroy');
         Route::get('/invoice/{id}', [ExpenseHubController::class, 'invoice'])->name('invoice');
         Route::put('/updateinvoice/{id}', [ExpenseHubController::class, 'updateInvoice'])->name('updateInvoice');
@@ -760,6 +773,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/activityinstruktur-data', [ActivityInstrukturController::class, 'getActivitiesData'])->name('api.activities');
     Route::post('/activityinstruktur-store', [ActivityInstrukturController::class, 'store'])->name('api.activities.store');
     Route::post('/activityinstruktur-update', [ActivityInstrukturController::class, 'update'])->name('api.activities.proof_update');
+    Route::delete('/activityinstruktur-delete', [ActivityInstrukturController::class, 'delete'])->name('api.activities.delete');
     Route::get('/activityinstruktur', [ActivityInstrukturController::class, 'index'])->name('activities.index');
     Route::get('/activityinstruktur-data/summary', [ActivityInstrukturController::class, 'getSummaryData'])->name('api.activities.summary');
 

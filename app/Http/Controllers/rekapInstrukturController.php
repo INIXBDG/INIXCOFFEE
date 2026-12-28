@@ -16,6 +16,10 @@ class rekapInstrukturController extends Controller
 
     public function __construct(feedbackController $feedbackController)
     {
+        $this->middleware('auth');
+        $this->middleware('permission:View RekapInstruktur|View Tunjangan|Create Tunjangan|View TunjanganEducation', ['only' => ['getTunjanganEdu']]);
+        $this->middleware('permission:View RekapInstruktur', ['except' => ['getTunjanganEdu']]);
+        $this->middleware('role:Education Manager', ['only' => ['sinkronData']]);
         $this->feedbackController = $feedbackController; // Menginisialisasi controller
     }
 

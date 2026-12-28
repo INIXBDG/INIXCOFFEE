@@ -4,14 +4,17 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class eksam extends Model
 {
     use HasFactory;
-    protected $casts =[
-        'tanggal_pengajuan' => 'date',
-        'tanggal_mulai' => 'date',
-        'tanggal_selesai' => 'date',
+    use SoftDeletes;
+
+    protected $casts = [
+        'tanggal_pengajuan' => 'date:Y-m-d',
+        'tanggal_mulai' => 'date:Y-m-d',
+        'tanggal_selesai' => 'date:Y-m-d',
     ];
 
     protected $fillable = [
@@ -36,11 +39,9 @@ class eksam extends Model
         'keterangan',
         'status',
         'kode_karyawan',
-        'mata_uang',
         'id_pengajuan_barang',
         'deleted_at',
         'deleted_by',
-        
     ];
 
     public function rkm()
@@ -85,6 +86,11 @@ class eksam extends Model
     public function checklistEksam()
     {
         return $this->hasOne(ChecklistEksam::class, 'id_exam');
+    }
+
+    public function penilaianExam()
+    {
+        return $this->hasMany(PenilaianExam::class, 'id_exam', 'id');
     }
 
 }

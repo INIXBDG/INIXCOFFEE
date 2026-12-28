@@ -22,10 +22,25 @@ class AktivitasController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View Aktivitas Sales', ['only' => ['index', 'indexJson']]);
+        $this->middleware('permission:View Aktivitas Sales', ['only' => ['index', 'indexJson', 'targetAktivitas', 'semuaTargetAktivitas']]);
+        $this->middleware('permission:View Aktivitas Sales|Store Aktivitas Sales', ['only' => ['getContactsAndPeserta']]);
         $this->middleware('permission:Store Aktivitas Sales', ['only' => ['storeNew']]);
         $this->middleware('permission:Update Aktivitas Sales', ['only' => ['update']]);
         $this->middleware('permission:Delete Aktivitas Sales', ['only' => ['delete']]);
+    }
+
+    private function isSalesOnly(User $user): bool
+    {
+        return $user->hasRole('Sales') && !$user->hasAnyRole([
+            'Adm Sales',
+            'SPV Sales',
+            'GM',
+            'Direktur Utama',
+            'Direktur',
+            'Finance & Accounting',
+            'HRD',
+            'Super Admin',
+        ]);
     }
 
     public function index()
@@ -56,6 +71,14 @@ class AktivitasController extends Controller
 
     public function getContactsAndPeserta($id)
     {
+        $user = Auth::user();
+        if ($this->isSalesOnly($user)) {
+            $perusahaan = Perusahaan::findOrFail($id);
+            if ((string) $perusahaan->sales_key !== (string) $user->id_sales) {
+                return response()->json(['message' => 'Anda tidak memiliki akses ke perusahaan milik sales lain.'], 403);
+            }
+        }
+
         $contacts = Contact::where('id_perusahaan', $id)
             ->select('id', 'nama', 'email', 'divisi')
             ->get()
@@ -110,8 +133,8 @@ class AktivitasController extends Controller
             $start = $request->input('start', 0);
             $length = $request->input('length', 10);
             $searchValue = $request->input('search.value', '');
-            $orderColumnIndex = $request->input('order.0.column', 0);
-            $orderDirection = $request->input('order.0.dir', 'asc');
+            $orderColumnIndex = (int) $request->input('order.0.column', 0);
+            $orderDirection = strtolower((string) $request->input('order.0.dir', 'asc')) === 'desc' ? 'desc' : 'asc';
 
             $orderColumns = ['id', 'id_sales', 'id_contact', 'aktivitas', 'pax', 'total', 'harga', 'deskripsi', 'waktu_aktivitas'];
             $orderColumn = $orderColumns[$orderColumnIndex] ?? 'id';
@@ -147,7 +170,7 @@ class AktivitasController extends Controller
             $filterCreatedStart = $request->input('filter_created_start');
             $filterCreatedEnd = $request->input('filter_created_end');
 
-            if (!empty($filterSales)) {
+            if (!empty($filterSales) && !$this->isSalesOnly($user)) {
                 $query->where('id_sales', $filterSales);
             }
 
@@ -290,6 +313,11 @@ class AktivitasController extends Controller
 
     public function targetAktivitas($id_sales)
     {
+        $user = Auth::user();
+        if ($this->isSalesOnly($user) && (string) $id_sales !== (string) $user->id_sales) {
+            return response()->json(['message' => 'Anda tidak memiliki akses ke target aktivitas sales lain.'], 403);
+        }
+
         try {
             $target = TargetActivity::where('id_sales', $id_sales)->first();
 
@@ -723,6 +751,14 @@ class AktivitasController extends Controller
                 ], 404);
             }
 
+            $user = Auth::user();
+            if ($this->isSalesOnly($user) && (string) $aktivitas->id_sales !== (string) $user->id_sales) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki izin menghapus aktivitas milik sales lain.',
+                ], 403);
+            }
+
             $aktivitas->delete();
 
             return response()->json([
@@ -740,6 +776,22 @@ class AktivitasController extends Controller
     public function update(Request $request, $id)
     {
         $aktivitas = Aktivitas::findOrFail($id);
+
+        $user = Auth::user();
+        if ($this->isSalesOnly($user) && (string) $aktivitas->id_sales !== (string) $user->id_sales) {
+            return response()->json([
+                'message' => 'Anda tidak memiliki izin mengubah aktivitas milik sales lain.',
+            ], 403);
+        }
+
+        $request->validate([
+            'id_contact' => 'nullable|integer',
+            'aktivitas' => 'required|in:Call,Email,Visit,Meet,Incharge,PA,PI,DB,Telemarketing,Form_Masuk,Form_Keluar,Contact,Leads,Regis Form',
+            'deskripsi' => 'nullable|string',
+            'waktu_aktivitas' => 'required|date',
+            'pax' => 'nullable|numeric|min:0',
+            'harga' => 'nullable|numeric|min:0',
+        ]);
 
         // Data dasar yang selalu diupdate
         $updateData = [

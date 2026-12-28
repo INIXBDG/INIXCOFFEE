@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\office;
 
 use App\Exports\ModulPesertaExport;
+use App\Exports\ExportRekapModul;
 use App\Http\Controllers\Controller;
 use App\Models\karyawan;
 use App\Models\Materi;
@@ -27,7 +28,7 @@ class ModulController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:View PO Modul', ['only' => ['indexNomor', 'indexModul', 'rekapJson', 'rekapIndex']]);
+        $this->middleware('permission:View PO Modul', ['only' => ['indexNomor', 'indexModul', 'rekapJson', 'rekapIndex', 'exportRekap']]);
         $this->middleware('permission:Store PO Modul', ['only' => ['storeModul', 'storeNomor', 'storePeserta']]);
         $this->middleware('permission:Update PO Modul', ['only' => ['updateModul', 'updateNomor', 'updatePeserta']]);
         $this->middleware('permission:Delete PO Modul', ['only' => ['deleteModul', 'deleteNomor', 'deletePeserta']]);
@@ -446,7 +447,27 @@ class ModulController extends Controller
         return Excel::download(new ModulPesertaExport($no, $peserta, $ttd), 'Peserta_' . $id . '.xlsx');
     }
 
-    public function rekapJson(Request $request){
+    public function rekapJson(Request $request)
+    {
+        return response()->json($this->rekapData($request));
+    }
+
+    public function exportRekap(Request $request)
+    {
+        $request->validate([
+            'tahun' => 'nullable|integer|min:1|max:9999',
+            'bulan' => 'nullable|integer|between:1,12',
+            'triwulan' => 'nullable|integer|between:1,4',
+        ]);
+
+        return Excel::download(
+            new ExportRekapModul($this->rekapData($request), $request->only(['tahun', 'bulan', 'triwulan'])),
+            'Rekap_Modul_' . now()->format('Ymd_His') . '.xlsx'
+        );
+    }
+
+    private function rekapData(Request $request): array
+    {
         $totalNomor     = NomorModul::count();
         $totalModul     = Modul::count();
         $totalRegular   = NomorModul::where('type', 'Regular')->count();
@@ -508,14 +529,14 @@ class ModulController extends Controller
             ->filter(fn ($m) => optional($m->nomorModul)->type === 'Authorize')
             ->groupBy(fn ($m) => $m->id_materi ?? $m->kode_materi ?? $m->nama_materi ?? 'unknown');
 
-        return response()->json([
+        return [
             'total_nomor'     => $totalNomor,
             'total_modul'     => $totalModul,
             'total_regular'   => $totalRegular,
             'total_authorize' => $totalAuthorize,
             'data_regular'    => $dataRegular,
             'data_authorize'  => $dataAuthorize,
-        ]);
+        ];
     }
 
     public function rekapIndex(){

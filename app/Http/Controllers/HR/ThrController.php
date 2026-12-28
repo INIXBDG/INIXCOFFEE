@@ -30,6 +30,7 @@ class ThrController extends Controller
 
     public function __construct()
     {
+        $this->middleware(['auth', 'permission:View HR|Managament Gaji']);
         $this->middleware(function ($request, $next) {
             $this->ensureColumns();
             return $next($request);
@@ -112,7 +113,7 @@ class ThrController extends Controller
             return response()->json(
                 [
                     'status' => 'error',
-                    'message' => 'Gagal memuat daftar periode THR: ' . $e->getMessage(),
+                    'message' => 'Gagal memuat daftar periode THR. Silakan coba lagi.',
                 ],
                 500,
             );
@@ -558,7 +559,7 @@ class ThrController extends Controller
             ->whereIn('karyawan_id', $eligibleIds)
             ->where('is_excluded', false)
             ->where('total_masa_kerja_bulan', '>', 0)
-            ->with('karyawan:id,nip,divisi');
+            ->with('karyawan:id,nip,divisi,awal_probation,awal_kontrak,awal_tetap');
 
         if ($mode === 'per_orang') {
             $query->where('id', (int) $request->input('item_id', 0));
@@ -591,7 +592,7 @@ class ThrController extends Controller
             }
         }
 
-        $items = $query->orderBy('nama_lengkap')->get()->map(function ($it) use ($fullMonths) {
+        $items = $query->orderBy('nama_lengkap')->get()->map(function ($it) use ($fullMonths, $jatuhTempo) {
             $bulan = (float) $it->total_masa_kerja_bulan;
             $bulanInt = (int) round($bulan);
             $basic = (float) $it->basic_salary;
@@ -620,6 +621,13 @@ class ThrController extends Controller
                 'tanggal_join_teks' => $it->tanggal_join ? Carbon::parse($it->tanggal_join)->translatedFormat('d F Y') : '-',
                 'bulan_kerja' => $bulanInt,
                 'masa_kerja_teks' => $it->masa_kerja_teks ?: ($bulanInt . ' Bulan'),
+                'total_masa_kerja_teks' => $this->durasiSampaiJatuhTempo(
+                    optional($it->karyawan)->awal_probation
+                        ?: optional($it->karyawan)->awal_kontrak
+                        ?: optional($it->karyawan)->awal_tetap
+                        ?: $it->tanggal_join,
+                    $jatuhTempo
+                ),
                 'basic_salary' => $basic,
                 'nilai_thr' => $nilai,
                 'basic_fmt' => $this->rp($basic),
@@ -679,6 +687,25 @@ class ThrController extends Controller
         return $pdf->download("Surat_Rekap_THR_{$slug}{$suffix}.pdf");
     }
 
+    private function durasiSampaiJatuhTempo($mulai, Carbon $jatuhTempo): string
+    {
+        if (empty($mulai)) {
+            return '-';
+        }
+
+        $awal = Carbon::parse($mulai)->startOfDay();
+        $akhir = $jatuhTempo->copy()->startOfDay();
+
+        if ($awal->greaterThan($akhir)) {
+            return '-';
+        }
+
+        $d = (new \DateTimeImmutable($awal->toDateString()))
+            ->diff(new \DateTimeImmutable($akhir->toDateString()));
+
+        return "{$d->y} tahun {$d->m} bulan {$d->d} hari";
+    }
+
     private function resolveTandaTangan(): array
     {
         $user = Auth::user();
@@ -736,11 +763,11 @@ class ThrController extends Controller
     private function companyProfile(): array
     {
         return [
-            'nama' => 'INIXINDO',
+            'nama' => 'PT INIXINDO AMIETE MANDIRI BANDUNG',
             'unit' => 'Human Resources Department',
-            'alamat' => 'Alamat lengkap perusahaan',
-            'kontak' => 'Telp. (000) 0000000  |  Email: hrd@perusahaan.co.id',
-            'kota' => '.....................',
+            'alamat' => 'Jl. Cipaganti No.95, Pasteur, Kec. Sukajadi, Kota Bandung, Jawa Barat 40161',
+            'kontak' => 'Telp. 081222227504  |  Email: hrd@inixindobdg.co.id',
+            'kota' => 'Kota Bandung',
         ];
     }
 
@@ -841,10 +868,6 @@ class ThrController extends Controller
 
         $existingItems = ThrItem::where('thr_period_id', $period->id)->get()->keyBy('karyawan_id');
 
-        $previousPeriod = ThrPeriod::where('tanggal_jatuh_tempo', '<', $period->tanggal_jatuh_tempo)->orderByDesc('tanggal_jatuh_tempo')->first();
-
-        $defaultStartPoint = $previousPeriod ? Carbon::parse($previousPeriod->tanggal_jatuh_tempo)->startOfDay() : $cutoffDate->copy()->subYear()->startOfDay();
-
         foreach ($employees as $emp) {
             $existing = $existingItems->get($emp->id);
 
@@ -897,9 +920,7 @@ class ThrController extends Controller
                     $tenureText = '0 Bulan';
                     $calcMonths = 0;
                 } else {
-                    $startDate = $joinDate->gt($defaultStartPoint) ? $joinDate : $defaultStartPoint;
-
-                    $diff = $startDate->diff($cutoffDate);
+                    $diff = $joinDate->diff($cutoffDate);
                     $years = (int) $diff->y;
                     $months = (int) $diff->m;
                     $days = (int) $diff->d;
@@ -908,14 +929,12 @@ class ThrController extends Controller
                     if ($days >= 15) {
                         $totalCalculatedMonths += 1;
                     }
-                    $calcMonths = min(12, $totalCalculatedMonths);
 
-                    if ($joinDate->lte($defaultStartPoint)) {
+                    if ($totalCalculatedMonths >= 12) {
                         $calcMonths = 12;
-                        $totalMonthsFloat = 12.0;
                         $tenureText = '12 Bln (Penuh)';
                     } else {
-                        $totalMonthsFloat = round($calcMonths, 2);
+                        $calcMonths = $totalCalculatedMonths;
                         $parts = [];
                         if ($years > 0) {
                             $parts[] = $years . ' Thn';
@@ -928,6 +947,8 @@ class ThrController extends Controller
                         }
                         $tenureText = implode(' ', $parts) ?: $calcMonths . ' Bln';
                     }
+
+                    $totalMonthsFloat = (float) $calcMonths;
                 }
             } else {
                 $calcMonths = 12;
@@ -960,6 +981,95 @@ class ThrController extends Controller
                     'catatan' => null,
                 ],
             );
+        }
+    }
+
+    public function refreshItem($id)
+    {
+        try {
+            $item = ThrItem::findOrFail($id);
+            $period = ThrPeriod::findOrFail($item->thr_period_id);
+            $emp = karyawan::findOrFail($item->karyawan_id);
+
+            $cutoffDate = Carbon::parse($period->tanggal_jatuh_tempo)->endOfDay();
+            $joinDateRaw = $emp->awal_probation ?? ($emp->awal_kontrak ?? $emp->awal_tetap);
+            $joinDate = $joinDateRaw ? Carbon::parse($joinDateRaw)->startOfDay() : null;
+
+            $statusKaryawan = 'Tetap';
+            if (!empty($emp->awal_tetap)) {
+                $statusKaryawan = 'Tetap';
+            } elseif (!empty($emp->awal_kontrak)) {
+                $statusKaryawan = 'Kontrak';
+            } elseif (!empty($emp->awal_probation)) {
+                $statusKaryawan = 'Probation';
+            }
+
+            $years = 0;
+            $months = 0;
+            $days = 0;
+            $calcMonths = 0;
+            $tenureText = '-';
+
+            if ($joinDate) {
+                if ($joinDate->gt($cutoffDate)) {
+                    $tenureText = '0 Bulan';
+                } else {
+                    $diff = $joinDate->diff($cutoffDate);
+                    $years = (int) $diff->y;
+                    $months = (int) $diff->m;
+                    $days = (int) $diff->d;
+
+                    $total = $years * 12 + $months;
+                    if ($days >= 15) {
+                        $total += 1;
+                    }
+
+                    if ($total >= 12) {
+                        $calcMonths = 12;
+                        $tenureText = '12 Bln (Penuh)';
+                    } else {
+                        $calcMonths = $total;
+                        $parts = [];
+                        if ($years > 0) {
+                            $parts[] = $years . ' Thn';
+                        }
+                        if ($months > 0 || $years == 0) {
+                            $parts[] = $months . ' Bln';
+                        }
+                        if ($days > 0 && $years == 0 && $months < 3) {
+                            $parts[] = $days . ' Hr';
+                        }
+                        $tenureText = implode(' ', $parts) ?: $calcMonths . ' Bln';
+                    }
+                }
+            } else {
+                $calcMonths = 12;
+                $tenureText = '12 Bln (Penuh)';
+            }
+
+            $item->nama_lengkap = $emp->nama_lengkap;
+            $item->jabatan = $emp->jabatan;
+            $item->status_karyawan = $statusKaryawan;
+            $item->rekening_maybank = $emp->rekening_maybank;
+            $item->tanggal_join = $joinDate ? $joinDate->toDateString() : null;
+            $item->total_masa_kerja_bulan = (float) $calcMonths;
+            $item->masa_kerja_tahun = $years;
+            $item->masa_kerja_bulan = $months;
+            $item->masa_kerja_hari = $days;
+            $item->masa_kerja_teks = $tenureText;
+            $item->save();
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Data karyawan berhasil diperbarui dari data terbaru.',
+                'item' => $item,
+            ]);
+        } catch (\Exception $e) {
+            Log::error('THR refreshItem error: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Gagal memperbarui data: ' . $e->getMessage(),
+            ], 500);
         }
     }
 }

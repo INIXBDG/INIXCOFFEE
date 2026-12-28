@@ -24,6 +24,7 @@ class Nilaifeedback extends Model
         'P5',
         'P6',
         'P7',
+        'P8',
         'F1',
         'F2',
         'F3',
@@ -90,5 +91,35 @@ class Nilaifeedback extends Model
     public function komplainPeserta()
     {
         return $this->hasMany(KomplainPeserta::class, 'nilaifeedback_id');
+    }
+
+    /**
+     * Pertanyaan P8 (Layanan Antar Jemput Peserta) hanya berlaku untuk Event = Kelas dan Metode Kelas = Offline.
+     */
+    public static function supportsP8(?RKM $rkm): bool
+    {
+        if (!$rkm) {
+            return false;
+        }
+
+        return strtolower(trim((string) $rkm->event)) === 'kelas'
+            && strtolower(trim((string) $rkm->metode_kelas)) === 'offline';
+    }
+
+    /**
+     * Hitung rata-rata nilai numerik dengan mengabaikan nilai null atau string kosong.
+     */
+    public static function averageNumeric(array $values, int $precision = 1): ?float
+    {
+        $numeric = array_values(array_filter(
+            $values,
+            fn ($v) => !is_null($v) && $v !== '' && is_numeric($v)
+        ));
+
+        if (empty($numeric)) {
+            return null;
+        }
+
+        return round(array_sum(array_map('floatval', $numeric)) / count($numeric), $precision);
     }
 }

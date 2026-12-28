@@ -10,6 +10,7 @@ use App\Models\trackingExpenseHub;
 use App\Models\User;
 use App\Notifications\ExpanseHubNotification;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
@@ -17,6 +18,56 @@ use Illuminate\Support\Facades\Cache;
 
 class ExpenseHubController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
+    private function canManageExpenseHub($user): bool
+    {
+        return $user !== null && (
+            $user->hasAnyRole(['Finance & Accounting', 'GM', 'HRD', 'SPV Sales', 'Direktur Utama', 'Direktur'])
+            || $user->hasAnyPermission(['View ApprovalPendapatan', 'Update ApprovalPendapatan', 'View HR'])
+        );
+    }
+
+    private function isFinanceApprover($user): bool
+    {
+        return $user !== null && (
+            $user->hasRole('Finance & Accounting')
+            || $user->can('Update ApprovalPendapatan')
+        );
+    }
+
+    private function canAccessExpenseHub(expenseHub $expenseHub): bool
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return false;
+        }
+
+        if ((int) $expenseHub->id_karyawan === (int) $user->karyawan_id) {
+            return true;
+        }
+
+        return $this->canManageExpenseHub($user);
+    }
+
+    private function getActiveUsersByRolesOrJabatan(array $roles)
+    {
+        return User::where('status_akun', '1')
+            ->where(function ($query) use ($roles) {
+                $query->whereIn('jabatan', $roles)
+                    ->orWhereHas('roles', function ($q) use ($roles) {
+                        $q->whereIn('name', $roles);
+                    })
+                    ->orWhereHas('karyawan', function ($q) use ($roles) {
+                        $q->whereIn('jabatan', $roles);
+                    });
+            })
+            ->get();
+    }
+
     public function index()
     {
         return view('expensehub.index');
@@ -33,6 +84,8 @@ class ExpenseHubController extends Controller
         if (!$expenseHubData) {
             abort(404, 'Data tidak ditemukan');
         }
+
+        abort_unless($this->canAccessExpenseHub($expenseHubData), 403, 'Anda tidak memiliki akses ke pengajuan ini.');
 
         $data = [
             'tanggal_pengajuan' => Carbon::parse($expenseHubData->created_at)->locale('id')->translatedFormat('l, d F Y'),
@@ -70,12 +123,23 @@ class ExpenseHubController extends Controller
     public function invoice($id)
     {
         $expenseHub = expenseHub::with('karyawan')->findOrFail($id);
+        abort_unless($this->canAccessExpenseHub($expenseHub), 403, 'Anda tidak memiliki akses ke invoice pengajuan ini.');
+
         return view('expensehub.invoice', compact('expenseHub'));
     }
 
     public function updateInvoice(Request $request, $id)
     {
         $post = expenseHub::with('trackingExpenseHub')->findOrFail($id);
+        abort_unless($this->canAccessExpenseHub($post), 403, 'Anda tidak memiliki akses untuk mengunggah invoice pada pengajuan ini.');
+
+        $request->validate([
+            'invoice' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+        ], [
+            'invoice.required' => 'File invoice wajib diunggah.',
+            'invoice.mimes'    => 'File invoice harus berformat PDF, JPG, JPEG, atau PNG.',
+            'invoice.max'      => 'Ukuran file invoice maksimal 5MB.',
+        ]);
 
         if ($request->hasFile('invoice')) {
             if ($post->invoice) {
@@ -83,11 +147,12 @@ class ExpenseHubController extends Controller
             }
 
             $file = $request->file('invoice');
-            $filename = time() . '.' . $file->getClientOriginalExtension();
+            $filename = $file->hashName();
             $directory = 'expensehub';
             $path = $file->storeAs($directory, $filename, 'public');
 
-            $latestTracking = $post->trackingExpenseHub->sortByDesc('tanggal')->first();
+            $latestTracking = $post->trackingExpenseHub->sortByDesc('id')->first();
+            $completedByInvoice = false;
 
             if ($latestTracking && $latestTracking->tracking == 'Pencairan Sudah Selesai') {
                 $status = 'Selesai';
@@ -98,11 +163,37 @@ class ExpenseHubController extends Controller
                 ]);
                 $post->update([
                     'invoice' => $path,
+                    'status' => 3,
                 ]);
+                $completedByInvoice = true;
             } else {
                 $post->update([
                     'invoice' => $path,
                 ]);
+            }
+
+            Cache::forget('expensehub_all');
+
+            $financeUsers = $this->getActiveUsersByRolesOrJabatan(['Finance & Accounting'])
+                ->reject(fn ($recipient) => (int) $recipient->id === (int) auth()->id())
+                ->unique('id');
+
+            $notifData = [
+                'id_karyawan' => $post->id_karyawan,
+                'tipe' => $post->tipe,
+                'id_expense_hub' => $post->id,
+                'tanggal_pengajuan' => $post->created_at?->format('D, d M Y') ?? now()->format('D, d M Y'),
+                'keterangan' => $completedByInvoice
+                    ? 'Invoice telah diunggah dan pengajuan berstatus Selesai.'
+                    : 'Invoice pengajuan telah diunggah.',
+            ];
+
+            $notifPath = '/expense-hub/show/' . $post->id;
+            foreach ($financeUsers as $recipient) {
+                NotificationFacade::send(
+                    $recipient,
+                    new ExpanseHubNotification($notifData, $notifPath, 'Upload Invoice Expense Hub', $recipient->id)
+                );
             }
         } else {
             return redirect()->route('expensehub.index')
@@ -115,8 +206,7 @@ class ExpenseHubController extends Controller
 
     public function create()
     {
-        $id_user = auth()->user()->id;
-        $karyawan = karyawan::where('id', $id_user)->first();
+        $karyawan = karyawan::where('id', auth()->user()->karyawan_id)->first();
 
         $startWeek = Carbon::now()->startOfWeek();
         $endWeek   = Carbon::now()->endOfWeek();
@@ -141,27 +231,45 @@ class ExpenseHubController extends Controller
             'status_finance' => 'nullable|string|max:255',
         ]);
 
-        $userJabatan = auth()->user()->jabatan;
+        $user = auth()->user();
+        $isFinance = $this->isFinanceApprover($user);
+        $canStageApprove = $user && (
+            $user->hasAnyRole(['SPV Sales', 'GM', 'Finance & Accounting', 'Direktur Utama', 'Direktur'])
+            || $user->can('Update ApprovalPendapatan')
+        );
         $statusInput = $request->input('status_input');
         $id = $request->input('id_expense');
         $keterangan = $request->input('keterangan');
         $statusFinance = $request->input('status_finance');
 
-        if ($statusFinance && $userJabatan !== 'Finance & Accounting') {
-            return redirect()->back()->with('error', 'Aksi tidak diizinkan.');
+        if (!$canStageApprove) {
+            abort(403, 'Anda tidak memiliki izin untuk memproses persetujuan Expense Hub.');
+        }
+
+        if ($statusFinance && !$isFinance) {
+            abort(403, 'Aksi status finance hanya diizinkan untuk Finance & Accounting.');
         }
 
         $expenseHub = expenseHub::findOrFail($id);
-        $oldStatus = $expenseHub->status;
+        $oldStatus = (int) $expenseHub->status;
         $newStatus = $oldStatus;
 
         if ($statusInput === '1') {
-            if ($oldStatus == 0) {
+            if ($oldStatus === 0) {
+                abort_unless(
+                    $user->hasAnyRole(['SPV Sales', 'GM', 'Direktur Utama', 'Direktur']),
+                    403,
+                    'Persetujuan tahap awal hanya untuk SPV Sales / GM / Direksi.'
+                );
                 $newStatus = 1;
-            } elseif ($oldStatus == 1 && $userJabatan === 'Finance & Accounting') {
-                $newStatus = 2;
-            } elseif ($oldStatus == 2 && $userJabatan === 'Finance & Accounting' && $statusFinance === 'Selesai') {
-                $newStatus = 3;
+            } elseif ($oldStatus === 1) {
+                abort_unless($isFinance, 403, 'Persetujuan tahap Finance hanya untuk Finance & Accounting.');
+                $newStatus = ($statusFinance === 'Selesai') ? 3 : 2;
+            } elseif ($oldStatus === 2) {
+                abort_unless($isFinance, 403, 'Pembaruan tahap Finance hanya untuk Finance & Accounting.');
+                if ($statusFinance === 'Selesai') {
+                    $newStatus = 3;
+                }
             }
         } else {
             $newStatus = 4;
@@ -172,10 +280,10 @@ class ExpenseHubController extends Controller
 
         $trackingMessage = '';
         if ($statusInput === '1') {
-            if ($newStatus == 1) {
+            if ($newStatus === 1) {
                 $trackingMessage = "SPV Sales telah menyetujui pengajuan anda, sedang ditinjau oleh Finance & Accounting.";
-            } elseif (in_array($newStatus, [2, 3])) {
-                $trackingMessage = $statusFinance ?? 'Status diperbarui oleh Finance.';
+            } elseif (in_array($newStatus, [2, 3], true)) {
+                $trackingMessage = $statusFinance ?: 'Status diperbarui oleh Finance.';
             }
         } else {
             $trackingMessage = "Pengajuan anda tidak disetujui.";
@@ -188,33 +296,78 @@ class ExpenseHubController extends Controller
         $tracking->keterangan = $statusInput === '0' ? $keterangan : null;
         $tracking->save();
 
-        if ($oldStatus !== $newStatus) {
-            $type = 'Approved Expense Hub';
-            $path = '/expense-hub/detail/' . $expenseHub->id;
+        Cache::forget('expensehub_all');
+
+        $shouldNotify = ($oldStatus !== $newStatus) || ($statusInput === '1' && !empty($statusFinance));
+
+        if ($shouldNotify) {
+            $type = $statusInput === '0' ? 'Penolakan Expense Hub' : 'Approved Expense Hub';
+            $detailPath = '/expense-hub/show/' . $expenseHub->id;
+            $indexPath = '/expense-hub/index';
             $karyawanPemohon = $expenseHub->karyawan;
 
+            $notifKeterangan = $trackingMessage;
+            if ($statusInput === '0' && !empty($keterangan)) {
+                $notifKeterangan .= ' Alasan: ' . $keterangan;
+            }
+
             $data = [
-                'id_karyawan' => $karyawanPemohon->id,
+                'id_karyawan' => $karyawanPemohon?->id ?? $expenseHub->id_karyawan,
                 'tipe' => $expenseHub->tipe,
                 'id_expense_hub' => $expenseHub->id,
                 'status_baru' => $newStatus,
-                'tanggal_pengajuan' => $expenseHub->created_at->format('D, d M Y'),
+                'tanggal_pengajuan' => $expenseHub->created_at?->format('D, d M Y') ?? now()->format('D, d M Y'),
+                'keterangan' => $notifKeterangan,
             ];
 
-            $usersToNotify = collect([$karyawanPemohon->user]);
+            $recipientsWithPaths = [];
 
-            if ($statusInput === '1' && $newStatus == 1) {
-                $finance = karyawan::where('jabatan', 'Finance & Accounting')->first();
-                if ($finance?->user) {
-                    $usersToNotify->push($finance->user);
+            $pemohonUser = $karyawanPemohon?->user;
+            if ($pemohonUser && (string) $pemohonUser->status_akun === '1') {
+                $recipientsWithPaths[$pemohonUser->id] = [
+                    'user' => $pemohonUser,
+                    'path' => $detailPath,
+                ];
+            }
+
+            if ($statusInput === '1' && $newStatus === 1) {
+                foreach ($this->getActiveUsersByRolesOrJabatan(['Finance & Accounting']) as $financeUser) {
+                    $recipientsWithPaths[$financeUser->id] = [
+                        'user' => $financeUser,
+                        'path' => $indexPath,
+                    ];
                 }
             }
 
-            foreach ($usersToNotify as $user) {
-                if ($user) {
-                    $receiverId = $user->id;
-                    NotificationFacade::send($user, new ExpanseHubNotification($data, $path, $type, $receiverId));
+            if ($statusInput === '1' && !empty($statusFinance)) {
+                if (stripos($statusFinance, 'General Manager') !== false) {
+                    foreach ($this->getActiveUsersByRolesOrJabatan(['GM']) as $gmUser) {
+                        $recipientsWithPaths[$gmUser->id] = [
+                            'user' => $gmUser,
+                            'path' => $detailPath,
+                        ];
+                    }
                 }
+
+                if (stripos($statusFinance, 'Direksi') !== false || stripos($statusFinance, 'Direktur Utama') !== false) {
+                    foreach ($this->getActiveUsersByRolesOrJabatan(['Direktur Utama', 'Direktur']) as $direksiUser) {
+                        $recipientsWithPaths[$direksiUser->id] = [
+                            'user' => $direksiUser,
+                            'path' => $detailPath,
+                        ];
+                    }
+                }
+            }
+
+            foreach ($recipientsWithPaths as $entry) {
+                $recipient = $entry['user'];
+                if ((int) $recipient->id === (int) $user->id) {
+                    continue;
+                }
+                NotificationFacade::send(
+                    $recipient,
+                    new ExpanseHubNotification($data, $entry['path'], $type, $recipient->id)
+                );
             }
         }
 
@@ -223,14 +376,45 @@ class ExpenseHubController extends Controller
 
     public function store(Request $request)
     {
+        $rawHargaPengajuan = $request->input('barang.harga_pengajuan', []);
+        if (!is_array($rawHargaPengajuan)) {
+            $rawHargaPengajuan = [];
+        }
+
+        $normalizedHargaPengajuan = [];
+        foreach ($rawHargaPengajuan as $index => $harga) {
+            $hargaString = is_scalar($harga) ? trim((string) $harga) : '';
+            if (strpos($hargaString, ',') !== false) {
+                return redirect()->back()->withInput()->with('error', 'Jangan menggunakan koma saat mengisi harga barang!');
+            }
+
+            if (preg_match('/^\d{1,3}(\.\d{3})+$/', $hargaString)) {
+                $hargaString = str_replace('.', '', $hargaString);
+            }
+
+            $normalizedHargaPengajuan[$index] = $hargaString;
+        }
+
+        $barangInput = $request->input('barang', []);
+        if (is_array($barangInput)) {
+            $barangInput['harga_pengajuan'] = $normalizedHargaPengajuan;
+            $request->merge(['barang' => $barangInput]);
+        }
+
         $request->validate([
-            'id_karyawan' => 'required|string|max:255',
-            'tipe' => 'required|string|max:255',
-            'barang.nama_pengajuan.*' => 'nullable|string|max:255',
-            'barang.qty.*' => 'nullable|string',
-            'barang.harga_pengajuan.*' => 'nullable|string',
+            'id_karyawan' => 'required',
+            'tipe' => 'required|in:Entertaint,Reimburst,Oleh-Oleh',
+            'barang.nama_pengajuan' => 'required|array|min:1',
+            'barang.nama_pengajuan.*' => 'required|string|max:255',
+            'barang.qty' => 'required|array|min:1',
+            'barang.qty.*' => 'required|integer|min:1|max:2147483647',
+            'barang.harga_pengajuan' => 'required|array|min:1',
+            'barang.harga_pengajuan.*' => 'required|numeric|min:0|max:9999999999999.99',
             'barang.keterangan.*' => 'nullable|string',
-            'id_rkm' => 'nullable',
+            'id_rkm' => 'required|max:255',
+        ], [
+            'barang.harga_pengajuan.*.numeric' => 'Harga pengajuan harus berupa angka yang valid.',
+            'barang.harga_pengajuan.*.max' => 'Harga pengajuan melebihi batas maksimum yang diizinkan.',
         ]);
 
         $nama_pengajuan = $request->input('barang.nama_pengajuan', []);
@@ -238,93 +422,92 @@ class ExpenseHubController extends Controller
         $harga_pengajuan = $request->input('barang.harga_pengajuan', []);
         $keterangan = $request->input('barang.keterangan', []);
 
-        foreach ($harga_pengajuan as $harga) {
-            if (strpos($harga, ',') !== false) {
-                return redirect()->back()->with('error', 'Jangan menggunakan koma saat mengisi harga barang!');
+        $ownerKaryawanId = $this->canManageExpenseHub(auth()->user())
+            ? $request->id_karyawan
+            : auth()->user()->karyawan_id;
+
+        $expenseHub = DB::transaction(function () use ($ownerKaryawanId, $request, $nama_pengajuan, $qty, $harga_pengajuan, $keterangan) {
+            $expenseHub = expenseHub::create([
+                'id_karyawan' => $ownerKaryawanId,
+                'tipe' => $request->tipe,
+                'status' => '0',
+                'id_rkm' => (string) $request->id_rkm,
+            ]);
+
+            $pengajuanData = [];
+            $now = now();
+
+            for ($i = 0; $i < count($nama_pengajuan); $i++) {
+                $pengajuanData[] = [
+                    'id_expenseHub' => $expenseHub->id,
+                    'nama_pengajuan' => $nama_pengajuan[$i],
+                    'jumlah' => (int) ($qty[$i] ?? 0),
+                    'harga_pengajuan' => $harga_pengajuan[$i],
+                    'keterangan' => $keterangan[$i] ?? null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
             }
-        }
 
-        $expenseHub = expenseHub::create([
-            'id_karyawan' => $request->id_karyawan,
-            'tipe' => $request->tipe,
-            'status' => '0',
-            'id_rkm' => $request->id_rkm,
-        ]);
+            if (!empty($pengajuanData)) {
+                detailExpenseHub::insert($pengajuanData);
+            }
 
-        $pengajuanData = [];
-
-        for ($i = 0; $i < count($nama_pengajuan); $i++) {
-            $pengajuanData[] = [
+            trackingExpenseHub::create([
                 'id_expenseHub' => $expenseHub->id,
-                'nama_pengajuan' => $nama_pengajuan[$i] ?? '',
-                'jumlah' => $qty[$i] ?? '',
-                'harga_pengajuan' => $harga_pengajuan[$i] ?? '',
-                'keterangan' => $keterangan[$i] ?? '',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ];
-        }
+                'tracking' => 'Diajukan dan sedang ditinjau oleh SPV Sales',
+                'tanggal' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
 
-        if (!empty($pengajuanData)) {
-            detailExpenseHub::insert($pengajuanData);
-        }
+            return $expenseHub;
+        });
 
-        trackingExpenseHub::create([
-            'id_expenseHub' => $expenseHub->id,
-            'tracking' => 'Diajukan dan sedang ditinjau oleh SPV Sales',
-            'tanggal' => now(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        $karyawan = karyawan::findOrFail($request->id_karyawan);
+        $karyawan = karyawan::findOrFail($ownerKaryawanId);
         $divisi = $karyawan->divisi;
         $jabatan = $karyawan->jabatan;
 
-        $finance = karyawan::where('jabatan', 'Finance & Accounting')->first();
-        $SPVSales = karyawan::where('jabatan', 'SPV Sales')->first();
-
-        $users = [];
+        $targetRoles = [];
 
         switch ($jabatan) {
             case 'SPV Sales':
+                $targetRoles = ['SPV Sales', 'GM'];
+                break;
             case 'Finance & Accounting':
-                if ($SPVSales) {
-                    $users[] = $SPVSales->kode_karyawan;
-                }
+                $targetRoles = ['SPV Sales'];
                 break;
             default:
                 switch ($divisi) {
                     case 'Sales & Marketing':
-                        if ($SPVSales) {
-                            $users[] = $SPVSales->kode_karyawan;
-                        }
+                        $targetRoles = ['SPV Sales'];
                         break;
                     case 'Office':
-                        if ($finance) {
-                            $users[] = $finance->kode_karyawan;
-                        }
+                        $targetRoles = ['Finance & Accounting'];
                         break;
                 }
                 break;
         }
 
-        $userList = User::whereHas('karyawan', function ($query) use ($users) {
-            $query->whereIn('kode_karyawan', $users);
-        })->get();
+        $userList = !empty($targetRoles)
+            ? $this->getActiveUsersByRolesOrJabatan($targetRoles)
+                ->reject(fn ($recipient) => (int) $recipient->id === (int) auth()->id())
+                ->unique('id')
+            : collect();
 
         $data = [
-            'id_karyawan' => $request->id_karyawan,
+            'id_karyawan' => $ownerKaryawanId,
+            'nama_lengkap' => $karyawan->nama_lengkap,
             'tipe' => $request->tipe,
-            'tanggal_pengajuan' => now()
+            'tanggal_pengajuan' => now(),
+            'keterangan' => 'Pengajuan baru menunggu persetujuan.',
         ];
 
         $type = 'Pengajuan ExpenseHub';
         $path = '/expense-hub/index';
 
-        foreach ($userList as $user) {
-            $receiverId = $user->id;
-            NotificationFacade::send($user, new ExpanseHubNotification($data, $path, $type, $receiverId));
+        foreach ($userList as $recipient) {
+            NotificationFacade::send($recipient, new ExpanseHubNotification($data, $path, $type, $recipient->id));
         }
 
         Cache::forget('expensehub_all');
@@ -336,7 +519,7 @@ class ExpenseHubController extends Controller
     {
         $dataExpenseHub = Cache::remember('expensehub_all', now()->addMinutes(30), function () {
             return expenseHub::with(['karyawan', 'detailExpenseHub', 'trackingExpenseHub' => function ($q) {
-                $q->latest();
+                $q->latest('id');
             }])->get();
         });
 
@@ -373,6 +556,11 @@ class ExpenseHubController extends Controller
             return redirect()->back()->with('error', 'Data tidak ditemukan!');
         }
 
+        $isOwnerPending = (int) $dataExpenseHub->id_karyawan === (int) auth()->user()->karyawan_id
+            && (int) $dataExpenseHub->status === 0;
+
+        abort_unless($isOwnerPending || $this->canManageExpenseHub(auth()->user()), 403, 'Anda tidak diizinkan menghapus pengajuan ini.');
+
         detailExpenseHub::where('id_expenseHub', $dataExpenseHub->id)->delete();
         trackingExpenseHub::where('id_expenseHub', $dataExpenseHub->id)->delete();
 
@@ -391,6 +579,8 @@ class ExpenseHubController extends Controller
             abort(404);
         }
 
+        abort_unless($this->canAccessExpenseHub($dataExpenseHub), 403, 'Anda tidak diizinkan melihat pengajuan ini.');
+
         $dataTerabruTracking = $dataExpenseHub->trackingExpenseHub()
             ->orderBy('created_at', 'desc')
             ->first();
@@ -403,12 +593,16 @@ class ExpenseHubController extends Controller
             'jabatan' => $dataExpenseHub->karyawan->jabatan,
             'tipe' => $dataExpenseHub->tipe,
             'id_rkm' => $dataExpenseHub->id_rkm,
-            'status' => $dataTerabruTracking->tracking,
+            'status' => $dataTerabruTracking->tracking ?? '-',
             'invoice' => $dataExpenseHub->invoice,
-            'materi' => $dataExpenseHub->rkm->materi->nama_materi,
-            'perusahaan' => $dataExpenseHub->rkm->perusahaan->nama_perusahaan,
-            'tanggal_mulai' => Carbon::parse($dataExpenseHub->rkm->tanggal_awal)->locale('id')->translatedFormat('l, d F Y'),
-            'tanggal_selesai' => Carbon::parse($dataExpenseHub->rkm->tanggal_akhir)->locale('id')->translatedFormat('l, d F Y'),
+            'materi' => $dataExpenseHub->rkm?->materi?->nama_materi ?? '-',
+            'perusahaan' => $dataExpenseHub->rkm?->perusahaan?->nama_perusahaan ?? '-',
+            'tanggal_mulai' => $dataExpenseHub->rkm?->tanggal_awal
+                ? Carbon::parse($dataExpenseHub->rkm->tanggal_awal)->locale('id')->translatedFormat('l, d F Y')
+                : '-',
+            'tanggal_selesai' => $dataExpenseHub->rkm?->tanggal_akhir
+                ? Carbon::parse($dataExpenseHub->rkm->tanggal_akhir)->locale('id')->translatedFormat('l, d F Y')
+                : '-',
             'detail' => $dataExpenseHub->detailExpenseHub->map(function ($detail) {
                 return [
                     'id' => $detail->id,
@@ -438,9 +632,9 @@ class ExpenseHubController extends Controller
             'nama_barang' => 'array',
             'nama_barang.*' => 'required|string|max:255',
             'qty' => 'array',
-            'qty.*' => 'required|integer|min:1',
+            'qty.*' => 'required|integer|min:1|max:2147483647',
             'harga' => 'array',
-            'harga.*' => 'required|numeric|min:0',
+            'harga.*' => 'required|numeric|min:0|max:9999999999999.99',
             'keterangan' => 'array',
             'keterangan.*' => 'nullable|string',
             'deleted_ids' => 'nullable|string',
@@ -448,47 +642,56 @@ class ExpenseHubController extends Controller
 
         $data = expenseHub::findOrFail($id);
 
-        if ($request->filled('deleted_ids')) {
-            $deletedIds = array_filter(explode(',', $request->deleted_ids));
-            if (!empty($deletedIds)) {
-                detailExpenseHub::whereIn('id', $deletedIds)->delete();
-            }
-        }
+        $isOwnerPending = (int) $data->id_karyawan === (int) auth()->user()->karyawan_id
+            && (int) $data->status === 0;
 
-        // Proses update atau create item detail
-        if ($request->has('id_detail_pengajuan')) {
-            foreach ($request->id_detail_pengajuan as $index => $detailId) {
-                $nama_barang = $request->nama_barang[$index] ?? null;
-                $qty = $request->qty[$index] ?? null;
-                $harga = $request->harga[$index] ?? null;
-                $keterangan = $request->keterangan[$index] ?? null;
+        abort_unless($isOwnerPending || $this->canManageExpenseHub(auth()->user()), 403, 'Anda tidak diizinkan mengubah pengajuan ini.');
 
-                if (is_null($detailId)) {
-                    detailExpenseHub::create([
-                        'id_expenseHub' => $id,
-                        'nama_pengajuan' => $nama_barang,
-                        'jumlah' => $qty,
-                        'harga_pengajuan' => $harga,
-                        'keterangan' => $keterangan,
-                    ]);
-                } else {
-                    $detail = detailExpenseHub::findOrFail($detailId);
-                    $detail->update([
-                        'nama_pengajuan' => $nama_barang,
-                        'jumlah' => $qty,
-                        'harga_pengajuan' => $harga,
-                        'keterangan' => $keterangan,
-                    ]);
+        DB::transaction(function () use ($request, $data, $id) {
+            if ($request->filled('deleted_ids')) {
+                $deletedIds = array_filter(explode(',', $request->deleted_ids));
+                if (!empty($deletedIds)) {
+                    detailExpenseHub::where('id_expenseHub', $data->id)
+                        ->whereIn('id', $deletedIds)
+                        ->delete();
                 }
             }
-        }
 
-        $status = "Terjadi perubahan data Barang";
-        trackingExpenseHub::create([
-            'id_expenseHub' => $id, // Pastikan nama kolom sesuai
-            'tracking' => $status,
-            'tanggal' => now()
-        ]);
+            // Proses update atau create item detail
+            if ($request->has('id_detail_pengajuan')) {
+                foreach ($request->id_detail_pengajuan as $index => $detailId) {
+                    $nama_barang = $request->nama_barang[$index] ?? null;
+                    $qty = $request->qty[$index] ?? null;
+                    $harga = $request->harga[$index] ?? null;
+                    $keterangan = $request->keterangan[$index] ?? null;
+
+                    if (is_null($detailId)) {
+                        detailExpenseHub::create([
+                            'id_expenseHub' => $data->id,
+                            'nama_pengajuan' => $nama_barang,
+                            'jumlah' => $qty,
+                            'harga_pengajuan' => $harga,
+                            'keterangan' => $keterangan,
+                        ]);
+                    } else {
+                        $detail = detailExpenseHub::where('id_expenseHub', $data->id)->findOrFail($detailId);
+                        $detail->update([
+                            'nama_pengajuan' => $nama_barang,
+                            'jumlah' => $qty,
+                            'harga_pengajuan' => $harga,
+                            'keterangan' => $keterangan,
+                        ]);
+                    }
+                }
+            }
+
+            $status = "Terjadi perubahan data Barang";
+            trackingExpenseHub::create([
+                'id_expenseHub' => $id, // Pastikan nama kolom sesuai
+                'tracking' => $status,
+                'tanggal' => now()
+            ]);
+        });
 
         Cache::forget('expensehub_all');
 

@@ -11,6 +11,7 @@ use App\Models\Registrasi;
 use App\Exports\NilaifeedbackExport;
 use Maatwebsite\Excel\Facades\Excel;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 
 
 class nilaifeedbackController extends Controller
@@ -56,7 +57,13 @@ class nilaifeedbackController extends Controller
         if($nilaiFeedback){
             return redirect()->route('feedback.index')->with(['error' => 'Mohon maaf anda sudah mengisi Feedback ini!']);
         } else {
-            Nilaifeedback::create(array_merge($request->except('email'), ['email' => $email]));
+            $rkm = RKM::find($request->id_rkm);
+            $payload = array_merge($request->except('email'), ['email' => $email]);
+            if (!Nilaifeedback::supportsP8($rkm)) {
+                $payload['P8'] = null;
+            }
+            Nilaifeedback::create($payload);
+            Cache::forget('api:feedbacks:' . now()->year);
             return redirect()->route('feedback.index')->with(['success' => 'Terimakasih sudah mengisi Feedback ini!']);
         }
     }
@@ -80,9 +87,10 @@ class nilaifeedbackController extends Controller
         $instruktur = Feedback::where('kategori_feedback', 'Instruktur')->get();
         // $jmlInstruktur = RKM::with('instruktur');
         $umum = Feedback::where('kategori_feedback', 'Umum')->get();
-        $nilaifeedback = Nilaifeedback::find($id);
+        $nilaifeedback = Nilaifeedback::with('rkm')->findOrFail($id);
+        $showP8 = Nilaifeedback::supportsP8($nilaifeedback->rkm);
         // return $nilaifeedback;
-        return view('nilaifeedback.edit', compact('nilaifeedback', 'materi', 'pelayanan', 'fasilitas', 'instruktur', 'umum'));
+        return view('nilaifeedback.edit', compact('nilaifeedback', 'materi', 'pelayanan', 'fasilitas', 'instruktur', 'umum', 'showP8'));
     }
 
     /**
@@ -91,8 +99,13 @@ class nilaifeedbackController extends Controller
     public function update(Request $request, string $id)
     {
         // dd($request->all());
-        $nilaiFeedback = Nilaifeedback::find($id);
-        $nilaiFeedback->update($request->all());
+        $nilaiFeedback = Nilaifeedback::with('rkm')->findOrFail($id);
+        $payload = $request->all();
+        if (!Nilaifeedback::supportsP8($nilaiFeedback->rkm)) {
+            $payload['P8'] = null;
+        }
+        $nilaiFeedback->update($payload);
+        Cache::forget('api:feedbacks:' . now()->year);
         return redirect()->route('feedback.index')->with(['success' => 'Data Berhasil Diupdate! ']);
 
     }
@@ -126,11 +139,11 @@ class nilaifeedbackController extends Controller
         foreach ($feedbacks as $feedbackGroup) {
             $averageFeedbacks[] = [
                 'no' => $no,
-                'nama_materi' => $feedbackGroup->rkm->materi->nama_materi,
-                'instruktur_key' => $feedbackGroup->rkm->instruktur_key,
-                'sales_key' => $feedbackGroup->rkm->sales_key,
-                'tanggal_awal' => $feedbackGroup->rkm->tanggal_awal,
-                'tanggal_akhir' => $feedbackGroup->rkm->tanggal_akhir,
+                'nama_materi' => $feedbackGroup->rkm?->materi?->nama_materi ?? '-',
+                'instruktur_key' => $feedbackGroup->rkm?->instruktur_key,
+                'sales_key' => $feedbackGroup->rkm?->sales_key,
+                'tanggal_awal' => $feedbackGroup->rkm?->tanggal_awal,
+                'tanggal_akhir' => $feedbackGroup->rkm?->tanggal_akhir,
                 'M1' => $feedbackGroup->M1,
                 'M2' => $feedbackGroup->M2,
                 'M3' => $feedbackGroup->M3,
@@ -142,6 +155,7 @@ class nilaifeedbackController extends Controller
                 'P5' => $feedbackGroup->P5,
                 'P6' => $feedbackGroup->P6,
                 'P7' => $feedbackGroup->P7,
+                'P8' => Nilaifeedback::supportsP8($feedbackGroup->rkm) ? $feedbackGroup->P8 : null,
                 'F1' => $feedbackGroup->F1,
                 'F2' => $feedbackGroup->F2,
                 'F3' => $feedbackGroup->F3,

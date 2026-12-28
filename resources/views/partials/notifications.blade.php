@@ -354,11 +354,15 @@
     @endif
 
     @if ($tipePesan == 'Mengajukan Cuti')
+        @php
+            $durasiCuti = trim((string) ($notification->data['message']['durasi'] ?? '-'));
+            $durasiCutiLabel = $durasiCuti !== '-' && !preg_match('/hari$/i', $durasiCuti) ? $durasiCuti . ' hari' : $durasiCuti;
+        @endphp
         <div class="notification mb-3">
             <p><strong style="text-transform: capitalize;">{{ $notification->data['user'] ?? '-' }}</strong> telah
                 {{ $notification->data['message']['tipe'] ?? '-' }}
                 <strong>{{ $notification->data['message']['jenis_cuti'] ?? '-' }}</strong> dengan durasi
-                {{ $notification->data['message']['durasi'] ?? '-' }} hari Pada Tanggal
+                {{ $durasiCutiLabel }} Pada Tanggal
                 {{ \Carbon\Carbon::parse($notification->data['message']['tanggal_awal'] ?? now())->format('d M Y') }} s/d
                 {{ \Carbon\Carbon::parse($notification->data['message']['tanggal_akhir'] ?? now())->format('d M Y') }}
             </p>
@@ -376,11 +380,15 @@
     @endif
 
     @if ($tipePesan == 'Meminta anda untuk menggantikan posisi nya dikarenakan')
+        @php
+            $durasiBackup = trim((string) ($notification->data['message']['durasi'] ?? '-'));
+            $durasiBackupLabel = $durasiBackup !== '-' && !preg_match('/hari$/i', $durasiBackup) ? $durasiBackup . ' hari' : $durasiBackup;
+        @endphp
         <div class="notification mb-3">
             <p><strong style="text-transform: capitalize;">{{ $notification->data['user'] ?? '-' }}</strong> telah
                 {{ $notification->data['message']['tipe'] ?? '-' }}
                 <strong>{{ $notification->data['message']['jenis_cuti'] ?? '-' }}</strong> dengan durasi
-                {{ $notification->data['message']['durasi'] ?? '-' }} hari Pada Tanggal
+                {{ $durasiBackupLabel }} Pada Tanggal
                 {{ \Carbon\Carbon::parse($notification->data['message']['tanggal_awal'] ?? now())->format('d M Y') }} s/d
                 {{ \Carbon\Carbon::parse($notification->data['message']['tanggal_akhir'] ?? now())->format('d M Y') }}
             </p>
@@ -398,14 +406,22 @@
     @endif
 
     @if (in_array($tipePesan, ['Menyetujui', 'Menolak', 'Menyetujui Cuti', 'Menolak Cuti']))
+        @php
+            $durasiApproval = trim((string) ($notification->data['message']['durasi'] ?? '-'));
+            $durasiApprovalLabel = $durasiApproval !== '-' && !preg_match('/hari$/i', $durasiApproval) ? $durasiApproval . ' hari' : $durasiApproval;
+            $alasanApprovalCuti = $notification->data['message']['alasan_manager'] ?? null;
+        @endphp
         <div class="notification mb-3">
             <p><strong style="text-transform: capitalize;">{{ $notification->data['user'] ?? '-' }}</strong> telah
                 {{ $notification->data['message']['tipe'] ?? '-' }} {{ $notification->data['message']['jenis_cuti'] ?? '-' }}
                 {{ $notification->data['message']['nama_lengkap'] ?? '-' }} dengan durasi
-                {{ $notification->data['message']['durasi'] ?? '-' }} hari Pada Tanggal
+                {{ $durasiApprovalLabel }} Pada Tanggal
                 {{ \Carbon\Carbon::parse($notification->data['message']['tanggal_awal'] ?? now())->format('d M Y') }} s/d
                 {{ \Carbon\Carbon::parse($notification->data['message']['tanggal_akhir'] ?? now())->format('d M Y') }}
             </p>
+            @if (!empty($alasanApprovalCuti) && $alasanApprovalCuti !== '-')
+                <p class="mb-1 text-muted">Catatan: {{ $alasanApprovalCuti }}</p>
+            @endif
             <p>Pada {{ $notification->created_at->format('d M Y H:i:s') }}</p>
             <div class="d-flex">
                 <a href="{{ $notification->data['path'] ?? '#' }}" class="btn btn-primary btn-sm"
@@ -587,16 +603,23 @@
         </div>
     @endif
 
-    @if ($tipePesan == 'Approved Expense Hub ')
+    @if (in_array(trim($tipePesan), ['Approved Expense Hub', 'Penolakan Expense Hub', 'Upload Invoice Expense Hub'], true))
+        @php
+            $expenseNotifPath = str_replace('/expense-hub/detail/', '/expense-hub/show/', $notification->data['path'] ?? '#');
+            $expenseNotifKeterangan = $notification->data['message']['keterangan'] ?? null;
+        @endphp
         <div class="notification mb-3">
             <p><strong style="text-transform: capitalize;">{{ $notification->data['user'] ?? '-' }}</strong> telah
-                {{ $notification->data['message']['tipe'] ?? '-' }}
+                {{ trim($tipePesan) }}
                 <strong>{{ $notification->data['message']['tipe_barang'] ?? '-' }}</strong> Pada Tanggal
                 {{ \Carbon\Carbon::parse($notification->data['message']['tanggal_pengajuan'] ?? now())->format('d M Y') }}
             </p>
+            @if (!empty($expenseNotifKeterangan) && $expenseNotifKeterangan !== '-')
+                <p class="mb-1 text-muted">{{ $expenseNotifKeterangan }}</p>
+            @endif
             <p>Pada {{ $notification->created_at->format('d M Y H:i:s') }}</p>
             <div class="d-flex">
-                <a href="{{ $notification->data['path'] ?? '#' }}" class="btn btn-primary btn-sm"
+                <a href="{{ $expenseNotifPath }}" class="btn btn-primary btn-sm"
                     style="margin-right:8px;">Lihat Selengkapnya</a>
                 <form action="{{ route('notifications.markAsRead', $notification->id) }}" method="POST" class="d-inline">
                     @csrf

@@ -18,6 +18,16 @@ class SecurityHeaders
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin', false);
         $response->headers->set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)', false);
         $response->headers->set('X-Permitted-Cross-Domain-Policies', 'none', false);
+        $response->headers->set(
+            'Content-Security-Policy',
+            "base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
+            false
+        );
+        $response->headers->set(
+            'Content-Security-Policy-Report-Only',
+            "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://kit.fontawesome.com https://code.jquery.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+            false
+        );
 
         if ($request->isSecure()) {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains', false);

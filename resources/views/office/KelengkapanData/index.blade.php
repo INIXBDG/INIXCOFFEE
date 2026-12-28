@@ -59,7 +59,8 @@
                                         <label for="sinkSelesai">Sampai</label>
                                         <input type="date" class="form-control form-control-sm" id="sinkSelesai">
                                     </div>
-                                    <button type="button" class="btn btn-primary btn-sm" id="btnSinkTampil">Tampilkan</button>
+                                    <button type="button" class="btn btn-primary btn-sm"
+                                        id="btnSinkTampil">Tampilkan</button>
                                     <div class="kd-seg" id="sinkPintasan">
                                         <button type="button" data-offset="0">Bulan ini</button>
                                         <button type="button" data-offset="-1">Bulan lalu</button>
@@ -117,7 +118,8 @@
                                         <div>
                                             <h5>Payment Advance</h5>
                                             <div class="small kd-muted">Pantau Payment Advance terhadap penjualan bruto.
-                                                Gunakan tab di bawah untuk berpindah antara ringkasan dan daftar prospect.</div>
+                                                Gunakan tab di bawah untuk berpindah antara ringkasan dan daftar prospect.
+                                            </div>
                                         </div>
                                         <button type="button" class="btn btn-primary" id="btnLengkapiPA">Lengkapi data
                                             PA</button>
@@ -126,7 +128,8 @@
                                     <ul class="nav kd-subtabs" id="paSubTab" role="tablist">
                                         <li class="nav-item" role="presentation">
                                             <button class="nav-link active" id="sub-ringkasan-btn" data-bs-toggle="tab"
-                                                data-bs-target="#sub-ringkasan" type="button" role="tab">Ringkasan &amp;
+                                                data-bs-target="#sub-ringkasan" type="button" role="tab">Ringkasan
+                                                &amp;
                                                 Analisis</button>
                                         </li>
                                         <li class="nav-item" role="presentation">
@@ -144,12 +147,14 @@
                                                 <div class="d-flex align-items-center flex-wrap gap-2">
                                                     <span class="small kd-muted">Periode</span>
                                                     <div class="kd-seg" id="granPA" role="group">
-                                                        <button type="button" data-g="tahun" class="active">Tahunan</button>
+                                                        <button type="button" data-g="tahun"
+                                                            class="active">Tahunan</button>
                                                         <button type="button" data-g="kuartal">Kuartal</button>
                                                         <button type="button" data-g="bulan">Bulanan</button>
                                                         <button type="button" data-g="minggu">Mingguan</button>
                                                     </div>
-                                                    <select id="tahunPA" class="form-select form-select-sm w-auto d-none"
+                                                    <select id="tahunPA"
+                                                        class="form-select form-select-sm w-auto d-none"
                                                         aria-label="Tahun"></select>
                                                 </div>
                                                 <div class="small kd-muted" id="skopPA"></div>
@@ -163,16 +168,21 @@
                                                         <div class="kd-card-head">
                                                             <span>Bruto vs PA per periode</span>
                                                             <span class="small kd-muted fw-normal">
-                                                                <span class="kd-dot" style="background:#bfdbfe"></span>Bruto
-                                                                <span class="kd-dot ms-2" style="background:#2563eb"></span>PA
-                                                                <span class="kd-dot ms-2" style="background:#dc2626"></span>PA
+                                                                <span class="kd-dot"
+                                                                    style="background:#bfdbfe"></span>Bruto
+                                                                <span class="kd-dot ms-2"
+                                                                    style="background:#2563eb"></span>PA
+                                                                <span class="kd-dot ms-2"
+                                                                    style="background:#dc2626"></span>PA
                                                                 melebihi bruto
                                                             </span>
                                                         </div>
                                                         <div id="grafikPA"></div>
-                                                        <div class="small kd-muted mt-1 d-flex flex-wrap align-items-center gap-2">
+                                                        <div
+                                                            class="small kd-muted mt-1 d-flex flex-wrap align-items-center gap-2">
                                                             <span>Klik batang untuk memfilter Daftar Prospect.</span>
-                                                            <button type="button" class="btn btn-link btn-sm p-0 kd-detail"
+                                                            <button type="button"
+                                                                class="btn btn-link btn-sm p-0 kd-detail"
                                                                 id="btnKeDaftar">Buka Daftar Prospect</button>
                                                         </div>
                                                     </div>
@@ -233,7 +243,7 @@
 
                 @if ($isAdmSales || $isFinance)
                     <div class="modal fade" id="detailSinkronModal" tabindex="-1" aria-hidden="true">
-                        <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                        <div class="modal-dialog modal-xl modal-dialog-scrollable modal-dialog-centered">
                             <div class="modal-content">
                                 <div class="modal-header">
                                     <div>
@@ -249,10 +259,12 @@
                                 </div>
                                 <div class="modal-footer">
                                     <small class="text-muted me-auto" id="detailSinkronInfo"></small>
-                                    <a class="btn btn-outline-primary" id="detailSinkronLink" href="#">Buka approval</a>
+                                    <a class="btn btn-outline-primary" id="detailSinkronLink" href="#">Buka
+                                        approval</a>
                                     <button type="button" class="btn btn-secondary"
                                         data-bs-dismiss="modal">Tutup</button>
-                                    <button type="button" class="btn btn-success" id="btnSinkSimpan">Simpan perubahan</button>
+                                    <button type="button" class="btn btn-success" id="btnSinkSimpan">Simpan
+                                        perubahan</button>
                                 </div>
                             </div>
                         </div>
@@ -261,7 +273,7 @@
 
                 @if ($isAdmSales)
                     <div class="modal fade" id="perluLengkapiModal" tabindex="-1" aria-hidden="true">
-                        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                        <div class="modal-dialog modal-dialog-scrollable kd-modal-lebar">
                             <div class="modal-content">
                                 <div class="modal-header">
                                     <div>
@@ -309,21 +321,42 @@
 
                     <div class="modal fade" id="importPaModal" data-bs-backdrop="static" tabindex="-1"
                         aria-hidden="true">
-                        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+                        <div class="modal-dialog modal-dialog-scrollable kd-modal-import">
                             <div class="modal-content">
                                 <div class="modal-header">
                                     <div>
-                                        <h5 class="modal-title">Lengkapi data Payment Advance</h5>
+                                        <h5 class="modal-title mb-1">Lengkapi data Payment Advance</h5>
                                         <small class="text-muted" id="stepLabel">Langkah 1 dari 3: unggah file</small>
+                                    </div>
+                                    <div class="kd-stepper ms-auto me-4" id="kdStepper">
+                                        <span data-s="1"><b>1</b> Unggah</span>
+                                        <span data-s="2"><b>2</b> Periksa</span>
+                                        <span data-s="3"><b>3</b> Selesai</span>
                                     </div>
                                     <button type="button" class="btn-close" data-bs-dismiss="modal"
                                         aria-label="Tutup"></button>
                                 </div>
-
                                 <div class="modal-body">
                                     <div id="pesanError" class="alert alert-danger d-none"></div>
 
+                                    <div id="barProses" class="kd-barproses d-none" role="status" aria-live="polite">
+                                        <span class="spinner-border spinner-border-sm"></span>
+                                        <span id="barProsesTeks"></span>
+                                    </div>
+
                                     <div id="step1">
+                                        <div id="draftBanner" class="kd-draft d-none">
+                                            <div>
+                                                <strong>Ada draft yang belum selesai.</strong>
+                                                <span id="draftBannerInfo" class="kd-muted"></span>
+                                            </div>
+                                            <div class="d-flex gap-2">
+                                                <button type="button" class="btn btn-sm btn-primary"
+                                                    id="btnLanjutDraft">Lanjutkan draft</button>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                    id="btnBuangDraft">Buang</button>
+                                            </div>
+                                        </div>
                                         <div class="row g-4">
                                             <div class="col-lg-6">
                                                 <h6>Cara menggunakan</h6>
@@ -339,25 +372,38 @@
                                                     </li>
                                                     <li class="mb-2">Cek hasil pemeriksaan. Data yang
                                                         <strong>sudah ada</strong> atau <strong>perlu ditinjau</strong>
-                                                        menunggu keputusan Anda.
+                                                        menunggu keputusan Anda. Data yang
+                                                        <strong>tidak dapat diproses</strong> bisa diperbaiki langsung di
+                                                        layar tanpa mengunggah ulang.
                                                     </li>
                                                     <li>Klik <strong>Proses import</strong> untuk menyimpan.</li>
                                                 </ol>
                                                 <div class="border rounded p-3 small bg-light">
                                                     <div class="mb-1"><strong>Perlu diketahui</strong></div>
                                                     <ul class="mb-0 ps-3">
-                                                        <li>Prospect harus sudah ada di sistem. Import ini hanya menambahkan
-                                                            Payment Advance ke prospect tersebut.</li>
-                                                        <li>Prospect dicari dari nama perusahaan, nama materi, dan tanggal
-                                                            kelas. Tulis sama seperti di sistem.</li>
+                                                        <li>Kelas <strong>tahun 2025 dan 2026</strong> dicari langsung dari
+                                                            <strong>RKM</strong> (perusahaan, materi, dan tanggal kelas).
+                                                            Prospect tidak wajib ada.
+                                                        </li>
+                                                        <li>Kelas tahun lain tetap dicari dari prospect. Tulis nama sama
+                                                            seperti di sistem.</li>
+                                                        <li>Jika data tidak ditemukan, pilih dari kotak pencarian di baris
+                                                            tersebut.</li>
+                                                        <li>Pekerjaan Anda otomatis tersimpan sebagai <strong>draft di
+                                                                browser ini</strong>. Jika halaman ter-refresh atau modal
+                                                            ditutup, buka lagi lalu klik <em>Lanjutkan draft</em>.</li>
                                                         <li>Jika ada prospect kembar, ID Sales atau Nama Lengkap Sales
                                                             dipakai
                                                             untuk membedakan.</li>
-                                                        <li>File bukti (foto/PDF) diunggah manual di halaman detail prospect.</li>
+                                                        <li>File bukti (foto/PDF) diunggah manual di halaman detail
+                                                            prospect.</li>
                                                         <li>Jika ada kesalahan saat menyimpan, semua data batal tersimpan.
                                                         </li>
-                                                        <li>ID Sales dari file tidak pernah mengubah data prospect. Jika berbeda, pilih
-                                                            <strong>Gunakan data dari prospect</strong> agar ID Sales mengikuti prospect.</li>
+                                                        <li>ID Sales dari file tidak pernah mengubah data prospect. Jika
+                                                            berbeda, pilih
+                                                            <strong>Gunakan data dari prospect</strong> agar ID Sales
+                                                            mengikuti prospect.
+                                                        </li>
                                                     </ul>
                                                 </div>
                                             </div>
@@ -395,12 +441,11 @@
                                             <table class="table kd-table w-100" id="tabelPreview">
                                                 <thead>
                                                     <tr>
-                                                        <th style="width:60px">Baris</th>
-                                                        <th>Perusahaan / materi</th>
-                                                        <th>Tgl PA</th>
-                                                        <th class="text-end">Total PA</th>
-                                                        <th style="width:140px">Status</th>
-                                                        <th style="width:34%">Keterangan dan keputusan</th>
+                                                        <th style="width:56px">Baris</th>
+                                                        <th style="width:30%">Data</th>
+                                                        <th class="text-end" style="width:130px">Total PA</th>
+                                                        <th style="width:130px">Status</th>
+                                                        <th>Keterangan dan keputusan</th>
                                                     </tr>
                                                 </thead>
                                             </table>
@@ -414,7 +459,10 @@
                                 </div>
 
                                 <div class="modal-footer justify-content-between">
-                                    <div class="small text-muted" id="infoFooter"></div>
+                                    <div class="small text-muted">
+                                        <div id="infoFooter"></div>
+                                        <div id="infoDraft" class="text-success"></div>
+                                    </div>
                                     <div class="d-flex gap-2">
                                         <button type="button" class="btn btn-light d-none"
                                             id="btnKembali">Kembali</button>
@@ -794,12 +842,20 @@
                 border-color: var(--kd-blue) !important;
             }
 
-            #tabelPreview tr.baris-gagal>td {
-                background: #fef2f2;
+            .kd-fix summary {
+                cursor: pointer;
+                color: var(--kd-blue);
+                font-size: .85rem;
+                font-weight: 500;
+                margin-bottom: .35rem;
             }
 
-            #tabelPreview tr.baris-tinjau>td {
-                background: #fffbeb;
+            .kd-fix .select2-container {
+                font-size: .85rem;
+            }
+
+            .kd-fix label {
+                display: block;
             }
 
             .kd-badge--info {
@@ -1095,6 +1151,552 @@
                 white-space: pre-wrap;
                 word-break: break-word;
             }
+
+            .kd-modal-import {
+                max-width: 1700px;
+                width: 97vw;
+                height: calc(100vh - 2rem);
+                margin: 1rem auto;
+            }
+
+            .kd-modal-import .modal-content {
+                border: 0;
+                border-radius: 14px;
+                overflow: hidden;
+                box-shadow: 0 20px 60px rgba(15, 23, 42, .25);
+            }
+
+            .kd-modal-import .modal-header {
+                background: var(--kd-soft);
+                border-bottom: 1px solid var(--kd-line);
+                padding: 1rem 1.5rem;
+                align-items: center;
+            }
+
+            .kd-modal-import .modal-body {
+                padding: 1.5rem 1.75rem;
+                background: #fff;
+            }
+
+            .kd-modal-import .modal-footer {
+                background: var(--kd-soft);
+                border-top: 1px solid var(--kd-line);
+                padding: .85rem 1.5rem;
+            }
+
+            .kd-modal-import #tabelPreview {
+                font-size: .9rem;
+            }
+
+            .kd-modal-import .kd-sel {
+                max-width: none;
+            }
+
+            #detailSinkronModal .modal-content {
+                border: 0;
+                border-radius: 14px;
+                box-shadow: 0 20px 60px rgba(15, 23, 42, .25);
+            }
+
+            #detailSinkronModal .modal-header,
+            #detailSinkronModal .modal-footer {
+                background: var(--kd-soft);
+            }
+
+            .kd-stepper {
+                display: flex;
+                gap: .5rem;
+            }
+
+            .kd-stepper span {
+                display: inline-flex;
+                align-items: center;
+                gap: .45rem;
+                padding: .3rem .8rem;
+                border-radius: 999px;
+                background: #f1f5f9;
+                color: var(--kd-muted);
+                font-size: .82rem;
+            }
+
+            .kd-stepper span b {
+                display: inline-grid;
+                place-items: center;
+                width: 20px;
+                height: 20px;
+                border-radius: 50%;
+                background: #cbd5e1;
+                color: #fff;
+                font-size: .72rem;
+            }
+
+            .kd-stepper span.lewat b {
+                background: #16a34a;
+            }
+
+            .kd-stepper span.aktif {
+                background: #dbeafe;
+                color: #1e40af;
+                font-weight: 600;
+            }
+
+            .kd-stepper span.aktif b {
+                background: var(--kd-blue);
+            }
+
+            .kd-draft {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: space-between;
+                align-items: center;
+                gap: .75rem;
+                padding: .75rem 1rem;
+                margin-bottom: 1.25rem;
+                background: #eff6ff;
+                border: 1px solid #bfdbfe;
+                border-left: 4px solid var(--kd-blue);
+                border-radius: 10px;
+                font-size: .9rem;
+            }
+
+            @media (max-width: 991px) {
+                .kd-modal-import {
+                    width: 100vw;
+                    height: 100vh;
+                    margin: 0;
+                }
+
+                .kd-modal-import .modal-content {
+                    border-radius: 0;
+                }
+
+                .kd-stepper {
+                    display: none;
+                }
+            }
+
+            #tabelPreview tbody td {
+                vertical-align: top;
+                padding: .85rem .75rem;
+            }
+
+            #tabelPreview tr.baris-gagal>td:first-child {
+                box-shadow: inset 4px 0 0 #dc2626;
+            }
+
+            #tabelPreview tr.baris-tinjau>td:first-child {
+                box-shadow: inset 4px 0 0 #f59e0b;
+            }
+
+            #tabelPreview tr.baris-duplikat>td:first-child {
+                box-shadow: inset 4px 0 0 #94a3b8;
+            }
+
+            #tabelPreview tr.baris-siap>td:first-child {
+                box-shadow: inset 4px 0 0 #16a34a;
+            }
+
+            .kd-sel {
+                max-width: 640px;
+            }
+
+            .kd-alasan {
+                font-size: .85rem;
+                color: #475569;
+                margin-bottom: .6rem;
+            }
+
+            .kd-alasan>div+div {
+                margin-top: .2rem;
+            }
+
+            .kd-alasan.is-gagal {
+                color: #b91c1c;
+            }
+
+            .kd-manual {
+                font-size: .8rem;
+                color: var(--kd-blue);
+                margin-bottom: .6rem;
+            }
+
+            .kd-manual summary {
+                cursor: pointer;
+            }
+
+            .kd-manual>div {
+                color: #475569;
+                margin-top: .2rem;
+            }
+
+            .kd-fix {
+                margin-top: .25rem;
+            }
+
+            .kd-lbl {
+                display: block;
+                font-size: .78rem;
+                font-weight: 600;
+                color: #475569;
+                margin-bottom: .2rem;
+            }
+
+            .kd-fix .select2-container {
+                font-size: .85rem;
+            }
+
+            .kd-lain {
+                margin-top: .6rem;
+            }
+
+            .kd-lain>summary,
+            .kd-sub {
+                cursor: pointer;
+                font-size: .82rem;
+                color: var(--kd-blue);
+                margin-bottom: .4rem;
+            }
+
+            .kd-lain>.row {
+                padding: .75rem;
+                background: var(--kd-soft);
+                border: 1px solid var(--kd-line);
+                border-radius: 8px;
+            }
+
+            .kd-sel {
+                max-width: 860px;
+            }
+
+            .kd-rek {
+                display: flex;
+                align-items: flex-start;
+                gap: .5rem;
+                padding: .35rem 0;
+                border-bottom: 1px dashed var(--kd-line);
+                font-size: .8rem;
+            }
+
+            .kd-rek:last-child {
+                border-bottom: 0;
+            }
+
+            .kd-rek-teks {
+                flex: 1;
+                color: #334155;
+            }
+
+            .kd-rek-kosong {
+                font-size: .82rem;
+                color: #991b1b;
+                background: #fef2f2;
+                border-radius: 8px;
+                padding: .5rem .65rem;
+            }
+
+            .kd-pct {
+                flex: none;
+                min-width: 46px;
+                text-align: center;
+                padding: .1rem .45rem;
+                border-radius: 999px;
+                font-size: .72rem;
+                font-weight: 700;
+            }
+
+            .kd-pct--ok {
+                background: #dcfce7;
+                color: #166534;
+            }
+
+            .kd-pct--sedang {
+                background: #fef3c7;
+                color: #92400e;
+            }
+
+            .kd-pct--rendah {
+                background: #f1f5f9;
+                color: #475569;
+            }
+
+            .kd-fix.kd-proses {
+                position: relative;
+                pointer-events: none;
+            }
+
+            .kd-fix.kd-proses::after {
+                content: "Memproses, mohon tunggu...";
+                position: absolute;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: rgba(255, 255, 255, .75);
+                color: #1e40af;
+                font-weight: 600;
+                font-size: .9rem;
+                border-radius: 8px;
+                z-index: 5;
+            }
+
+            .kd-barproses {
+                position: sticky;
+                top: -1.5rem;
+                z-index: 20;
+                display: flex;
+                align-items: center;
+                gap: .6rem;
+                padding: .6rem 1rem;
+                margin-bottom: 1rem;
+                background: #eff6ff;
+                border: 1px solid #bfdbfe;
+                border-left: 4px solid var(--kd-blue);
+                border-radius: 10px;
+                color: #1e40af;
+                font-size: .9rem;
+                font-weight: 500;
+            }
+
+            .kd-warn {
+                font-size: .83rem;
+                color: #92400e;
+                background: #fffbeb;
+                border-left: 3px solid #f59e0b;
+                border-radius: 6px;
+                padding: .45rem .65rem;
+                margin-bottom: .6rem;
+            }
+
+            .kd-warn>div+div {
+                margin-top: .2rem;
+            }
+
+            #tabelPreview tr.baris-baru>td {
+                background: #fefce8 !important;
+                transition: background .6s;
+            }
+
+            .kd-modal-lebar {
+                max-width: 1500px;
+                width: 96vw;
+            }
+
+            @media (max-width: 767px) {
+                .kd-shell {
+                    padding: .5rem .75rem 1rem;
+                }
+
+                .kd-head,
+                .kd-filterbar {
+                    flex-direction: column;
+                    align-items: stretch !important;
+                }
+
+                .kd-subtabs {
+                    display: flex;
+                    flex-wrap: wrap;
+                }
+
+                .kd-strip-end {
+                    margin-left: 0;
+                }
+
+                .kd-child {
+                    margin-left: 0;
+                    overflow-x: auto;
+                }
+
+                #grafikPA {
+                    overflow-x: auto;
+                }
+
+                #grafikPA svg {
+                    min-width: 620px;
+                }
+
+                #sinkCari {
+                    max-width: 100% !important;
+                }
+
+                #tabelPA {
+                    min-width: 900px;
+                }
+
+                .kd-modal-import {
+                    height: 100dvh;
+                }
+
+                .kd-modal-import .modal-body {
+                    padding: .75rem;
+                }
+
+                #filterStatus {
+                    flex-wrap: wrap;
+                }
+
+                #tabelSinkron thead,
+                #tabelPreview thead,
+                #tabelPerluLengkapi thead,
+                #detailSinkronIsi thead {
+                    display: none;
+                }
+
+                #tabelSinkron,
+                #tabelSinkron tbody,
+                #tabelSinkron tr,
+                #tabelSinkron td,
+                #tabelPreview,
+                #tabelPreview tbody,
+                #tabelPreview tr,
+                #tabelPreview td,
+                #tabelPerluLengkapi,
+                #tabelPerluLengkapi tbody,
+                #tabelPerluLengkapi tr,
+                #tabelPerluLengkapi td,
+                #detailSinkronIsi tr[data-k],
+                #detailSinkronIsi tr[data-k] td {
+                    display: block;
+                    width: 100% !important;
+                    text-align: left !important;
+                    white-space: normal !important;
+                }
+
+                #tabelSinkron tr,
+                #tabelPreview tr,
+                #tabelPerluLengkapi tr,
+                #detailSinkronIsi tr[data-k] {
+                    border: 1px solid var(--kd-line, #e2e8f0);
+                    border-radius: 10px;
+                    margin-bottom: .75rem;
+                    overflow: hidden;
+                }
+
+                #tabelSinkron td:nth-child(3)::before {
+                    content: "Periode: ";
+                }
+
+                #tabelSinkron td:nth-child(4)::before {
+                    content: "Sales: ";
+                }
+
+                #tabelSinkron td:nth-child(6)::before {
+                    content: "Inputan beda: ";
+                }
+
+                #tabelSinkron td:nth-child(7)::before {
+                    content: "Bersih Sales: ";
+                }
+
+                #tabelSinkron td:nth-child(8)::before {
+                    content: "Bersih Finance: ";
+                }
+
+                #tabelPreview td:nth-child(1)::before {
+                    content: "Baris ";
+                }
+
+                #tabelPreview td:nth-child(3)::before {
+                    content: "Total PA: ";
+                }
+
+                #detailSinkronIsi tr[data-k] td:nth-child(2)::before {
+                    content: "Adm Sales";
+                    display: block;
+                    font-size: .75rem;
+                }
+
+                #detailSinkronIsi tr[data-k] td:nth-child(3)::before {
+                    content: "Finance";
+                    display: block;
+                    font-size: .75rem;
+                }
+            }
+
+            #tabelPreview {
+                table-layout: fixed;
+                width: 100% !important;
+            }
+
+            #tabelPreview td {
+                white-space: normal;
+                overflow-wrap: anywhere;
+            }
+
+            .kd-rek {
+                align-items: center;
+            }
+
+            .kd-rek-teks {
+                min-width: 0;
+            }
+
+            .kd-rek .k-pakai {
+                flex: none;
+            }
+
+            #tabelPreview,
+            #tabelPreview tbody {
+                display: block;
+                width: 100% !important;
+            }
+
+            #tabelPreview thead {
+                display: none;
+            }
+
+            #tabelPreview tbody tr {
+                display: grid;
+                grid-template-columns: 56px minmax(0, 1fr) auto auto;
+                column-gap: .75rem;
+                margin-bottom: .75rem;
+                border: 1px solid var(--kd-line);
+                border-radius: 10px;
+                overflow: hidden;
+            }
+
+            #tabelPreview tbody td {
+                display: block;
+                width: auto !important;
+                min-width: 0;
+                border: 0 !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+            }
+
+            #tabelPreview tbody td:nth-child(5),
+            #tabelPreview tbody td.dataTables_empty {
+                grid-column: 1 / -1;
+                border-top: 1px dashed var(--kd-line) !important;
+            }
+
+            #tabelPreview .kd-sel {
+                max-width: none;
+                width: 100%;
+            }
+
+            @media (max-width: 767px) {
+                #tabelPreview tbody tr {
+                    grid-template-columns: minmax(0, 1fr) auto;
+                }
+
+                #tabelPreview tbody td:nth-child(1),
+                #tabelPreview tbody td:nth-child(2) {
+                    grid-column: 1 / -1;
+                }
+            }
+
+            .kd-badge--prospek {
+                background: #fee2e2;
+                color: #991b1b;
+            }
+
+            .kd-fix .k-terapkan {
+                display: none;
+            }
+
+            .kd-fix.kd-ulang .k-terapkan {
+                display: inline-block;
+            }
         </style>
     @endif
 
@@ -1126,7 +1728,11 @@
                         data: "{{ route('kelengkapan-data.pa.data') }}",
                         preview: "{{ route('kelengkapan-data.pa.preview') }}",
                         commit: "{{ route('kelengkapan-data.pa.commit') }}",
-                        detailPeluang: "{{ url('/crm/peluang/detail') }}"
+                        perbaiki: "{{ route('kelengkapan-data.pa.perbaiki') }}",
+                        detailPeluang: "{{ url('/crm/peluang/detail') }}",
+                        cariPeluang: "{{ route('kelengkapan-data.pa.cari-peluang') }}",
+                        cariRkm: "{{ route('kelengkapan-data.pa.cari-rkm') }}",
+                        tandai: "{{ route('kelengkapan-data.pa.tandai') }}",
                     };
 
                     const BAHASA = {
@@ -1142,6 +1748,35 @@
                             next: 'Berikutnya'
                         }
                     };
+
+                    const DAFTAR_DB = {
+                        materi: @json($daftarMateri ?? []),
+                        perusahaan: @json($daftarPerusahaan ?? [])
+                    };
+
+                    const FORM_UTAMA = [
+                        ['perusahaan', 'Nama perusahaan', 'text'],
+                        ['materi', 'Nama materi / kelas', 'text'],
+                        ['mulai', 'Tanggal mulai kelas', 'date'],
+                        ['selesai', 'Tanggal selesai kelas', 'date'],
+                        ['id_sales', 'ID Sales', 'text'],
+                        ['nama_sales', 'Nama lengkap sales', 'text'],
+                        ['tgl_pa', 'Tanggal pengajuan PA', 'date'],
+                        ['tipe', 'Tipe pembayaran', 'text']
+                    ];
+                    const FORM_BIAYA = [
+                        ['transportasi', 'Transportasi'],
+                        ['akomodasi_peserta', 'Akomodasi peserta'],
+                        ['akomodasi_tim', 'Akomodasi tim'],
+                        ['fresh_money', 'Fresh money'],
+                        ['entertaint', 'Entertain'],
+                        ['souvenir', 'Souvenir'],
+                        ['cashback', 'Cashback'],
+                        ['sewa_laptop', 'Sewa laptop'],
+                        ['oleh_oleh', 'Oleh-oleh'],
+                        ['biaya_lain_lain', 'Biaya lain-lain'],
+                        ['biaya_exam', 'Exam']
+                    ];
 
                     const STATUS = {
                         siap: {
@@ -1164,6 +1799,7 @@
 
                     const rp = n => 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(n || 0));
                     const esc = s => $('<div>').text(s ?? '').html();
+                    const escA = s => esc(s).replace(/"/g, '&quot;');
 
                     const fmtPeriode = v => {
                         const m = String(v ?? '').match(/^(\d{4})-(\d{2})-(\d{2}) s\/d (\d{4})-(\d{2})-(\d{2})$/);
@@ -1192,7 +1828,7 @@
 
                     const STATE_KEY = 'kd_state';
                     const PANJANG_HALAMAN = [10, 25, 50, 100];
-                    const FILTER_VALID = ['semua', 'sudah', 'belum', 'wajib'];
+                    const FILTER_VALID = ['semua', 'sudah', 'belum', 'wajib', 'tanpa', 'exclude'];
 
                     function bacaState() {
                         const sumber = location.search || sessionStorage.getItem(STATE_KEY) || '';
@@ -1262,7 +1898,9 @@
                         semua: 'Semua prospect',
                         sudah: 'Sudah ada PA',
                         belum: 'Belum ada PA',
-                        wajib: 'Harus dilengkapi'
+                        wajib: 'Harus dilengkapi',
+                        tanpa: 'Tidak ada PA',
+                        exclude: 'Tidak dihitung'
                     };
                     const WARNA = {
                         bruto: '#bfdbfe',
@@ -1289,11 +1927,15 @@
                         return String(Math.round(n));
                     };
 
-                    const cocokView = d =>
-                        filterPA === 'semua' ||
-                        (filterPA === 'sudah' && d.punya_pa) ||
-                        (filterPA === 'belum' && !d.punya_pa) ||
-                        (filterPA === 'wajib' && d.perlu_lengkapi);
+                    const cocokView = d => {
+                        if (filterPA === 'exclude') return d.status_pa === 'tidak_dihitung';
+                        if (d.status_pa === 'tidak_dihitung') return false;
+                        return filterPA === 'semua' ||
+                            (filterPA === 'sudah' && d.punya_pa) ||
+                            (filterPA === 'belum' && !d.punya_pa && !d.status_pa) ||
+                            (filterPA === 'wajib' && d.perlu_lengkapi) ||
+                            (filterPA === 'tanpa' && d.status_pa === 'tanpa_pa');
+                    };
 
                     function bucketDari(t, g) {
                         if (g === 'tahun') return {
@@ -1344,7 +1986,7 @@
                                 lebih: 0
                             });
                         };
-                        if (granPA === 'kuartal') [1, 4, 7, 10].forEach(b => tambah({
+                        if (granPA === 'kuartal')[1, 4, 7, 10].forEach(b => tambah({
                             y: tahunPA,
                             m: b,
                             d: 1
@@ -1414,7 +2056,8 @@
                             bw = Math.min(gw * 0.36, 44),
                             lewati = Math.ceil(bs.length / 14);
 
-                        let s = `<svg viewBox="0 0 ${W} ${H}" class="kd-chart" role="img" aria-label="Grafik bruto dibanding PA per periode">`;
+                        let s =
+                            `<svg viewBox="0 0 ${W} ${H}" class="kd-chart" role="img" aria-label="Grafik bruto dibanding PA per periode">`;
                         for (let i = 0; i <= 4; i++) {
                             const yy = y(maks * i / 4);
                             s += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="#e2e8f0"/>` +
@@ -1424,14 +2067,17 @@
                             const x0 = L + i * gw,
                                 cx = x0 + gw / 2,
                                 aktif = b.key === bucketPA;
-                            const judul = `${b.label} ${b.sub}\nProspect: ${b.n}\nBruto: ${rp(b.bruto)}\nPA: ${rp(b.pa)}\nPA/Bruto: ${fmtPct(pct(b.pa, b.bruto))}`;
+                            const judul =
+                                `${b.label} ${b.sub}\nProspect: ${b.n}\nBruto: ${rp(b.bruto)}\nPA: ${rp(b.pa)}\nPA/Bruto: ${fmtPct(pct(b.pa, b.bruto))}`;
                             s += `<g class="kd-bar" data-key="${esc(b.key)}"><title>${esc(judul)}</title>` +
                                 `<rect class="kd-hit" x="${x0}" y="${T}" width="${gw}" height="${ph + B - 8}" fill="${aktif ? '#dbeafe' : 'transparent'}"/>` +
                                 `<rect x="${cx - bw - 1}" y="${y(b.bruto)}" width="${bw}" height="${T + ph - y(b.bruto)}" rx="2" fill="${WARNA.bruto}"/>` +
                                 `<rect x="${cx + 1}" y="${y(b.pa)}" width="${bw}" height="${T + ph - y(b.pa)}" rx="2" fill="${b.pa > b.bruto ? WARNA.lebih : WARNA.pa}"/>`;
                             if (i % lewati === 0) {
-                                s += `<text x="${cx}" y="${H - 26}" text-anchor="middle" font-size="11" fill="#475569">${esc(b.label)}</text>`;
-                                if (b.sub) s += `<text x="${cx}" y="${H - 12}" text-anchor="middle" font-size="10" fill="#94a3b8">${esc(b.sub)}</text>`;
+                                s +=
+                                    `<text x="${cx}" y="${H - 26}" text-anchor="middle" font-size="11" fill="#475569">${esc(b.label)}</text>`;
+                                if (b.sub) s +=
+                                    `<text x="${cx}" y="${H - 12}" text-anchor="middle" font-size="10" fill="#94a3b8">${esc(b.sub)}</text>`;
                             }
                             s += '</g>';
                         });
@@ -1450,11 +2096,14 @@
                         $('#skopPA').text(`${labelSkop} \u00B7 ${NAMA_VIEW[filterPA]}`);
                         $('#skopListPA').text(`${labelSkop} \u00B7 periode diatur di tab Ringkasan & Analisis`);
 
+                        const hitung = skop.filter(d => d.status_pa !== 'tidak_dihitung');
                         const hv = {
-                            semua: skop.length,
-                            sudah: skop.filter(d => d.punya_pa).length,
-                            belum: skop.filter(d => !d.punya_pa).length,
-                            wajib: skop.filter(d => d.perlu_lengkapi).length
+                            semua: hitung.length,
+                            sudah: hitung.filter(d => d.punya_pa).length,
+                            belum: hitung.filter(d => !d.punya_pa && !d.status_pa).length,
+                            wajib: hitung.filter(d => d.perlu_lengkapi).length,
+                            tanpa: hitung.filter(d => d.status_pa === 'tanpa_pa').length,
+                            exclude: skop.length - hitung.length
                         };
 
                         $('#cntDaftarPA').text(hv.semua);
@@ -1479,13 +2128,17 @@
 
                         $('#ringkasanPA').html(
                             kartu('semua', 'Prospect berjalan', 'Di luar prospect lost', '#2563eb') +
-                            kartu('sudah', 'Sudah ada PA', `${hv.semua ? Math.round(hv.sudah / hv.semua * 100) : 0}% dari seluruh prospect`, '#16a34a') +
+                            kartu('sudah', 'Sudah ada PA',
+                                `${hv.semua ? Math.round(hv.sudah / hv.semua * 100) : 0}% dari seluruh prospect`,
+                                '#16a34a') +
                             kartu('belum', 'Belum ada PA', 'Belum memiliki Payment Advance', '#64748b', legenda) +
-                            kartu('wajib', 'Harus dilengkapi', 'Closed win tanpa PA', hv.wajib > 0 ? '#dc2626' : '#16a34a',
-                                `<button type="button" class="btn btn-sm btn-outline-danger mt-2" id="btnLihatPerlu" ${dataProspect.some(d => d.perlu_lengkapi) ? '' : 'disabled'}>Lihat daftar lengkap</button>`)
+                            kartu('wajib', 'Harus dilengkapi', 'Closed win tanpa PA', hv.wajib > 0 ? '#dc2626' :
+                                '#16a34a',
+                                `<button type="button" class="btn btn-sm btn-outline-danger mt-2" id="btnLihatPerlu" ${dataProspect.some(d => d.perlu_lengkapi) ? '' : 'disabled'}>Lihat daftar lengkap</button>`
+                            )
                         );
 
-                        const data = skop.filter(cocokView);
+                        const data = filterPA === 'exclude' ? [] : skop.filter(cocokView);
                         const bs = susunBucket(data);
                         const agg = data.reduce((a, d) => {
                             a.bruto += d.bruto;
@@ -1511,7 +2164,8 @@
                         $('#kpiPA').html(
                             kpi('Total bruto', rp(agg.bruto), `${data.length} prospect (harga \u00D7 pax)`, '#2563eb') +
                             kpi('Total PA', rp(agg.pa), `${agg.nPA} prospect memiliki PA`, '#d97706') +
-                            kpi('Rasio PA / Bruto', fmtPct(r), ok ? 'Di bawah batas 100%' : 'Melebihi batas 100%', ok ? '#16a34a' : '#dc2626') +
+                            kpi('Rasio PA / Bruto', fmtPct(r), ok ? 'Di bawah batas 100%' : 'Melebihi batas 100%', ok ?
+                                '#16a34a' : '#dc2626') +
                             kpi(ok ? 'Sisa ruang PA' : 'Kelebihan PA', rp(Math.abs(agg.bruto - agg.pa)),
                                 `${agg.lebih} prospect PA-nya melebihi bruto`, agg.lebih ? '#dc2626' : '#16a34a')
                         );
@@ -1552,8 +2206,10 @@
                         const baris = aktifBs.map(b => {
                             const rr = pct(b.pa, b.bruto),
                                 aman = b.pa <= b.bruto;
-                            const badge = b.pa === 0 ? '<span class="kd-badge kd-badge--muted">Belum ada PA</span>' :
-                                aman ? '<span class="kd-badge kd-badge--ok">Aman</span>' : '<span class="kd-badge kd-badge--warn">Melebihi</span>';
+                            const badge = b.pa === 0 ?
+                                '<span class="kd-badge kd-badge--muted">Belum ada PA</span>' :
+                                aman ? '<span class="kd-badge kd-badge--ok">Aman</span>' :
+                                '<span class="kd-badge kd-badge--warn">Melebihi</span>';
                             return `<tr data-key="${esc(b.key)}" class="${b.key === bucketPA ? 'aktif' : ''}">
                                 <td class="fw-semibold">${esc(b.label)} <span class="kd-muted fw-normal">${esc(b.sub)}</span></td>
                                 <td class="text-end">${b.n}</td>
@@ -1562,16 +2218,19 @@
                                 <td class="text-end text-nowrap"><span class="kd-mini${aman ? '' : ' bad'}"><span style="width:${Math.min(isFinite(rr) ? rr : 100, 100)}%"></span></span>${fmtPct(rr)}</td>
                                 <td>${badge}</td></tr>`;
                         }).join('');
-                        $('#tabelPeriode').html(`
+                        $('#tabelPeriode').html(
+                            `
                             <thead><tr><th>Periode</th><th class="text-end">Prospect</th><th class="text-end">Bruto</th>
                                 <th class="text-end">PA</th><th class="text-end">PA / Bruto</th><th>Status</th></tr></thead>
                             <tbody>${baris || '<tr><td colspan="6" class="text-center kd-muted py-4">Belum ada data pada periode ini.</td></tr>'}</tbody>
                             ${baris ? `<tfoot><tr><td>Total</td><td class="text-end">${data.length}</td><td class="text-end text-nowrap">${rp(agg.bruto)}</td>
-                                <td class="text-end text-nowrap">${rp(agg.pa)}</td><td class="text-end">${fmtPct(r)}</td><td></td></tr></tfoot>` : ''}`);
+                                                                                                                                            <td class="text-end text-nowrap">${rp(agg.pa)}</td><td class="text-end">${fmtPct(r)}</td><td></td></tr></tfoot>` : ''}`
+                        );
 
                         const bAktif = bs.find(b => b.key === bucketPA);
                         $('#chipBucket').toggleClass('d-none', !bAktif).html(bAktif ?
-                            `${esc(bAktif.label)} ${esc(bAktif.sub)} <button type="button" id="resetBucket" aria-label="Hapus filter periode">&times;</button>` : '');
+                            `${esc(bAktif.label)} ${esc(bAktif.sub)} <button type="button" id="resetBucket" aria-label="Hapus filter periode">&times;</button>` :
+                            '');
                     }
 
                     function segarkan() {
@@ -1633,6 +2292,43 @@
                         segarkan();
                     });
 
+                    function tombolTanda(r) {
+                        if (r.punya_pa) return '';
+                        const btn = (status, teks, warna) =>
+                            `<button type="button" class="btn btn-sm btn-outline-${warna} k-tanda me-1 mt-1"
+                                data-id="${r.id_peluang}" data-status="${status}">${teks}</button>`;
+                        return r.status_pa ?
+                            btn('', 'Batalkan tanda', 'secondary') :
+                            btn('tanpa_pa', 'Tidak ada PA', 'primary') + btn('tidak_dihitung', 'Tidak dihitung', 'secondary');
+                    }
+
+                    $(document).on('click', '.k-tanda', function() {
+                        const tombol = $(this),
+                            status = tombol.data('status');
+                        const tanya = {
+                            tanpa_pa: 'Tandai tidak ada PA? Bruto tetap dihitung, PA = 0.',
+                            tidak_dihitung: 'Keluarkan prospect ini dari perhitungan?'
+                        };
+                        if (!confirm(tanya[status] || 'Batalkan tanda pada prospect ini?')) return;
+
+                        tombol.prop('disabled', true);
+                        $.post(URL_APP.tandai, {
+                                id_peluang: tombol.data('id'),
+                                status: status
+                            })
+                            .done(() => tabelPA.ajax.reload(() => {
+                                if (!tabelPerlu) return;
+                                const daftar = dataProspect.filter(d => d.perlu_lengkapi)
+                                    .sort((a, b) => (b.umur_hari ?? -1) - (a.umur_hari ?? -1));
+                                $('#infoPerluLengkapi').text(`${daftar.length} prospect menunggu PA`);
+                                tabelPerlu.clear().rows.add(daftar).draw(false);
+                            }, false))
+                            .fail(xhr => {
+                                alert(xhr.responseJSON?.message || 'Gagal menyimpan.');
+                                tombol.prop('disabled', false);
+                            });
+                    });
+
                     function initTabelPA() {
                         const s = bacaState();
                         tabelPA = $('#tabelPA').DataTable({
@@ -1668,7 +2364,8 @@
                                 },
                                 {
                                     data: 'perusahaan',
-                                    render: (v, t) => t === 'display' ? `<span class="fw-semibold">${esc(v)}</span>` : v
+                                    render: (v, t) => t === 'display' ?
+                                        `<span class="fw-semibold">${esc(v)}</span>` : v
                                 },
                                 {
                                     data: 'materi',
@@ -1685,17 +2382,19 @@
                                 },
                                 {
                                     data: 'tahap',
-                                    render: (v, t) => t === 'display' ? `<span class="kd-badge kd-badge--muted">${esc(v)}</span>` : v
+                                    render: (v, t) => t === 'display' ?
+                                        `<span class="kd-badge kd-badge--muted">${esc(v)}</span>` : v
                                 },
                                 {
                                     data: 'punya_pa',
                                     render: function(v, type, r) {
                                         if (type === 'sort') return v ? 1 : 0;
-                                        if (type !== 'display') return v ? 'Sudah ada PA' : 'Belum ada PA';
-                                        if (v) return '<span class="kd-badge kd-badge--ok">Sudah ada PA</span>';
-                                        return r.perlu_lengkapi ?
-                                            '<span class="kd-badge kd-badge--warn" title="Sudah closed win, PA harus dilengkapi">Belum ada PA</span>' :
-                                            '<span class="kd-badge kd-badge--muted" title="Belum closed win, PA belum wajib">Belum ada PA</span>';
+                                        const teks = v ? 'Sudah ada PA' :
+                                            r.status_pa === 'tanpa_pa' ? 'Tidak ada PA' :
+                                            r.status_pa === 'tidak_dihitung' ? 'Tidak dihitung' : 'Belum ada PA';
+                                        if (type !== 'display') return teks;
+                                        const warna = v ? 'ok' : r.status_pa === 'tanpa_pa' ? 'info' : r.perlu_lengkapi ? 'warn' : 'muted';
+                                        return `<span class="kd-badge kd-badge--${warna}">${teks}</span><div>${tombolTanda(r)}</div>`;
                                     }
                                 },
                                 {
@@ -1731,7 +2430,8 @@
                                 {
                                     data: 'id_peluang',
                                     orderable: false,
-                                    render: id => `<a class="kd-detail" href="${URL_APP.detailPeluang}/${id}">Detail</a>`
+                                    render: id =>
+                                        `<a class="kd-detail" href="${URL_APP.detailPeluang}/${id}">Detail</a>`
                                 }
                             ]
                         });
@@ -1868,8 +2568,8 @@
                                     data: 'id_peluang',
                                     orderable: false,
                                     searchable: false,
-                                    render: id =>
-                                        `<a class="kd-detail" href="${URL_APP.detailPeluang}/${id}">Detail</a>`
+                                    render: (id, t, r) =>
+                                        `<a class="kd-detail" href="${URL_APP.detailPeluang}/${id}">Detail</a><div class="text-nowrap">${tombolTanda(r)}</div>`
                                 }
                             ]
                         });
@@ -1901,13 +2601,173 @@
                         baris = [],
                         filterAktif = 'semua';
 
+                    // ===================== DRAFT IMPORT (localStorage) =====================
+                    const DRAFT_KEY = 'kd_draft_pa_v1_{{ Auth::id() }}';
+                    const DRAFT_TTL = 12 * 3600 * 1000; // selaras dengan CACHE_MENIT di server
+                    let draftTimer = null;
+
+                    const hitungRingkas = rows => rows.reduce((a, b) => (a[b.status] = (a[b.status] || 0) + 1, a), {
+                        siap: 0,
+                        duplikat: 0,
+                        tinjau: 0,
+                        gagal: 0
+                    });
+
+                    function bacaDraft() {
+                        try {
+                            const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+                            if (!d || !d.token || !Array.isArray(d.baris) || Date.now() - d.waktu > DRAFT_TTL) {
+                                hapusDraft();
+                                return null;
+                            }
+                            return d;
+                        } catch (e) {
+                            return null;
+                        }
+                    }
+
+                    function hapusDraft() {
+                        try {
+                            localStorage.removeItem(DRAFT_KEY);
+                        } catch (e) {}
+                        $('#draftBanner').addClass('d-none');
+                        $('#infoDraft').text('');
+                    }
+
+                    function simpanDraft() {
+                        if (!token || !baris.length || !tabelPreview || $('#step2').hasClass('d-none')) return;
+                        try {
+                            const edits = {};
+                            $(tabelPreview.rows().nodes()).each(function() {
+                                const no = $(this).data('no');
+                                $(this).find('.k-ed').each(function() {
+                                    if (this.value !== this.defaultValue) {
+                                        (edits[no] = edits[no] || {})[$(this).data('k')] = this.value;
+                                    }
+                                });
+                            });
+                            localStorage.setItem(DRAFT_KEY, JSON.stringify({
+                                token,
+                                baris,
+                                edits,
+                                filter: filterAktif,
+                                keputusan: kumpulkanKeputusan(),
+                                waktu: Date.now()
+                            }));
+                            $('#infoDraft').text('Draft tersimpan otomatis di browser ' + new Date().toLocaleTimeString(
+                                'id-ID', {
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                }));
+                        } catch (e) {
+                            $('#infoDraft').text('Draft tidak dapat disimpan (penyimpanan browser penuh).').removeClass(
+                                'text-success').addClass('text-danger');
+                        }
+                    }
+
+                    const simpanDraftTunda = () => {
+                        clearTimeout(draftTimer);
+                        draftTimer = setTimeout(simpanDraft, 400);
+                    };
+
+                    function tampilBannerDraft() {
+                        const d = bacaDraft();
+                        if (!d) return $('#draftBanner').addClass('d-none');
+                        const wkt = new Date(d.waktu).toLocaleString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                        });
+                        $('#draftBannerInfo').text(`${d.baris.length} baris, terakhir disimpan ${wkt}.`);
+                        $('#draftBanner').removeClass('d-none');
+                    }
+
+                    function pulihkanDraft(d) {
+                        resetWizard();
+                        token = d.token;
+                        baris = d.baris;
+                        filterAktif = d.filter || 'semua';
+                        keLangkah(2);
+                        renderPreview(hitungRingkas(baris));
+
+                        const kp = d.keputusan || {},
+                            ed = d.edits || {};
+                        $(tabelPreview.rows().nodes()).each(function() {
+                            const tr = $(this),
+                                no = tr.data('no'),
+                                x = kp[no];
+                            if (x) {
+                                if (x.aksi !== undefined) {
+                                    tr.find('.k-impor').prop('checked', x.aksi === 'impor');
+                                    tr.find('.k-dup').prop('checked', x.konfirmasi === true);
+                                    tr.find('.k-tinjau').val(x.aksi || '').trigger('change');
+                                }
+                                if (x.perlakuan) tr.find('.k-perlakuan').val(x.perlakuan);
+                                if (x.alasan !== undefined) tr.find('.k-alasan, .k-alasan-siap').val(x.alasan);
+                            }
+                            Object.entries(ed[no] || {}).forEach(([k, v]) => {
+                                tr.find(`.k-ed[data-k="${k}"]`).val(v).closest('details.kd-lain').prop(
+                                    'open', true);
+                            });
+                        });
+                        hitungKesiapan();
+                        $('#infoDraft').text('Draft dipulihkan.').addClass('text-success');
+                    }
+
+                    // simpan setiap ada perubahan isian / keputusan
+                    $(document).on('change input',
+                        '#tabelPreview .k-impor, #tabelPreview .k-dup, #tabelPreview .k-tinjau, #tabelPreview .k-perlakuan, #tabelPreview .k-alasan, #tabelPreview .k-alasan-siap, #tabelPreview .k-ed',
+                        simpanDraftTunda);
+                    $('#btnTolakSemuaTinjau').on('click', simpanDraftTunda);
+                    $(document).on('click', '#filterStatus button', simpanDraftTunda);
+
+                    // jaga-jaga jika halaman di-refresh / tab ditutup
+                    window.addEventListener('beforeunload', simpanDraft);
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.hidden) simpanDraft();
+                    });
+                    modalEl.addEventListener('hide.bs.modal', simpanDraft);
+
+                    $('#btnLanjutDraft').on('click', function() {
+                        const d = bacaDraft();
+                        if (!d) return;
+
+                        const tombol = $(this);
+                        tombol.prop('disabled', true)
+                            .html('<span class="spinner-border spinner-border-sm me-1"></span>Mohon tunggu...');
+                        $('#btnBuangDraft, #btnPeriksa').prop('disabled', true);
+                        tampilError(null);
+                        mulaiProses('Memuat draft, mohon tunggu dan jangan tutup halaman');
+
+                        setTimeout(() => {
+                            try {
+                                pulihkanDraft(d);
+                            } catch (e) {
+                                console.error(e);
+                                tampilError('Draft gagal dimuat. Muat ulang halaman lalu coba lagi.');
+                            } finally {
+                                selesaiProses();
+                                tombol.prop('disabled', false).text('Lanjutkan draft');
+                                $('#btnBuangDraft, #btnPeriksa').prop('disabled', false);
+                            }
+                        }, 100);
+                    });
+                    $('#btnBuangDraft').on('click', function() {
+                        if (confirm('Buang draft ini? Pekerjaan yang belum diproses akan hilang.')) hapusDraft();
+                    });
+
+                    const barisTersemat = new Set();
+
                     $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
                         if (settings.nTable.id !== 'tabelPreview' || filterAktif === 'semua') return true;
-                        return settings.aoData[dataIndex]._aData.status === filterAktif;
+                        const d = settings.aoData[dataIndex]._aData;
+                        return d.status === filterAktif || (d.status !== 'duplikat' && barisTersemat.has(d.no));
                     });
 
                     $('#btnLengkapiPA').on('click', function() {
                         resetWizard();
+                        tampilBannerDraft();
                         modalImport.show();
                     });
 
@@ -1915,6 +2775,7 @@
                         token = null;
                         baris = [];
                         filterAktif = 'semua';
+                        barisTersemat.clear();
                         $('#fileImport').val('');
                         if (tabelPreview) tabelPreview.search('').clear().draw();
                         $('#filterStatus').empty();
@@ -1935,6 +2796,10 @@
                         $('#btnProses').toggleClass('d-none', n !== 2);
                         $('#btnTutup').text(n === 3 ? 'Tutup' : 'Batal');
                         $('#infoFooter').text('');
+                        $('#kdStepper span').each(function() {
+                            const s = Number($(this).data('s'));
+                            $(this).toggleClass('aktif', s === n).toggleClass('lewat', s < n);
+                        });
                     }
 
                     function tampilError(pesan) {
@@ -1954,6 +2819,10 @@
                             return esc(j.message || '') + '<ul class="mb-0">' + j.errors.map(e => `<li>${esc(e)}</li>`)
                                 .join('') + '</ul>';
                         }
+                        if (j.errors && typeof j.errors === 'object') {
+                            const p = Object.values(j.errors)[0];
+                            return esc(Array.isArray(p) ? p[0] : p);
+                        }
                         return esc(j.message || 'Terjadi kesalahan. Coba lagi.');
                     }
 
@@ -1965,13 +2834,15 @@
                         const fd = new FormData();
                         fd.append('file', file);
                         loading(this, true);
+                        mulaiProses('Memeriksa file, ini bisa memakan waktu untuk file besar');
 
                         $.ajax({
                                 url: URL_APP.preview,
                                 method: 'POST',
                                 data: fd,
                                 processData: false,
-                                contentType: false
+                                contentType: false,
+                                timeout: 180000
                             })
                             .done(res => {
                                 token = res.token;
@@ -1980,9 +2851,15 @@
                                 keLangkah(2);
                                 renderPreview(res.ringkasan);
                                 hitungKesiapan();
+                                simpanDraft();
                             })
-                            .fail(xhr => tampilError(pesanDariXhr(xhr)))
-                            .always(() => loading('#btnPeriksa', false));
+                            .fail(xhr => tampilError(xhr.statusText === 'timeout' ?
+                                'Pemeriksaan terlalu lama. Coba lagi atau pecah file menjadi lebih kecil.' :
+                                pesanDariXhr(xhr)))
+                            .always(() => {
+                                loading('#btnPeriksa', false);
+                                selesaiProses();
+                            });
                     });
 
                     $('#btnKembali').on('click', () => {
@@ -1991,20 +2868,147 @@
                     });
 
                     function alasanHtml(b) {
-                        return (b.alasan || []).length ?
-                            `<ul class="mb-1 ps-3 small">${b.alasan.map(a => `<li>${esc(a)}</li>`).join('')}</ul>` : '';
+                        let h = '';
+                        const a = b.alasan || [];
+                        if (a.length) {
+                            h +=
+                                `<div class="kd-alasan ${b.status === 'gagal' ? 'is-gagal' : ''}">${a.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
+                        }
+                        const w = b.peringatan || [];
+                        if (w.length) {
+                            h += `<div class="kd-warn">${w.map(x => `<div>${esc(x)}</div>`).join('')}</div>`;
+                        }
+                        if ((b.manual || []).length) {
+                            h += `<details class="kd-manual"><summary>Diperbaiki manual (${b.manual.length})</summary>
+                                ${b.manual.map(x => `<div>${esc(x)}</div>`).join('')}</details>`;
+                        }
+                        return h;
+                    }
+
+                    function opsiSaran(saran, semua) {
+                        const rek = saran || [];
+                        const ids = new Set(rek.map(s => String(s.id)));
+                        const auto = rek.length && rek[0].skor >= 85 ? String(rek[0].id) : '';
+                        const o1 = rek.map(s =>
+                            `<option value="${s.id}"${String(s.id) === auto ? ' selected' : ''}>${esc(s.nama)} (${s.skor}% mirip)</option>`
+                        ).join('');
+                        const o2 = semua.filter(d => !ids.has(String(d[0])))
+                            .map(d => `<option value="${d[0]}">${esc(d[1])}</option>`).join('');
+                        return `<option value="">Pilih dari database...</option>` +
+                            (o1 ? `<optgroup label="Rekomendasi paling cocok">${o1}</optgroup>` : '') +
+                            `<optgroup label="Semua data">${o2}</optgroup>`;
+                    }
+
+                    const labelSumber = m =>
+                        `<span class="kd-badge kd-badge--${m === 'rkm' ? 'info' : 'prospek'}">${m === 'rkm' ? 'RKM' : 'Prospect'}</span>`;
+                    const labelAda = (x, no) => x.ada_pa || baris.some(b => b.no !== no && Number(b.rkm_id) === Number(x
+                            .id_rkm)) ?
+                        '<span class="kd-badge kd-badge--warn">PA sudah ada</span>' : '';
+
+                    function rekomendasiHtml(b) {
+                        const rek = (b.saran && b.saran.peluang) || [];
+                        const kelas = s => s >= 80 ? 'ok' : (s >= 50 ? 'sedang' : 'rendah');
+                        const daftar = rek.length ? rek.map(p => `<div class="kd-rek">
+                                <span class="kd-pct kd-pct--${kelas(p.skor)}">${p.skor}%</span>
+                                <span class="kd-rek-teks">${labelSumber(p.mode)} ${labelAda(p, b.no)} ${esc(p.label)}</span>
+                                <button type="button" class="btn btn-sm btn-outline-primary k-pakai" data-nilai="${p.mode}:${p.id}" data-teks="${escA(p.label)}">Pakai</button>
+                            </div>`).join('') :
+                            '<div class="kd-rek-kosong">Tidak ada yang mirip. Cari manual di kotak pencarian.</div>';
+
+                        return `<div class="mb-2">
+                                <label class="kd-lbl">Pilih satu: RKM atau Prospect</label>
+                                <select class="k-cari" style="width:100%"><option></option></select>
+                            </div>
+                            <div class="mb-2">
+                                <label class="kd-lbl">Rekomendasi sistem</label>
+                                ${daftar}
+                            </div>`;
+                    }
+
+                    function initCari() {
+                        $('#tabelPreview .k-cari').not('.select2-hidden-accessible').each(function() {
+                            const el = $(this);
+                            const no = Number(el.closest('.kd-fix').find('.k-terapkan').data('no'));
+                            el.select2({
+                                dropdownParent: $('#importPaModal'),
+                                width: '100%',
+                                placeholder: 'Ketik untuk mencari RKM atau prospect...',
+                                allowClear: true,
+                                templateResult: d => d.loading || !d.mode ? d.text : $(
+                                    `<div>${labelSumber(d.mode)} ${labelAda(d, no)}<div>${esc(d.text)}</div></div>`
+                                ),
+                                templateSelection: d => d.mode ? $(
+                                    `<span>${labelSumber(d.mode)} ${esc(d.text)}</span>`) : d.text,
+                                language: {
+                                    noResults: () => 'Tidak ditemukan',
+                                    searching: () => 'Sedang mencari...',
+                                    errorLoading: () => 'Pencarian gagal. Coba lagi.'
+                                },
+                                ajax: {
+                                    url: URL_APP.cariRkm,
+                                    dataType: 'json',
+                                    delay: 300,
+                                    data: p => ({
+                                        q: p.term || '',
+                                        page: p.page || 1
+                                    })
+                                }
+                            }).on('select2:select', () => terapkanOtomatis(el));
+                        });
+                    }
+
+                    function perbaikiHtml(b) {
+                        const f = b.form;
+                        if (!f || !(b.status === 'gagal' || b.diubah)) return '';
+                        const s = b.saran;
+                        const tglOk = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
+                        const blok = (judul, j, isi) => `<div class="col-12"><label class="kd-lbl">${judul}</label>
+                            <select class="k-fix" data-j="${j}" style="width:100%">${isi}</select></div>`;
+                        const input = (k, label, tipe, kolom) => `<div class="${kolom}"><label class="kd-lbl">${label}</label>
+                            <input type="${tipe}" class="form-control form-control-sm k-ed" data-k="${k}"
+                                value="${escA(tipe === 'date' ? tglOk(f[k]) : f[k])}"></div>`;
+
+                        let h = '<div class="kd-fix">';
+
+                        if (b.status === 'gagal') h += rekomendasiHtml(b);
+
+                        h += `<details class="kd-lain"><summary>Edit isian lain</summary><div class="row g-2 mt-0">`;
+
+                        if (s && s.butuh) {
+                            if (s.butuh.perusahaan) h += blok('Perusahaan di sistem', 'perusahaan', opsiSaran(s.perusahaan,
+                                DAFTAR_DB.perusahaan));
+                            if (s.butuh.materi) h += blok('Materi di sistem', 'materi', opsiSaran(s.materi, DAFTAR_DB
+                                .materi));
+                        }
+
+                        h += FORM_UTAMA.map(([k, l, t]) => input(k, l, t, 'col-6')).join('');
+                        h += `<div class="col-12"><details><summary class="kd-sub">Rincian biaya</summary>
+                                <div class="row g-2 mt-0">${FORM_BIAYA.map(([k, l]) => input(k, l, 'text', 'col-6 col-md-4')).join('')}</div>
+                            </details></div>`;
+                        h += `</div></details>
+                            <div class="d-flex flex-wrap gap-2 mt-2">
+                                <button type="button" class="btn btn-sm btn-primary k-terapkan" data-no="${b.no}">Terapkan dan periksa ulang</button>
+                                ${b.diubah ? `<button type="button" class="btn btn-sm btn-outline-secondary k-reset" data-no="${b.no}">Kembalikan ke isi file</button>` : ''}
+                            </div></div>`;
+                        return h;
                     }
 
                     function kontrolHtml(b) {
+                        const perbaikan = perbaikiHtml(b);
+                        if (b.status === 'gagal') return perbaikan;
                         if (b.status === 'siap') {
+                            const catatan = (b.peringatan || []).length ?
+                                `<input type="text" class="form-control form-control-sm k-alasan-siap mt-1" maxlength="200"
+                                    placeholder="Catatan atau alasan (opsional, boleh dikosongkan)">` : '';
                             return `<div class="form-check">
                                 <input class="form-check-input k-impor" type="checkbox" id="imp${b.no}" checked>
-                                <label class="form-check-label small" for="imp${b.no}">Impor data ini</label></div>`;
+                                <label class="form-check-label small" for="imp${b.no}">Impor data ini</label></div>${catatan}${perbaikan}`;
                         }
                         if (b.status === 'duplikat') {
-                            return `<select class="form-select form-select-sm k-dup">
-                                <option value="lewati" selected>Lewati (jangan simpan lagi)</option>
-                                <option value="tambah">Tetap simpan sebagai data baru</option></select>`;
+                            return `<div class="form-check">
+                                <input class="form-check-input k-dup" type="checkbox" id="dup${b.no}">
+                                <label class="form-check-label small" for="dup${b.no}">Saya konfirmasi, simpan sebagai PA kedua</label></div>
+                                <div class="small kd-muted">Jika tidak dicentang, data ini tidak disimpan.</div>${perbaikan}`;
                         }
                         if (b.status === 'tinjau') {
                             return `<select class="form-select form-select-sm k-tinjau mb-1" data-lain="${b.ada_alasan_lain ? 1 : 0}">
@@ -2016,9 +3020,23 @@
                                     <select class="form-select form-select-sm k-perlakuan mb-1">
                                         <option value="potong">Simpan dan kurangi net sales</option>
                                         <option value="catat">Simpan sebagai catatan saja (net sales tidak dikurangi)</option></select>
-                                    <input type="text" class="form-control form-control-sm k-alasan" maxlength="200" placeholder="Alasan memakai data ini (opsional)">`;
+                                    <input type="text" class="form-control form-control-sm k-alasan" maxlength="200" placeholder="Alasan memakai data ini (opsional)">
+                                </div>${perbaikan}`;
                         }
                         return '';
+                    }
+
+                    function initSelect2Fix() {
+                        if (!$.fn.select2) return;
+                        $('#tabelPreview .k-fix').not('.select2-hidden-accessible').select2({
+                            dropdownParent: $('#importPaModal'),
+                            width: '100%',
+                            placeholder: 'Pilih...',
+                            language: {
+                                noResults: () => 'Tidak ditemukan'
+                            }
+                        });
+                        initCari();
                     }
 
                     function siapkanTabelPreview() {
@@ -2029,6 +3047,7 @@
                             pageLength: 25,
                             autoWidth: false,
                             language: BAHASA,
+                            drawCallback: initSelect2Fix,
                             createdRow: function(row, b) {
                                 $(row).attr({
                                     'data-no': b.no,
@@ -2036,21 +3055,29 @@
                                 }).addClass('baris-' + b.status);
                             },
                             columns: [{
-                                    data: 'no'
+                                    data: 'no',
+                                    className: 'text-muted'
                                 },
                                 {
                                     data: null,
                                     render: (v, t, b) => t === 'display' ?
-                                        `<div>${esc(b.perusahaan) || '-'}</div><div class="small text-muted">${esc(b.materi)} &middot; ${esc(b.periode)}</div>` :
-                                        [b.perusahaan, b.materi, b.periode].join(' ')
-                                },
-                                {
-                                    data: 'tgl_pa',
-                                    render: (v, t) => t === 'display' ? (esc(v) || '-') : (v || '')
+                                        `<div class="fw-semibold">${esc(b.perusahaan) || '-'}
+                                        ${
+                                            b.sumber === 'rkm'
+                                                ? '<span class="kd-badge kd-badge--info ms-1">RKM</span>'
+                                                : b.sumber === 'peluang'
+                                                    ? '<span class="kd-badge kd-badge--muted ms-1">Prospect</span>'
+                                                    : b.sumber
+                                                        ? '<span class="ms-1">' + labelSumber(b.sumber) + '</span>'
+                                                        : ''
+                                        }     
+                                       <div class="small">${esc(b.materi) || '-'}</div>
+                                        <div class="small text-muted">${fmtPeriode(b.periode)} &middot; PA ${esc(b.tgl_pa) || '-'}</div>` :
+                                        [b.perusahaan, b.materi, b.periode, b.tgl_pa].join(' ')
                                 },
                                 {
                                     data: 'total',
-                                    className: 'text-end',
+                                    className: 'text-end text-nowrap',
                                     searchable: false,
                                     render: (v, t) => t === 'display' ? rp(v) : v
                                 },
@@ -2063,24 +3090,28 @@
                                 {
                                     data: null,
                                     orderable: false,
-                                    render: (v, t, b) => t === 'display' ? alasanHtml(b) + kontrolHtml(b) : (b
-                                        .alasan || []).join(' ')
+                                    render: (v, t, b) => t === 'display' ?
+                                        `<div class="kd-sel">${alasanHtml(b)}${kontrolHtml(b)}</div>` : (b
+                                            .alasan || []).join(' ')
                                 }
                             ]
                         });
                     }
 
-                    function renderPreview(ring) {
+                    function renderFilter(ring) {
                         const hitung = Object.assign({
                             semua: baris.length
                         }, ring);
                         $('#filterStatus').html(['semua', ...Object.keys(STATUS)].map(k => `
-                            <button type="button" class="btn btn-outline-secondary" data-filter="${k}">
+                            <button type="button" class="btn btn-outline-secondary${k === filterAktif ? ' active' : ''}" data-filter="${k}">
                                 ${k === 'semua' ? 'Semua' : STATUS[k].teks}<span class="badge bg-light text-dark border ms-1">${hitung[k] || 0}</span>
                             </button>`).join(''));
 
                         $('#btnUnduhGagal').toggleClass('d-none', !(ring.gagal > 0));
+                    }
 
+                    function renderPreview(ring) {
+                        renderFilter(ring);
                         siapkanTabelPreview();
                         tabelPreview.search('').clear().rows.add(baris);
                         terapkanFilter();
@@ -2089,6 +3120,7 @@
 
                     $(document).on('click', '#filterStatus button', function() {
                         filterAktif = $(this).data('filter');
+                        barisTersemat.clear();
                         terapkanFilter();
                     });
 
@@ -2098,6 +3130,196 @@
                         });
                         if (tabelPreview) tabelPreview.draw();
                     }
+
+                    // Mengetik nama perusahaan/materi manual membatalkan pilihan dropdown database
+                    $(document).on('input', '.k-ed[data-k="perusahaan"], .k-ed[data-k="materi"]', function() {
+                        const j = $(this).data('k');
+                        $(this).closest('.kd-fix').find(`.k-fix[data-j="${j}"]`).val('').trigger('change');
+                    });
+
+                    $(document).on('click', '.k-pakai', function() {
+                        const sel = $(this).closest('.kd-fix').find('.k-cari');
+                        sel.append(new Option($(this).data('teks'), $(this).data('nilai'), true, true)).trigger(
+                            'change');
+                        terapkanOtomatis(sel);
+                    });
+
+                    function pilihTarget(payload, nilai) {
+                        if (!nilai) return;
+                        const [mode, id] = String(nilai).split(':');
+                        payload[mode + '_id'] = Number(id);
+                    }
+
+                    function terapkanOtomatis(sel) {
+                        const box = sel.closest('.kd-fix');
+                        if (!sel.val() || box.hasClass('kd-proses')) return;
+                        box.find('.k-terapkan').trigger('click');
+                    }
+
+                    let jumlahProses = 0,
+                        timerProses = null,
+                        mulaiProsesAt = 0;
+
+                    function mulaiProses(teks) {
+                        jumlahProses++;
+                        if (jumlahProses > 1) return;
+                        mulaiProsesAt = Date.now();
+                        $('#barProsesTeks').text(teks);
+                        $('#barProses').removeClass('d-none');
+                        $('#btnProses, #btnKembali').prop('disabled', true);
+                        timerProses = setInterval(() => {
+                            const d = Math.floor((Date.now() - mulaiProsesAt) / 1000);
+                            let t = `${teks} (${d} detik)`;
+                            if (d >= 8) t += '. Masih diproses, mohon tunggu dan jangan tutup halaman ini.';
+                            $('#barProsesTeks').text(t);
+                        }, 1000);
+                    }
+
+                    function selesaiProses() {
+                        jumlahProses = Math.max(0, jumlahProses - 1);
+                        if (jumlahProses > 0) return;
+                        clearInterval(timerProses);
+                        $('#barProses').addClass('d-none');
+                        $('#btnKembali').prop('disabled', false);
+                        hitungKesiapan();
+                    }
+
+                    window.addEventListener('beforeunload', function(e) {
+                        if (jumlahProses > 0) {
+                            e.preventDefault();
+                            e.returnValue = '';
+                        }
+                    });
+
+                    let antrean = Promise.resolve();
+
+                    function terapkanHasil(res) {
+                        const no = res.baris.no;
+                        const body = document.querySelector('#importPaModal .modal-body');
+                        const scroll = body.scrollTop;
+                        barisTersemat.add(no);
+
+                        res.semua.forEach(b => {
+                            const i = baris.findIndex(x => x.no === b.no);
+                            const lama = baris[i];
+                            baris[i] = b;
+                            if (b.no !== no && lama.status === b.status && JSON.stringify(lama.alasan) === JSON
+                                .stringify(b.alasan)) return;
+
+                            const row = tabelPreview.row((idx, d) => d.no === b.no);
+                            const buka = $(row.node()).find('details').map((i, el) => el.open).get();
+                            row.data(b);
+                            $(row.node()).find('details').each((i, el) => el.open = !!buka[i]);
+                            $(row.node()).attr('data-status', b.status).data('status', b.status)
+                                .removeClass('baris-gagal baris-tinjau baris-siap baris-duplikat')
+                                .addClass('baris-' + b.status);
+                        });
+
+                        renderFilter(res.ringkasan);
+                        tabelPreview.draw(false);
+                        body.scrollTop = scroll;
+                        hitungKesiapan();
+                        simpanDraftTunda();
+                    }
+
+                    function kirimPerbaikan(payload, box) {
+                        if (box.hasClass('kd-proses')) return;
+
+                        const tombol = box.find('.k-terapkan, .k-reset');
+                        const teksAsli = box.find('.k-terapkan').text();
+                        box.addClass('kd-proses');
+                        tombol.prop('disabled', true);
+                        box.find('.k-terapkan').html(
+                            '<span class="spinner-border spinner-border-sm me-1"></span>Memproses...');
+                        mulaiProses(`Memeriksa ulang baris ${payload.no}`);
+
+                        antrean = antrean.then(() => new Promise(resolve => {
+                            $.ajax({
+                                    url: URL_APP.perbaiki,
+                                    method: 'POST',
+                                    contentType: 'application/json',
+                                    data: JSON.stringify(payload),
+                                    timeout: 90000
+                                })
+                                .done(terapkanHasil)
+                                .fail(xhr => {
+                                    if (xhr.status === 410) hapusDraft();
+                                    const lama = xhr.statusText === 'timeout';
+                                    tampilError(lama ?
+                                        'Proses terlalu lama. Tunggu sebentar lalu klik Terapkan lagi.' :
+                                        pesanDariXhr(xhr));
+                                    box.removeClass('kd-proses');
+                                    box.addClass('kd-ulang');
+                                    tombol.prop('disabled', false);
+                                    box.find('.k-terapkan').text(teksAsli);
+                                })
+                                .always(() => {
+                                    selesaiProses();
+                                    resolve();
+                                });
+                        }));
+                    }
+
+                    $(document).on('click', '.k-terapkan, .k-reset', function() {
+                        const btn = $(this),
+                            no = Number(btn.data('no')),
+                            box = btn.closest('.kd-fix');
+                        const payload = {
+                            token,
+                            no
+                        };
+
+                        if (btn.hasClass('k-reset')) {
+                            payload.reset = true;
+                        } else {
+                            payload.edit = {};
+                            box.find('.k-ed').each(function() {
+                                payload.edit[$(this).data('k')] = $(this).val();
+                            });
+                            ['perusahaan', 'materi', 'peluang'].forEach(j => {
+                                const v = box.find(`.k-fix[data-j="${j}"]`).val();
+                                if (v) payload[j + '_id'] = v;
+                            });
+                            pilihTarget(payload, box.find('.k-cari').val());
+                        }
+
+                        tampilError(null);
+                        kirimPerbaikan(payload, box);
+                    });
+
+                    const timerOtomatis = new Map();
+
+                    function jadwalkanTerapkan(box, jeda) {
+                        const no = Number(box.find('.k-terapkan').data('no'));
+                        clearTimeout(timerOtomatis.get(no));
+                        timerOtomatis.set(no, setTimeout(() => {
+                            timerOtomatis.delete(no);
+                            if (box.closest('body').length && !box.hasClass('kd-proses')) {
+                                box.find('.k-terapkan').trigger('click');
+                            }
+                        }, jeda));
+                    }
+
+                    $(document).on('change', '#tabelPreview .k-ed', function() {
+                        jadwalkanTerapkan($(this).closest('.kd-fix'), 1500);
+                    });
+
+                    $(document).on('input keydown focusin', '#tabelPreview .k-ed', function() {
+                        const box = $(this).closest('.kd-fix');
+                        if (timerOtomatis.has(Number(box.find('.k-terapkan').data('no')))) {
+                            jadwalkanTerapkan(box, 1500);
+                        }
+                    });
+
+                    $(document).on('select2:select', '#tabelPreview .k-fix', function() {
+                        jadwalkanTerapkan($(this).closest('.kd-fix'), 100);
+                    });
+
+                    $(document).on('click', '.k-terapkan, .k-reset', function() {
+                        const no = Number($(this).data('no'));
+                        clearTimeout(timerOtomatis.get(no));
+                        timerOtomatis.delete(no);
+                    });
 
                     $(document).on('change', '.k-tinjau', function() {
                         const v = $(this).val();
@@ -2123,11 +3345,14 @@
                                 st = tr.data('status');
                             if (st === 'siap') {
                                 k[no] = {
-                                    aksi: tr.find('.k-impor').is(':checked') ? 'impor' : 'lewati'
+                                    aksi: tr.find('.k-impor').is(':checked') ? 'impor' : 'lewati',
+                                    alasan: tr.find('.k-alasan-siap').val() || ''
                                 };
                             } else if (st === 'duplikat') {
+                                const ya = tr.find('.k-dup').is(':checked');
                                 k[no] = {
-                                    aksi: tr.find('.k-dup').val()
+                                    aksi: ya ? 'tambah' : 'lewati',
+                                    konfirmasi: ya
                                 };
                             } else if (st === 'tinjau') {
                                 k[no] = {
@@ -2167,11 +3392,12 @@
                             }
                         });
 
-                        const info = belum > 0 ?
-                            `${belum} data perlu ditinjau belum lengkap keputusannya.` :
-                            `${simpan} data akan disimpan. Net sales berkurang ${rp(potongan)}.`;
+                        const gagal = baris.filter(b => b.status === 'gagal').length;
+                        let info = `${simpan} data akan disimpan. Net sales berkurang ${rp(potongan)}.`;
+                        if (belum > 0) info += ` ${belum} perlu ditinjau belum diputuskan (dilewati).`;
+                        if (gagal > 0) info += ` ${gagal} gagal (dilewati).`;
                         $('#infoFooter').text(info);
-                        $('#btnProses').prop('disabled', belum > 0 || simpan === 0).data({
+                        $('#btnProses').prop('disabled', simpan === 0).data({
                             simpan,
                             potongan
                         });
@@ -2186,11 +3412,13 @@
 
                         tampilError(null);
                         loading(this, true);
+                        mulaiProses('Menyimpan data Payment Advance, jangan tutup halaman');
 
                         $.ajax({
                                 url: URL_APP.commit,
                                 method: 'POST',
                                 contentType: 'application/json',
+                                timeout: 300000,
                                 data: JSON.stringify({
                                     token: token,
                                     keputusan: kumpulkanKeputusan()
@@ -2201,11 +3429,18 @@
                                     `<strong>${res.diimpor}</strong> data tersimpan, <strong>${res.dilewati}</strong> dilewati.<br>` +
                                     `Net sales berkurang ${rp(res.total_dipotong)}.`);
                                 keLangkah(3);
+                                hapusDraft();
                                 if (tabelPA) tabelPA.ajax.reload(null, false);
                             })
-                            .fail(xhr => tampilError(pesanDariXhr(xhr)))
+                            .fail(xhr => {
+                                if (xhr.status === 410) hapusDraft();
+                                tampilError(xhr.statusText === 'timeout' ?
+                                    'Server belum menjawab. Jangan klik Proses lagi dulu: tutup modal, buka daftar PA, dan cek apakah data sudah tersimpan.' :
+                                    pesanDariXhr(xhr));
+                            })
                             .always(() => {
                                 loading('#btnProses', false);
+                                selesaiProses();
                             });
                     });
 
@@ -2456,7 +3691,8 @@
                             itemStrip(r.sama, 'Sudah sama', '#16a34a', 'Sales dan Finance cocok') +
                             itemStrip(r.belum_sinkron, 'Perlu perbaikan', r.belum_sinkron > 0 ? '#dc2626' : '#16a34a',
                                 `${r.selisih} selisih, ${belumLengkap} belum lengkap`) +
-                            itemStrip(r.crm_beda, 'Total PA beda dengan CRM', '#d97706', 'Hanya informasi, tidak menahan sinkron') +
+                            itemStrip(r.crm_beda, 'Total PA beda dengan CRM', '#d97706',
+                                'Hanya informasi, tidak menahan sinkron') +
                             `<div class="kd-strip-end"><span id="sinkBadgeStrip"></span>
                                 <button type="button" class="btn btn-link btn-sm p-0 kd-detail" id="btnKeKonfirmasi">Ke konfirmasi</button></div>`
                         );
@@ -2555,7 +3791,8 @@
                                         const st = STATUS_SINK[v];
                                         if (t !== 'display') return st.teks;
                                         const crm = b.crm_beda.length ?
-                                            '<div class="small text-warning mt-1">PA beda dengan CRM</div>' : '';
+                                            '<div class="small text-warning mt-1">PA beda dengan CRM</div>' :
+                                            '';
                                         return `<span class="kd-badge kd-badge--${st.kelas}">${st.teks}</span>${crm}`;
                                     }
                                 },
@@ -2569,14 +3806,16 @@
                                     data: 'bersih_sales',
                                     className: 'text-end text-nowrap',
                                     searchable: false,
-                                    render: (v, t) => t === 'display' ? (v === null ? '-' : rp(v)) : (v === null ?
+                                    render: (v, t) => t === 'display' ? (v === null ? '-' : rp(v)) : (v ===
+                                        null ?
                                         -1 : v)
                                 },
                                 {
                                     data: 'bersih_finance',
                                     className: 'text-end text-nowrap',
                                     searchable: false,
-                                    render: (v, t) => t === 'display' ? (v === null ? '-' : rp(v)) : (v === null ?
+                                    render: (v, t) => t === 'display' ? (v === null ? '-' : rp(v)) : (v ===
+                                        null ?
                                         -1 : v)
                                 },
                                 {
@@ -2627,7 +3866,8 @@
                     function pesanModal(tipe, teks) {
                         const el = $('#detailSinkronPesan');
                         if (!tipe) return el.addClass('d-none').empty();
-                        el.removeClass('d-none alert-danger alert-warning alert-success').addClass('alert-' + tipe).html(esc(teks));
+                        el.removeClass('d-none alert-danger alert-warning alert-success').addClass('alert-' + tipe).html(
+                            esc(teks));
                     }
 
                     function inputBidang(x, nilai) {
@@ -2636,7 +3876,8 @@
 
                         if (x.jenis === 'uang') {
                             const tombol = (x.kunci === 'total_kotor' || x.kunci === 'bersih') ?
-                                `<button type="button" class="btn btn-outline-secondary kd-hitung" data-t="${x.kunci}">Hitung</button>` : '';
+                                `<button type="button" class="btn btn-outline-secondary kd-hitung" data-t="${x.kunci}">Hitung</button>` :
+                                '';
                             return `<div class="input-group input-group-sm"><span class="input-group-text">Rp</span><input type="text" inputmode="numeric" class="form-control text-end kd-f" ${attr} value="${fmtAngka(nilai)}">${tombol}</div>`;
                         }
                         if (x.jenis === 'angka') {
@@ -2649,7 +3890,9 @@
                             const daftar = DAFTAR[x.jenis];
                             const ada = daftar.some(d => d[0] == nilai);
                             const cadangan = (!ada && nilai) ? `<option value="${nilai}" selected>#${nilai}</option>` : '';
-                            const opsi = daftar.map(d => `<option value="${d[0]}"${d[0] == nilai ? ' selected' : ''}>${esc(d[1])}</option>`).join('');
+                            const opsi = daftar.map(d =>
+                                    `<option value="${d[0]}"${d[0] == nilai ? ' selected' : ''}>${esc(d[1])}</option>`)
+                                .join('');
                             return `<select class="form-select form-select-sm kd-f" ${attr}><option value="">-</option>${cadangan}${opsi}</select>`;
                         }
                         return `<input type="text" maxlength="255" class="form-control form-control-sm kd-f" ${attr} value="${escA(nilai)}">`;
@@ -2658,9 +3901,11 @@
                     function htmlDaftarCatatan(b) {
                         const d = b.catatan || [];
                         if (!d.length) return '<div class="small kd-muted mb-2">Belum ada catatan.</div>';
-                        return d.map(c => `<div class="kd-note">
+                        return d.map(c =>
+                            `<div class="kd-note">
                             <div><strong>${esc(c.nama)}</strong> : <span class="kd-note-teks">${esc(c.teks)}</span></div>
-                            <div class="small kd-muted">${esc(NAMA_PERAN[c.peran] || c.peran)} &middot; ${esc(c.waktu)}</div></div>`).join('');
+                            <div class="small kd-muted">${esc(NAMA_PERAN[c.peran] || c.peran)} &middot; ${esc(c.waktu)}</div></div>`
+                        ).join('');
                     }
 
                     function htmlCatatan(b) {
@@ -2691,15 +3936,18 @@
                         let banner = '';
                         if (!b.edit.ada) {
                             const asal = b.edit.sumber === 'lawan' ? 'data ' + NAMA_PERAN[LAWAN] : 'data RKM';
-                            banner = `<div class="alert alert-info small py-2">Data ${NAMA_PERAN[PERAN]} untuk RKM ini belum ada. Isian awal diambil dari ${asal}. Periksa lalu simpan untuk membuatnya.</div>`;
+                            banner =
+                                `<div class="alert alert-info small py-2">Data ${NAMA_PERAN[PERAN]} untuk RKM ini belum ada. Isian awal diambil dari ${asal}. Periksa lalu simpan untuk membuatnya.</div>`;
                         }
 
-                        const crmInfo = `<div class="small mb-2">Total PA di CRM (${b.jumlah_pa_crm} baris PA): <strong>${rp(b.total_pa_crm)}</strong>${
+                        const crmInfo =
+                            `<div class="small mb-2">Total PA di CRM (${b.jumlah_pa_crm} baris PA): <strong>${rp(b.total_pa_crm)}</strong>${
                             b.crm_beda.length ? ' <span class="text-warning">- berbeda dengan Total PA di ' + b.crm_beda.map(p => NAMA_PERAN[p]).join(' dan ') + '</span>' : ''}</div>`;
 
                         const khusus = (PERAN === 'finance' && (b.khusus_finance || []).length) ?
                             `<div class="small fw-semibold mt-3 mb-1">Khusus Finance</div><table class="table kd-table w-100 mb-0"><thead><tr><th>Bidang</th><th class="text-end">Nilai</th></tr></thead><tbody>${
-                                b.khusus_finance.map(x => `<tr><td>${esc(x.label)}</td><td class="text-end">${fmtNilai(x.nilai, x.tipe)}</td></tr>`).join('')}</tbody></table>` : '';
+                                b.khusus_finance.map(x => `<tr><td>${esc(x.label)}</td><td class="text-end">${fmtNilai(x.nilai, x.tipe)}</td></tr>`).join('')}</tbody></table>` :
+                            '';
 
                         return `${banner}
                             <div class="d-flex align-items-center gap-2 mb-2">
@@ -2736,6 +3984,66 @@
                         $('#detailSinkronBeda').text(jumlah ? `${jumlah} bidang masih berbeda` : 'Semua bidang sudah sama');
                     }
 
+                    // ===================== DRAFT DETAIL SINKRON =====================
+                    const kunciDraftSink = id => 'kd_draft_sink_{{ Auth::id() }}_' + PERAN + '_' + id;
+                    let timerDraftSink = null;
+
+                    function simpanDraftSink() {
+                        const b = barisAktif;
+                        if (!b) return;
+                        const nilai = {};
+                        let beda = false;
+                        b.rincian.forEach(x => {
+                            const el = $('#f_' + x.kunci);
+                            nilai[x.kunci] = el.val();
+                            if (nilaiForm(x.kunci, x.jenis) !== normFe(b.edit.nilai[x.kunci], x.jenis)) beda = true;
+                        });
+                        const catatan = $('#inputCatatan').val() || '';
+                        try {
+                            if (!beda && !catatan.trim()) return localStorage.removeItem(kunciDraftSink(b.id_rkm));
+                            localStorage.setItem(kunciDraftSink(b.id_rkm), JSON.stringify({
+                                versi: b.versi,
+                                nilai,
+                                catatan,
+                                waktu: Date.now()
+                            }));
+                        } catch (e) {}
+                    }
+
+                    function pulihkanDraftSink(b) {
+                        try {
+                            const d = JSON.parse(localStorage.getItem(kunciDraftSink(b.id_rkm)) || 'null');
+                            if (!d) return false;
+                            if (d.versi !== b.versi || Date.now() - d.waktu > 7 * 86400000) {
+                                localStorage.removeItem(kunciDraftSink(b.id_rkm)); // data sudah berubah, draft usang
+                                return false;
+                            }
+                            Object.entries(d.nilai).forEach(([k, v]) => $('#f_' + k).val(v));
+                            $('#inputCatatan').val(d.catatan || '');
+                            const n = b.edit.nilai;
+                            manualKotor = kotorSekarang() !== angka($('#f_harga_net').val()) * angka($('#f_pax').val());
+                            manualBersih = angka($('#f_bersih').val()) !== Math.max(0, kotorSekarang() - PENGURANG.reduce((
+                                a, k) => a + angka($('#f_' + k).val()), 0));
+                            perbaruiBeda();
+                            return true;
+                        } catch (e) {
+                            return false;
+                        }
+                    }
+
+                    const hapusDraftSink = id => {
+                        try {
+                            localStorage.removeItem(kunciDraftSink(id));
+                        } catch (e) {}
+                    };
+
+                    $(document).on('input change', '#detailSinkronIsi .kd-f, #inputCatatan', function() {
+                        clearTimeout(timerDraftSink);
+                        timerDraftSink = setTimeout(simpanDraftSink, 400);
+                    });
+                    window.addEventListener('beforeunload', simpanDraftSink);
+                    $('#detailSinkronModal').on('hide.bs.modal', simpanDraftSink);
+
                     function hitungOtomatis() {
                         if (!manualKotor) {
                             $('#f_total_kotor').val(fmtAngka(angka($('#f_harga_net').val()) * angka($('#f_pax').val())));
@@ -2768,7 +4076,11 @@
                         });
                         $('#detailSinkronLink').attr('href', URL_APPROVAL);
                         $('#detailSinkronInfo').text('Hanya data ' + NAMA_PERAN[PERAN] + ' yang dapat diubah dari sini.');
-                        $('#btnSinkSimpan').prop('disabled', false).text(b.edit.ada ? 'Simpan perubahan' : 'Buat data ' + NAMA_PERAN[PERAN]);
+                        $('#btnSinkSimpan').prop('disabled', false).text(b.edit.ada ? 'Simpan perubahan' : 'Buat data ' +
+                            NAMA_PERAN[PERAN]);
+                        const dipulihkan = pulihkanDraftSink(b);
+                        if (dipulihkan && !tipe) tipe = 'warning', teks =
+                            'Draft perubahan Anda sebelumnya dipulihkan. Periksa lalu simpan.';
                         pesanModal(tipe, teks);
                         perbaruiBeda();
 
@@ -2818,7 +4130,8 @@
                         b.rincian.forEach(x => {
                             const baru = nilaiForm(x.kunci, x.jenis);
                             if (baru === normFe(b.edit.nilai[x.kunci], x.jenis)) return;
-                            berubah[x.kunci] = x.jenis === 'teks' ? String($('#f_' + x.kunci).val() ?? '').trim() : baru;
+                            berubah[x.kunci] = x.jenis === 'teks' ? String($('#f_' + x.kunci).val() ?? '')
+                                .trim() : baru;
                         });
 
                         if (b.edit.ada && !Object.keys(berubah).length) {
@@ -2835,12 +4148,14 @@
                                 data: berubah
                             })
                             .done(res => {
+                                hapusDraftSink(b.id_rkm);
                                 muatSinkron(() => bukaDetail(b.id_rkm, 'success', res.pesan));
                             })
                             .fail(xhr => {
                                 const teks = pesanXhr(xhr);
                                 if (xhr.status === 409) {
-                                    muatSinkron(() => bukaDetail(b.id_rkm, 'warning', $('<div>').html(teks).text()));
+                                    muatSinkron(() => bukaDetail(b.id_rkm, 'warning', $('<div>').html(teks)
+                                        .text()));
                                 } else {
                                     pesanModal('danger', $('<div>').html(teks).text());
                                     tombol.prop('disabled', false);

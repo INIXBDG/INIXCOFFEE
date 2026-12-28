@@ -26,6 +26,7 @@
 
 
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @include('partials.xss-helpers')
 
     <!-- DataTables -->
     <link rel="stylesheet" href="{{ asset('assets/vendor/css/datatables.min.css') }}">
@@ -274,7 +275,6 @@
             <div class="layout-page">
                 <!-- Navbar content (search, user dropdown, dll) -->
                 @include('layouts_office.navbar')
-                </nav>
                 <!-- / Navbar -->
 
                 <!-- Content wrapper -->
@@ -390,11 +390,6 @@
                     $('#userFullName').text('User');
                     $('#userRole').text('Guest');
                 }
-            });
-
-            $('#logoutButton').on('click', function(e) {
-                e.preventDefault();
-                $('#logout-form').submit();
             });
         });
     </script>

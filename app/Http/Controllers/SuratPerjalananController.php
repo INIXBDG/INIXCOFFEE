@@ -27,6 +27,25 @@ class SuratPerjalananController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:Rekap SPJ|View HR', [
+            'only' => ['createPrint', 'getToPrint', 'getToExcelMonth', 'getToExcelYear', 'getToPdfMonth', 'getToPdfYear'],
+        ]);
+    }
+
+    private function canManageSpj($user): bool
+    {
+        return $user !== null && (
+            $user->hasAnyPermission(['Rekap SPJ', 'View HR'])
+            || $user->hasAnyRole(['HRD', 'GM', 'Direktur Utama', 'Direktur'])
+        );
+    }
+
+    private function canApproveSpjManager($user): bool
+    {
+        return $user !== null && (
+            $user->can('Approval SPJ')
+            || $user->hasAnyRole(['Office Manager', 'Education Manager', 'SPV Sales', 'Koordinator ITSM', 'Koordinator Office', 'GM', 'HRD'])
+        );
     }
 
     /**
@@ -356,6 +375,8 @@ class SuratPerjalananController extends Controller
      */
     public function edit($id)
     {
+        abort_unless($this->canManageSpj(auth()->user()), 403, 'Anda tidak memiliki izin mengisi rate SPJ.');
+
         $suratperjalanan = SuratPerjalanan::findOrFail($id);
         $user = $suratperjalanan->id_karyawan;
         $karyawan = karyawan::findOrFail($user);
@@ -365,6 +386,12 @@ class SuratPerjalananController extends Controller
     public function editspj($id)
     {
         $suratperjalanan = SuratPerjalanan::findOrFail($id);
+        $actor = auth()->user();
+        $isOwnerPending = (int) $suratperjalanan->id_karyawan === (int) $actor->karyawan_id
+            && (string) $suratperjalanan->approval_manager === '0';
+
+        abort_unless($isOwnerPending || $this->canManageSpj($actor), 403, 'Anda tidak memiliki izin mengubah SPJ ini.');
+
         $user = $suratperjalanan->id_karyawan;
         $karyawan = karyawan::findOrFail($user);
         return view('suratperjalanan.editspj', compact('suratperjalanan', 'karyawan'));
@@ -372,6 +399,8 @@ class SuratPerjalananController extends Controller
 
     public function update(Request $request, $id)
     {
+        abort_unless($this->canManageSpj(auth()->user()), 403, 'Anda tidak memiliki izin memperbarui rate/approval SPJ.');
+
         $request->validate([
             'id_karyawan' => 'required|string|max:255',
             'approval_hrd' => 'required|string|max:255',
@@ -424,6 +453,16 @@ class SuratPerjalananController extends Controller
     public function destroy($id)
     {
         $suratPerjalanan = SuratPerjalanan::findOrFail($id);
+        $actor = auth()->user();
+        $isPending = (string) $suratPerjalanan->approval_manager === '0';
+        $isOwnerPending = (int) $suratPerjalanan->id_karyawan === (int) $actor->karyawan_id && $isPending;
+        $isManagerPending = $this->canApproveSpjManager($actor) && $isPending;
+
+        abort_unless(
+            $isOwnerPending || $isManagerPending || $this->canManageSpj($actor),
+            403,
+            'Anda tidak memiliki izin untuk menghapus surat perjalanan ini.'
+        );
 
         // Hapus tagihan/biaya supir secara massal (Batch Deletion) untuk performa lebih cepat
         $biayaDrivers = \App\Models\BiayaTransportasiDriver::where('id_pengajuan_spj', $id)->get();
@@ -457,19 +496,27 @@ class SuratPerjalananController extends Controller
     {
         $suratPerjalanan = SuratPerjalanan::findOrFail($id);
         $karyawan = karyawan::findOrFail($suratPerjalanan->id_karyawan);
-        $approverJabatan = auth()->user()->jabatan;
+        $actor = auth()->user();
+
+        abort_if(
+            (int) $suratPerjalanan->id_karyawan === (int) $actor->karyawan_id,
+            403,
+            'Anda tidak dapat menyetujui surat perjalanan milik sendiri.'
+        );
 
         $jabatanAtasan = [
             'Education Manager', 'Office Manager', 'SPV Sales',
             'Koordinator ITSM', 'Koordinator Office',
         ];
-        $pengajuAtasan = in_array($karyawan->jabatan, $jabatanAtasan);
+        $pengajuAtasan = in_array($karyawan->jabatan, $jabatanAtasan, true);
         $dataToUpdate = [];
 
         if ($request->has('approval_manager')) {
             // SPJ manager/SPV/koordinator hanya boleh di-approve GM
-            if ($pengajuAtasan && $approverJabatan !== 'GM') {
-                abort(403, 'SPJ jabatan ini hanya dapat diapprove oleh GM.');
+            if ($pengajuAtasan) {
+                abort_unless($actor->hasRole('GM'), 403, 'SPJ jabatan ini hanya dapat diapprove oleh GM.');
+            } else {
+                abort_unless($this->canApproveSpjManager($actor), 403, 'Anda tidak memiliki izin approval manager untuk SPJ ini.');
             }
 
             $dataToUpdate['approval_manager'] = $request->input('approval_manager');
@@ -482,11 +529,21 @@ class SuratPerjalananController extends Controller
             }
         }
         if ($request->has('approval_gm')) {
+            abort_unless($actor->hasRole('GM'), 403, 'Approval GM hanya dapat dilakukan oleh General Manager.');
             $dataToUpdate['approval_gm'] = $request->input('approval_gm');
             $dataToUpdate['approval_direksi'] = $request->input('approval_gm');
         }
         if ($request->has('approval_direksi') && !isset($dataToUpdate['approval_direksi'])) {
+            abort_unless(
+                $actor->hasAnyRole(['Direktur Utama', 'Direktur', 'GM']),
+                403,
+                'Approval Direksi hanya dapat dilakukan oleh Direksi/GM.'
+            );
             $dataToUpdate['approval_direksi'] = $request->input('approval_direksi');
+        }
+
+        if (empty($dataToUpdate)) {
+            abort(422, 'Parameter approval tidak valid.');
         }
 
         $suratPerjalanan->update($dataToUpdate);
@@ -546,6 +603,14 @@ class SuratPerjalananController extends Controller
 
     public function approveDireksi(Request $request, $id, $status)
     {
+        $actor = auth()->user();
+        abort_unless(
+            $actor !== null && $actor->hasAnyRole(['Direktur Utama', 'Direktur', 'GM']),
+            403,
+            'Approval Direksi hanya dapat dilakukan oleh Direksi atau GM.'
+        );
+        abort_unless(in_array((string) $status, ['0', '1', '2'], true), 422, 'Status approval tidak valid.');
+
         $suratPerjalanan = SuratPerjalanan::findOrFail($id);
 
         $suratPerjalanan->update(['approval_direksi' => $status]);

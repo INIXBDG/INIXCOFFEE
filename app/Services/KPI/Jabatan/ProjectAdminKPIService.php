@@ -5,8 +5,8 @@ namespace App\Services\KPI\Jabatan;
 use App\Models\colaborator;
 use App\Models\QuarterEvent;
 use App\Traits\KPIDefaultResponseTrait;
-use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class ProjectAdminKPIService
 {
@@ -62,12 +62,15 @@ class ProjectAdminKPIService
         $start = Carbon::createFromDate($tahun, 1, 1)->startOfDay();
         $end = Carbon::createFromDate($tahun, 12, 31)->endOfDay();
 
-        $dataColaborator = colaborator::select('created_at')->whereBetween('created_at', [$start, $end])->get();
+        $dataColaborator = colaborator::select('id', 'created_at')
+            ->whereBetween('created_at', [$start, $end])
+            ->orderBy('created_at', 'desc')
+            ->get();
         $totalData = $dataColaborator->count();
 
         if ($totalData === 0) {
             return array_merge($this->getDefaultDetailResponse(), [
-                'gap' => rtrim(rtrim(sprintf('%.1f', (float)(0 - $nilaiTarget)), '0'), '.'),
+                'gap' => rtrim(rtrim(sprintf('%.1f', (float) (0 - $nilaiTarget)), '0'), '.'),
                 'pie_chart' => ['above' => 0, 'below' => 4],
             ]);
         }
@@ -76,13 +79,34 @@ class ProjectAdminKPIService
         $quartersWith = [];
         $dailyValues = [];
 
+        $kuartalStats = [
+            1 => ['kuartal' => 'Q1', 'rentang' => 'Jan – Mar', 'jumlah' => 0, 'bulan' => []],
+            2 => ['kuartal' => 'Q2', 'rentang' => 'Apr – Jun', 'jumlah' => 0, 'bulan' => []],
+            3 => ['kuartal' => 'Q3', 'rentang' => 'Jul – Sep', 'jumlah' => 0, 'bulan' => []],
+            4 => ['kuartal' => 'Q4', 'rentang' => 'Okt – Des', 'jumlah' => 0, 'bulan' => []],
+        ];
+        $volumePerBulan = [];
+        $daftarKolaborator = [];
+
         foreach ($dataColaborator as $colab) {
             $month = (int) $colab->created_at->month;
             $quarter = (int) ceil($month / 3);
             $quartersWith[$quarter] = true;
 
             $dateKey = $colab->created_at->format('Y-m-d');
+            $monthKey = $colab->created_at->format('Y-m');
             $dailyValues[$dateKey][] = 1;
+
+            $kuartalStats[$quarter]['jumlah']++;
+            $kuartalStats[$quarter]['bulan'][$monthKey] = true;
+            $volumePerBulan[$monthKey] = ($volumePerBulan[$monthKey] ?? 0) + 1;
+
+            $daftarKolaborator[] = [
+                'id' => $colab->id,
+                'tanggal' => $dateKey,
+                'bulan' => $monthKey,
+                'kuartal' => 'Q'.$quarter,
+            ];
         }
 
         $filledQuartersCount = count($quartersWith);
@@ -133,6 +157,35 @@ class ProjectAdminKPIService
         ksort($dailyBreakdownPerMonth);
         ksort($monthlyProgressAvg);
         ksort($dailyProgressPerMonth);
+        ksort($volumePerBulan);
+
+        $perKuartalRows = [];
+        foreach ($kuartalStats as $qNum => $v) {
+            $bulanAktif = array_keys($v['bulan']);
+            sort($bulanAktif);
+            $perKuartalRows[] = [
+                'kuartal' => $v['kuartal'],
+                'rentang' => $v['rentang'],
+                'jumlah' => $v['jumlah'],
+                'terisi' => $v['jumlah'] > 0,
+                'bulan_aktif' => $bulanAktif,
+            ];
+        }
+
+        $perBulanRows = [];
+        for ($m = 1; $m <= 12; ++$m) {
+            $bk = sprintf('%04d-%02d', $tahun, $m);
+            $jml = (int) ($volumePerBulan[$bk] ?? 0);
+            $perBulanRows[] = [
+                'bulan' => $bk,
+                'kuartal' => 'Q'.(int) ceil($m / 3),
+                'jumlah' => $jml,
+                'ada' => $jml > 0,
+            ];
+        }
+
+        $bulanAktifCount = count($volumePerBulan);
+        $bulanKosongCount = 12 - $bulanAktifCount;
 
         return [
             'progress' => $progress,
@@ -142,6 +195,32 @@ class ProjectAdminKPIService
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress' => $monthlyProgressAvg,
             'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'pa_digital_marketing',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $nilaiTarget,
+                    'progress' => $progress,
+                    'kuartal_terisi' => $filledQuartersCount,
+                    'kuartal_kosong' => $below,
+                    'total_kolaborator' => $totalData,
+                    'rata_per_kuartal_aktif' => $filledQuartersCount > 0 ? round($totalData / $filledQuartersCount, 1) : 0,
+                    'bulan_aktif' => $bulanAktifCount,
+                    'bulan_kosong' => $bulanKosongCount,
+                    'per_kuartal' => $perKuartalRows,
+                    'per_bulan' => $perBulanRows,
+                    'daftar_kolaborator' => $daftarKolaborator,
+                    'kontrol' => [
+                        ['kunci' => 'kuartal_terisi', 'a' => $filledQuartersCount, 'b' => count(array_filter($perKuartalRows, fn ($r) => $r['terisi']))],
+                        ['kunci' => 'total_kuartal', 'a' => $totalData, 'b' => array_sum(array_column($perKuartalRows, 'jumlah'))],
+                        ['kunci' => 'total_bulan', 'a' => $totalData, 'b' => array_sum(array_column($perBulanRows, 'jumlah'))],
+                    ],
+                    'cek' => [
+                        ['kunci' => 'kuartal_kosong', 'jumlah' => $below],
+                        ['kunci' => 'bulan_kosong', 'jumlah' => $bulanKosongCount],
+                    ],
+                ],
+            ],
         ];
     }
 
@@ -189,29 +268,36 @@ class ProjectAdminKPIService
             return $this->getDefaultDetailResponse();
         }
 
-        $dataWebinar = QuarterEvent::with('mapping')->whereHas('mapping', function ($query) use ($tahun) {
-            $query->where('year', $tahun);
-        })->get();
+        $dataWebinar = QuarterEvent::with('mapping')
+            ->whereHas('mapping', function ($query) use ($tahun) {
+                $query->where('year', $tahun);
+            })
+            ->orderBy('created_at', 'desc')
+            ->get();
 
         $totalData = $dataWebinar->count();
 
         if ($totalData <= 0) {
             return array_merge($this->getDefaultDetailResponse(), [
-                'gap' => rtrim(rtrim(sprintf('%.1f', (float)(0 - $target)), '0'), '.'),
+                'gap' => rtrim(rtrim(sprintf('%.1f', (float) (0 - $target)), '0'), '.'),
                 'pie_chart' => ['above' => 0, 'below' => 4],
             ]);
         }
 
-        $progress = $totalData; 
+        $progress = $totalData;
         $gapRaw = $progress - $target;
         $gap = rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
 
         $quartersWith = [];
         $monthlyData = [];
         $dailyBreakdownPerMonth = [];
+        $kuartalCounts = [1 => 0, 2 => 0, 3 => 0, 4 => 0];
+        $daftarWebinar = [];
+        $tanpaMapping = 0;
 
         foreach ($dataWebinar as $webinar) {
             if (!$webinar->mapping) {
+                ++$tanpaMapping;
                 continue;
             }
 
@@ -220,9 +306,9 @@ class ProjectAdminKPIService
 
             $quarter = (int) ceil($mapMonth / 3);
             $quartersWith[$quarter] = true;
+            $kuartalCounts[$quarter]++;
 
             $monthKey = sprintf('%04d-%02d', $mapYear, $mapMonth);
-
             $dayKey = $webinar->created_at->format('Y-m-d');
 
             if (!isset($monthlyData[$monthKey])) {
@@ -237,6 +323,13 @@ class ProjectAdminKPIService
                 $dailyBreakdownPerMonth[$monthKey][$dayKey] = 0;
             }
             $dailyBreakdownPerMonth[$monthKey][$dayKey]++;
+
+            $daftarWebinar[] = [
+                'id' => $webinar->id,
+                'bulan_mapping' => $monthKey,
+                'kuartal' => 'Q'.$quarter,
+                'tanggal_catat' => $dayKey,
+            ];
         }
 
         $above = count($quartersWith);
@@ -250,6 +343,34 @@ class ProjectAdminKPIService
         ksort($monthlyProgressAvg);
         ksort($dailyProgressPerMonth);
 
+        $perBulanRows = [];
+        for ($m = 1; $m <= 12; ++$m) {
+            $bk = sprintf('%04d-%02d', $tahun, $m);
+            $jml = (int) ($monthlyData[$bk] ?? 0);
+            $perBulanRows[] = [
+                'bulan' => $bk,
+                'kuartal' => 'Q'.(int) ceil($m / 3),
+                'jumlah' => $jml,
+                'ada' => $jml > 0,
+            ];
+        }
+
+        $rentangQ = [1 => 'Jan – Mar', 2 => 'Apr – Jun', 3 => 'Jul – Sep', 4 => 'Okt – Des'];
+        $perKuartalRows = [];
+        foreach ($kuartalCounts as $qNum => $jml) {
+            $perKuartalRows[] = [
+                'kuartal' => 'Q'.$qNum,
+                'rentang' => $rentangQ[$qNum],
+                'jumlah' => $jml,
+                'porsi' => $totalData > 0 ? round(($jml / $totalData) * 100, 1) : 0,
+            ];
+        }
+
+        $sisaTarget = max(0, $target - $progress);
+        $persenTarget = $target > 0 ? round(($progress / $target) * 100, 1) : 0;
+        $bulanAktif = count($monthlyData);
+        $bulanKosong = 12 - $bulanAktif;
+
         return [
             'progress' => $progress,
             'gap' => $gap,
@@ -258,6 +379,33 @@ class ProjectAdminKPIService
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,
             'monthly_progress' => $monthlyProgressAvg,
             'daily_progress_per_month' => $dailyProgressPerMonth,
+            'analisis' => [
+                'tipe' => 'pa_webinar',
+                'data' => [
+                    'tahun' => $tahun,
+                    'target' => $target,
+                    'progress' => $progress,
+                    'persen_target' => $persenTarget,
+                    'sisa_target' => $sisaTarget,
+                    'kuartal_terisi' => $above,
+                    'kuartal_kosong' => $below,
+                    'bulan_aktif' => $bulanAktif,
+                    'bulan_kosong' => $bulanKosong,
+                    'per_bulan' => $perBulanRows,
+                    'per_kuartal' => $perKuartalRows,
+                    'daftar_webinar' => $daftarWebinar,
+                    'kontrol' => [
+                        ['kunci' => 'total_bulan', 'a' => $totalData - $tanpaMapping, 'b' => array_sum(array_column($perBulanRows, 'jumlah'))],
+                        ['kunci' => 'total_kuartal', 'a' => $totalData - $tanpaMapping, 'b' => array_sum(array_column($perKuartalRows, 'jumlah'))],
+                        ['kunci' => 'kuartal_terisi', 'a' => $above, 'b' => count(array_filter($perKuartalRows, fn ($r) => $r['jumlah'] > 0))],
+                    ],
+                    'cek' => [
+                        ['kunci' => 'sisa_target', 'jumlah' => $sisaTarget],
+                        ['kunci' => 'kuartal_kosong', 'jumlah' => $below],
+                        ['kunci' => 'tanpa_mapping', 'jumlah' => $tanpaMapping],
+                    ],
+                ],
+            ],
         ];
     }
 }

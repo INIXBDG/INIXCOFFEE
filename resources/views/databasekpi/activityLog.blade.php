@@ -67,8 +67,8 @@ use Carbon\Carbon;
                             <tbody>
                                 @foreach ($dataVisit as $visit)
                                 <tr>
-                                    <td>{{ $visit->karyawan->nama_lengkap }}</td>
-                                    <td>{{ $visit->karyawan->jabatan }}</td>
+                                    <td>{{ $visit->karyawan?->nama_lengkap ?? '-' }}</td>
+                                    <td>{{ $visit->karyawan?->jabatan ?? '-' }}</td>
                                     <td>
                                         <a href="{{ $visit->url }}" target="_blank" class="text-decoration-none">
                                             {{ Str::limit($visit->url, 255) }}
@@ -80,10 +80,10 @@ use Carbon\Carbon;
 
                                     <td>
                                         @php
-                                        $shortUA = Str::limit($visit->user_agent, 15, '');
+                                        $shortUA = Str::limit((string) $visit->user_agent, 15, '');
                                         @endphp
                                         {{ $shortUA }}
-                                        @if(strlen($visit->user_agent) > 15)
+                                        @if(strlen((string) $visit->user_agent) > 15)
                                         <a href="#" data-bs-toggle="collapse" data-bs-target="#uaRow{{ $visit->id }}">...</a>
                                         @endif
                                     </td>
@@ -148,9 +148,9 @@ use Carbon\Carbon;
                             <tbody>
                                 @foreach ($dataAuth as $auth)
                                 <tr>
-                                    <td>{{ $auth->karyawan->nama_lengkap }}</td>
-                                    <td>{{ $auth->karyawan->jabatan }}</td>
-                                    <td class="text-success">{{ $auth->status }}</td>
+                                    <td>{{ $auth->karyawan?->nama_lengkap ?? '-' }}</td>
+                                    <td>{{ $auth->karyawan?->jabatan ?? '-' }}</td>
+                                    <td class="{{ strtolower((string) $auth->status) === 'login' ? 'text-success' : 'text-danger' }}">{{ $auth->status }}</td>
                                     <td>{{ Carbon::parse($auth->created_at)->translatedFormat('l, d F Y H:i') }}</td>
                                     <td>
                                         <a href="{{ $auth->url }}" target="_blank" class="text-decoration-none">
@@ -165,7 +165,7 @@ use Carbon\Carbon;
                 </div>
             </div>
         </div>
-        //cek
+
         <div class="tab-pane fade" id="attendanceMonitoring" role="tabpanel">
             <div class="card">
                 <div class="card-body">
@@ -188,18 +188,18 @@ use Carbon\Carbon;
                             <tbody>
                                 @foreach ($dataAbsen as $absen)
                                 <tr>
-                                    <td>{{ $absen->karyawan->nama_lengkap }}</td>
-                                    <td>{{ $absen->karyawan->jabatan }}</td>
+                                    <td>{{ $absen->karyawan?->nama_lengkap ?? '-' }}</td>
+                                    <td>{{ $absen->karyawan?->jabatan ?? '-' }}</td>
                                     <td>{{ $absen->status }}</td>
                                     <td>
                                         <a href="{{ $absen->url }}" target="_blank" class="text-decoration-none">
-                                            {{ Str::limit($absen->url,  255) }}
+                                            {{ Str::limit($absen->url, 255) }}
                                         </a>
                                     </td>
                                     <td>{{ $absen->browser }}</td>
                                     <td>{{ $absen->ip }}</td>
                                     <td>{{ $absen->platform }}</td>
-                                    <td>{{ Carbon::parse($visit->created_at)->translatedFormat('l, d F Y H:i') }}</td>
+                                    <td>{{ Carbon::parse($absen->created_at)->translatedFormat('l, d F Y H:i') }}</td>
                                 </tr>
                                 @endforeach
                             </tbody>

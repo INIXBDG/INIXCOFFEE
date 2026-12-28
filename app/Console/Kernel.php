@@ -232,7 +232,11 @@ class Kernel extends ConsoleKernel
         $schedule->command('app:update-administrasi-karyawan')->daily()->description('app:update-administrasi-karyawan');
         $schedule->command('perusahaan:evaluasi-status')->daily()->description('perusahaan:evaluasi-status');
         $schedule->command('app:notification-pembelian-hr')->daily()->description('app:notification-pembelian-hr');
-        $schedule->command('log:clean-activity')->tuesdays()->at('03:00')->description('Pembersihan Otomatis Activity Log');
+        $schedule->command('log:archive-activity')
+            ->monthlyOn(1, '02:00')
+            ->timezone('Asia/Jakarta')
+            ->withoutOverlapping()
+            ->description('Backup & Retensi Bulanan Activity Log');
         $schedule->command('app:up-jurnal-akuntansi')->dailyAt('08.00');
         $schedule->command('tasks:fallback-shift2')->dailyAt('16:00')->timezone('Asia/Jakarta');
         $schedule->command('notifications:clear-old')->dailyAt('21:00');

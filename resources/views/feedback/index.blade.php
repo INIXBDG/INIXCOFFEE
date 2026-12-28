@@ -320,33 +320,44 @@
 
                 const fields = {
                     M: ['M1', 'M2', 'M3', 'M4'],
-                    P: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7'],
+                    P: ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8'],
                     F: ['F1', 'F2', 'F3', 'F4', 'F5'],
                     I: ['I1', 'I2', 'I3', 'I4', 'I5', 'I6', 'I7', 'I8']
                 };
 
-                let avg = {};
+                let sum = {};
+                let count = {};
                 for (const category in fields) {
-                    fields[category].forEach(f => avg[f] = 0);
+                    fields[category].forEach(f => {
+                        sum[f] = 0;
+                        count[f] = 0;
+                    });
                 }
 
                 pesertaList.forEach(p => {
                     const fb = p.datafeedbacks || {};
                     for (const category in fields) {
                         fields[category].forEach(f => {
-                            const val = parseFloat(fb[f]) || 0;
-                            avg[f] += val;
+                            if (f === 'P8' && !p.supports_p8) {
+                                return;
+                            }
+                            const raw = fb[f];
+                            if (raw !== null && raw !== undefined && raw !== '' && !isNaN(parseFloat(raw))) {
+                                sum[f] += parseFloat(raw);
+                                count[f] += 1;
+                            }
                         });
                     }
                 });
 
+                let avg = {};
                 for (const category in fields) {
                     fields[category].forEach(f => {
-                        let val = avg[f] / totalPeserta;
-                        val = parseFloat(val.toFixed(2));
-                        avg[f] = val;
+                        avg[f] = count[f] > 0 ? parseFloat((sum[f] / count[f]).toFixed(2)) : '-';
                     });
                 }
+
+                const showP8 = pesertaList.some(p => Boolean(p.supports_p8));
 
                 const hasInstruktur2 = pesertaList.some(p => p.datafeedbacks?.I1b != null);
                 const hasAsisten = pesertaList.some(p => p.datafeedbacks?.I1as != null);
@@ -430,6 +441,7 @@
                                                         <tr><td>Kesigapan staf dalam menangani masalah</td><td>${avg.P5}</td></tr>
                                                         <tr><td>Registrasi dan administrasi training</td><td>${avg.P6}</td></tr>
                                                         <tr><td>Kualitas makanan dan minuman</td><td>${avg.P7}</td></tr>
+                                                        ${showP8 ? `<tr><td>Layanan Antar Jemput Peserta</td><td>${avg.P8}</td></tr>` : ''}
                                                     </tbody>
                                                 </table>
                                             </div>
@@ -440,13 +452,14 @@
                                                         <table class="table table-bordered">
                                                             <tbody>
                                                                 <tr><td colspan="2"><h5>Pelayanan</h5></td></tr>
-                                                                <tr><td>Informasi mudah dan tepat</td><td>${df.P1 || '-'}</td></tr>
-                                                                <tr><td>Penyambutan dan pembukaan</td><td>${df.P2 || '-'}</td></tr>
-                                                                <tr><td>Kenyamanan ruang kelas</td><td>${df.P3 || '-'}</td></tr>
-                                                                <tr><td>Keramahan staf</td><td>${df.P4 || '-'}</td></tr>
-                                                                <tr><td>Kesigapan staf dalam menangani masalah</td><td>${df.P5 || '-'}</td></tr>
-                                                                <tr><td>Registrasi dan administrasi training</td><td>${df.P6 || '-'}</td></tr>
-                                                                <tr><td>Kualitas makanan dan minuman</td><td>${df.P7 || '-'}</td></tr>
+                                                                <tr><td>Informasi mudah dan tepat</td><td>${df.P1 ?? '-'}</td></tr>
+                                                                <tr><td>Penyambutan dan pembukaan</td><td>${df.P2 ?? '-'}</td></tr>
+                                                                <tr><td>Kenyamanan ruang kelas</td><td>${df.P3 ?? '-'}</td></tr>
+                                                                <tr><td>Keramahan staf</td><td>${df.P4 ?? '-'}</td></tr>
+                                                                <tr><td>Kesigapan staf dalam menangani masalah</td><td>${df.P5 ?? '-'}</td></tr>
+                                                                <tr><td>Registrasi dan administrasi training</td><td>${df.P6 ?? '-'}</td></tr>
+                                                                <tr><td>Kualitas makanan dan minuman</td><td>${df.P7 ?? '-'}</td></tr>
+                                                                ${fb.supports_p8 ? `<tr><td>Layanan Antar Jemput Peserta</td><td>${df.P8 ?? '-'}</td></tr>` : ''}
                                                                 <tr><td colspan="2"><h5>Pengalaman yang anda anggap berkesan sewaktu mengikuti training di sini?</h5></tr>
                                                                 <tr><td colspan="2">${df.U1 || '-'}</td></tr>
                                                                 <tr><td colspan="2"><h5>Saran dan Usulan perbaikan</h5></tr>
@@ -478,7 +491,7 @@
     function showModal() {
         const modalEl = document.getElementById('modal_feedback_pelayanan');
         if (modalEl) {
-            const modal = new bootstrap.Modal(modalEl);
+            const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
             modal.show();
         }
     }

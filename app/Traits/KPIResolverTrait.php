@@ -20,7 +20,9 @@ use App\Services\KPI\Jabatan\SalesKPIService;
 use App\Services\KPI\Jabatan\SPVSalesKPIService;
 use App\Services\KPI\Jabatan\ADMSalesKPIService;
 use App\Services\KPI\Jabatan\AdminHoldingKPIService;
+use App\Services\KPI\Jabatan\ProjectKPIService;
 use Illuminate\Support\Facades\Log;
+use App\Support\KPI\AchievementCalculator;
 
 trait KPIResolverTrait
 {
@@ -35,6 +37,14 @@ trait KPIResolverTrait
         }
 
         return $this->calculationCache[$key];
+    }
+
+    protected function inverseHasData(?string $route, ?array $calc): ?bool
+    {
+        if (!AchievementCalculator::isInverse($route)) {
+            return null;
+        }
+        return isset($calc['jumlah_dinilai']) ? ((float) $calc['jumlah_dinilai'] > 0) : null;
     }
 
     protected function resolveProgress($item, $personId)
@@ -109,11 +119,11 @@ trait KPIResolverTrait
             'meningkatkan revenue perusahaan' => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaan($item, $personId),
             'evaluasi kinerja sales' => app(SPVSalesKPIService::class)->calculateEvaluasiKinerjaSales($item, $personId),
             'customer acquisition cost' => app(SPVSalesKPIService::class)->calculateCustomerAcquisitionCost($item, $personId),
-            'pendapatan penjualan project' => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProject($item, $personId),
-            'leads project' => app(SPVSalesKPIService::class)->calculateLeadsProject($item, $personId),
+            'pendapatan penjualan project' => app(ProjectKPIService::class)->calculatePendapatanPenjualanProject($item, $personId),
+            'leads project' => app(ProjectKPIService::class)->calculateLeadsProject($item, $personId),
             'laporan mom' => app(ADMSalesKPIService::class)->calculateLaporanMOM($item, $personId),
             'akurasi kelengkapan data penjualan' => app(ADMSalesKPIService::class)->calculateAkurasiKelengkapanDataPenjualan($item, $personId),
-            'todo administrasi' => app(ADMSalesKPIService::class)->calculateTodoAdministrasi($item, $personId),
+            'konsistensi webinar admin sales' => app(ADMSalesKPIService::class)->calculateKonsistensiWebinarAdminSales($item, $personId),
             default => 0.0,
         };
 
@@ -198,11 +208,11 @@ trait KPIResolverTrait
             'meningkatkan revenue perusahaan' => app(SPVSalesKPIService::class)->calculateMeningkatkanRevenuePerusahaanDetail($itemDetail, $personId),
             'evaluasi kinerja sales' => app(SPVSalesKPIService::class)->calculateEvaluasiKinerjaSalesDetail($itemDetail, $personId),
             'customer acquisition cost' => app(SPVSalesKPIService::class)->calculateCustomerAcquisitionCostDetail($itemDetail, $personId),
-            'pendapatan penjualan project' => app(SPVSalesKPIService::class)->calculatePendapatanPenjualanProjectDetail($itemDetail, $personId),
-            'leads project' => app(SPVSalesKPIService::class)->calculateLeadsProjectDetail($itemDetail, $personId),
+            'pendapatan penjualan project' => app(ProjectKPIService::class)->calculatePendapatanPenjualanProjectDetail($itemDetail, $personId),
+            'leads project' => app(ProjectKPIService::class)->calculateLeadsProjectDetail($itemDetail, $personId),
             'laporan mom' => app(ADMSalesKPIService::class)->calculateLaporanMOMDetail($itemDetail, $personId),
             'akurasi kelengkapan data penjualan' => app(ADMSalesKPIService::class)->calculateAkurasiKelengkapanDataPenjualanDetail($itemDetail, $personId),
-            'todo administrasi' => app(ADMSalesKPIService::class)->calculateTodoAdministrasiDetail($itemDetail, $personId),
+            'konsistensi webinar admin sales' => app(ADMSalesKPIService::class)->calculateKonsistensiWebinarAdminSalesDetail($itemDetail, $personId),
             default => [
                 'progress' => 0,
                 'gap' => 0,

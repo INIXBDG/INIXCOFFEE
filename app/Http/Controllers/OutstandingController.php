@@ -45,6 +45,10 @@ class OutstandingController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View Outstanding|Create Outstanding|Edit Outstanding|Delete Outstanding');
+        $this->middleware('permission:Create Outstanding', ['only' => ['create', 'store', 'singkronDataOutstanding']]);
+        $this->middleware('permission:Edit Outstanding', ['only' => ['edit', 'update']]);
+        $this->middleware('permission:Delete Outstanding', ['only' => ['destroy']]);
     }
 
     public function index()

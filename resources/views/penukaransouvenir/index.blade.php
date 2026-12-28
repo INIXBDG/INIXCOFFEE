@@ -168,7 +168,7 @@
                                             : (data.nama_program || '-');
 
                                 // Output: Nama Materi (baris 1) + Tanggal Awal - Tanggal Akhir (baris 2)
-                                return `<span class="fw-bold text-primary">${nama}</span><br><small>${tglAwal} - ${tglAkhir}</small>`;
+                                return `<span class="fw-bold text-primary">${window.escapeHtml(nama)}</span><br><small>${window.escapeHtml(tglAwal)} - ${window.escapeHtml(tglAkhir)}</small>`;
                             }
                         },
                         {
@@ -178,7 +178,7 @@
                                 if(!data || !data.peserta) return 'Peserta Tidak Ditemukan';
                                 var nama = data.peserta.nama;
                                 var instansi = data.peserta.perusahaan ? data.peserta.perusahaan.nama_perusahaan : '-';
-                                return `<strong>${nama}</strong><br><small class="text-muted">${instansi}</small>`;
+                                return `<strong>${window.escapeHtml(nama)}</strong><br><small class="text-muted">${window.escapeHtml(instansi)}</small>`;
                             }
                         },
                         {
@@ -187,7 +187,7 @@
                             className: "bg-light text-danger",
                             render: function(data) {
                                 // data bisa null jika relasi soft-deleted/hilang
-                                return data ? `<i class="bi bi-box-arrow-in-left"></i> ${data.nama_souvenir}` : 'Data Terhapus';
+                                return data ? `<i class="bi bi-box-arrow-in-left"></i> ${window.escapeHtml(data.nama_souvenir)}` : 'Data Terhapus';
                             }
                         },
                         {
@@ -205,7 +205,7 @@
                             data: "souvenir_new",
                             className: "bg-light text-success fw-bold",
                             render: function(data) {
-                                return data ? `<i class="bi bi-box-arrow-right"></i> ${data.nama_souvenir}` : 'Data Terhapus';
+                                return data ? `<i class="bi bi-box-arrow-right"></i> ${window.escapeHtml(data.nama_souvenir)}` : 'Data Terhapus';
                             }
                         }
                     ],

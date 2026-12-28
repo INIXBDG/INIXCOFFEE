@@ -1360,6 +1360,9 @@
         const userDivisi = @json(auth()->user()->karyawan->divisi);
 
         $(document).on('click', '.dropdown-toggle', function (e) {
+            if ($(this).closest('#layout-navbar, .navbar, .dropdown-user').length) {
+                return;
+            }
             e.stopPropagation();
 
             const button = $(this);

@@ -171,11 +171,11 @@ Route::prefix('office')->group(function () {
         Route::post('update/{id}', [ApprovalPendapatanController::class, 'update'])->name('update');
         Route::get('total-tahunan/{tahun}/{bulan}', [ApprovalPendapatanController::class, 'totalTahunan'])->name('total-tahunan');
         Route::get('/lock-status', [ApprovalPendapatanController::class, 'checkLockStatus'])->name('lock-status');
-        Route::post('/setup-lock', [ApprovalPendapatanController::class, 'setupLockPassword'])->name('setup-lock');
-        Route::post('/unlock', [ApprovalPendapatanController::class, 'unlock'])->name('unlock');
-        Route::post('/change-lock-password', [ApprovalPendapatanController::class, 'changeLockPassword'])->name('change-lock-password');
-        Route::post('/change-accounting-password', [ApprovalPendapatanController::class, 'changeAccountingPassword'])->name('change-accounting-password');
-        Route::post('/setup-accounting-password', [ApprovalPendapatanController::class, 'setupAccountingPassword'])->name('setup-accounting-password');
+        Route::post('/setup-lock', [ApprovalPendapatanController::class, 'setupLockPassword'])->middleware('throttle:5,1')->name('setup-lock');
+        Route::post('/unlock', [ApprovalPendapatanController::class, 'unlock'])->middleware('throttle:5,1')->name('unlock');
+        Route::post('/change-lock-password', [ApprovalPendapatanController::class, 'changeLockPassword'])->middleware('throttle:5,1')->name('change-lock-password');
+        Route::post('/change-accounting-password', [ApprovalPendapatanController::class, 'changeAccountingPassword'])->middleware('throttle:5,1')->name('change-accounting-password');
+        Route::post('/setup-accounting-password', [ApprovalPendapatanController::class, 'setupAccountingPassword'])->middleware('throttle:5,1')->name('setup-accounting-password');
         Route::post('/export-excel', [ApprovalPendapatanController::class, 'exportExcel'])->name('export.excel');
     });
 
@@ -187,11 +187,11 @@ Route::prefix('office')->group(function () {
         Route::post('/update-inline/{id_rkm}', [KomisiSalesController::class, 'updateInline'])->name('update-inline');
         Route::post('/update-row/{id_rkm}', [KomisiSalesController::class, 'updateRow'])->name('update-row');
         Route::get('/lock-status', [KomisiSalesController::class, 'checkLockStatus'])->name('lock-status');
-        Route::post('/unlock', [KomisiSalesController::class, 'unlock'])->name('unlock');
-        Route::post('/setup-lock', [KomisiSalesController::class, 'setupLockPassword'])->name('setup-lock');
-        Route::post('/change-lock-password', [KomisiSalesController::class, 'changeLockPassword'])->name('change-lock-password');
-        Route::post('/change-accounting-password', [KomisiSalesController::class, 'changeAccountingPassword'])->name('change-accounting-password');
-        Route::post('/setup-accounting-password', [KomisiSalesController::class, 'setupAccountingPassword'])->name('setup-accounting-password');
+        Route::post('/unlock', [KomisiSalesController::class, 'unlock'])->middleware('throttle:5,1')->name('unlock');
+        Route::post('/setup-lock', [KomisiSalesController::class, 'setupLockPassword'])->middleware('throttle:5,1')->name('setup-lock');
+        Route::post('/change-lock-password', [KomisiSalesController::class, 'changeLockPassword'])->middleware('throttle:5,1')->name('change-lock-password');
+        Route::post('/change-accounting-password', [KomisiSalesController::class, 'changeAccountingPassword'])->middleware('throttle:5,1')->name('change-accounting-password');
+        Route::post('/setup-accounting-password', [KomisiSalesController::class, 'setupAccountingPassword'])->middleware('throttle:5,1')->name('setup-accounting-password');
         Route::delete('/delete-row/{id_rkm}', [KomisiSalesController::class, 'deleteRow'])->name('delete-row');
     });
 
@@ -201,6 +201,7 @@ Route::prefix('office')->group(function () {
         Route::post('/update-bundling', [OfficeExamController::class, 'updateBundling'])->name('updateBundling');
         Route::get('/rekap', [OfficeExamController::class, 'indexRekap'])->name('rekap.index');
         Route::get('/rekap/json', [OfficeExamController::class, 'rekapJson'])->name('rekap.json');
+        Route::get('/rekap/export', [OfficeExamController::class, 'exportRekap'])->name('rekap.export');
         Route::get('/{year}/{month}', [OfficeExamController::class, 'showExamMonth'])->where(['year' => '[0-9]+', 'month' => '[0-9]+'])->name('month');
     });
 
@@ -225,6 +226,10 @@ Route::prefix('office')->group(function () {
         Route::get('/pa/template', [KelengkapanDataController::class, 'downloadTemplate'])->name('pa.template');
         Route::post('/pa/preview', [KelengkapanDataController::class, 'preview'])->name('pa.preview');
         Route::post('/pa/commit', [KelengkapanDataController::class, 'commit'])->name('pa.commit');
+        Route::post('/pa/perbaiki', [KelengkapanDataController::class, 'perbaiki'])->name('pa.perbaiki');
+        Route::get('/pa/cari-peluang', [KelengkapanDataController::class, 'cariPeluang'])->name('pa.cari-peluang');
+        Route::get('/pa/cari-rkm', [KelengkapanDataController::class, 'cariRkm'])->name('pa.cari-rkm');
+        Route::post('/pa/tandai', [KelengkapanDataController::class, 'tandaiPa'])->name('pa.tandai');
 
         Route::get('/sinkron/data', [KelengkapanDataController::class, 'sinkronData'])->name('sinkron.data');
         Route::post('/sinkron/konfirmasi', [KelengkapanDataController::class, 'sinkronKonfirmasi'])->name('sinkron.konfirmasi');
@@ -265,6 +270,8 @@ Route::prefix('office')->name('office.')->group(function () {
         Route::get('/export/log/excel', [StockOpnameController::class, 'exportLogExcel'])->name('exportLogExcel');
         Route::get('/export/log/pdf', [StockOpnameController::class, 'exportLogPdf'])->name('exportLogPdf');
         Route::get('/get-log', [StockOpnameController::class, 'getLog'])->name('getLog');
+        Route::get('/nota-keluar', [StockOpnameController::class, 'getNotaKeluar'])->name('getNotaKeluar');
+        Route::get('/nota-keluar/{noNota}/pdf', [StockOpnameController::class, 'notaPdf'])->name('notaPdf');
     });
 
     Route::prefix('biaya-transportasi')->name('biayaTransportasi.')->group(function () {
@@ -313,6 +320,7 @@ Route::prefix('office')->name('office.')->group(function () {
         Route::put('/download/excel/{id}/peserta', [ModulController::class, 'excelPeserta'])->name('modul.download.excel.peserta');
 
         Route::get('/rekap/json', [ModulController::class, 'rekapJson'])->name('modul.rekap.json');
+        Route::get('/rekap/export', [ModulController::class, 'exportRekap'])->name('modul.rekap.export');
         Route::get('/rekap', [ModulController::class, 'rekapIndex'])->name('modul.rekap');
     });
 
@@ -398,6 +406,7 @@ Route::prefix('office')->name('office.')->group(function () {
     Route::prefix('certificate')->name('certificate.')->group(function () {
         Route::get('/', [CertificateController::class, 'index'])->name('index');
         Route::get('/data', [CertificateController::class, 'getData'])->name('getData');
+        Route::get('/data/participants', [CertificateController::class, 'getParticipants'])->name('getParticipants');
         Route::get('/detail/{rkm_id}', [CertificateController::class, 'detail'])->name('detail');
         Route::get('/create/{rkm_id}/{peserta_id}', [CertificateController::class, 'create'])->name('create');
         Route::post('/store', [CertificateController::class, 'store'])->name('store');

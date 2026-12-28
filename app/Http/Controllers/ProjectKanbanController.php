@@ -11,8 +11,15 @@ use Illuminate\Http\JsonResponse; // ✅ WAJIB
 
 class ProjectKanbanController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function index()
     {
+        $this->authorize('viewAny', Project::class);
+
         // Memuat proyek beserta relasi administrasi dan data Project Manager
         $projects = Project::with('administration.projectManager')->where('phase', 'teknis')->get();
         return view('kanbanproject.index', compact('projects'));
@@ -27,55 +34,50 @@ class ProjectKanbanController extends Controller
      */
     public function updateStatus(Request $request, $id): JsonResponse
     {
+        $request->validate([
+            'status' => 'required|in:backlog,to_do,in_progress,testing,deploy,validate,evaluasi'
+        ]);
+
+        // Memuat tugas beserta struktur relasi ke Project Manager
+        $task = ProjectTask::with('project.administration.projectManager')->findOrFail($id);
+        $newStatus = $request->status;
+        $currentUser = auth()->user();
+
+        // 1. Otorisasi Eksplisit melalui ProjectTaskPolicy
+        if ($newStatus === 'validate') {
+            if (!$currentUser->can('validateTask', $task)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki otoritas untuk memvalidasi tugas ini.'
+                ], 403);
+            }
+        } elseif ($newStatus === 'evaluasi') {
+            if (!$currentUser->can('evaluateTask', $task)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki otoritas untuk mengevaluasi tugas ini.'
+                ], 403);
+            }
+        } else {
+            if (!$currentUser->can('updateProgress', $task)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Hanya Karyawan yang ditugaskan atau Project Manager yang dapat memindahkan status tugas ini.'
+                ], 403);
+            }
+        }
+
+        // 2. Logika Loop Back (Mencegah Assignee mengembalikan tugas yang sudah masuk fase validasi/evaluasi)
+        if (in_array($task->status, ['validate', 'evaluasi'], true) && in_array($newStatus, ['backlog', 'to_do', 'in_progress', 'testing', 'deploy'], true)) {
+            if (!$currentUser->can('validateTask', $task) && !$currentUser->can('evaluateTask', $task)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Tugas ini sedang dalam fase peninjauan. Hanya Project Manager atau validator yang dapat menurunkannya kembali.'
+                ], 403);
+            }
+        }
+
         try {
-            $request->validate([
-                'status' => 'required|in:backlog,to_do,in_progress,testing,deploy,validate,evaluasi'
-            ]);
-
-            // Memuat tugas beserta struktur relasi ke Project Manager
-            $task = ProjectTask::with('project.administration.projectManager')->findOrFail($id);
-            $newStatus = $request->status;
-
-            // Identifikasi pengguna saat ini
-            $currentUser = auth()->user();
-            $currentKaryawanId = $currentUser->karyawan->kode_karyawan ?? null;
-
-            // Identifikasi pemegang hak akses (PM dan Assignee)
-            $pmId = $task->project->administration->projectManager->kode_karyawan ?? null;
-            $assigneeId = $task->assignee_id;
-
-            $isPM = ($currentKaryawanId === $pmId);
-            $isAssignee = ($currentKaryawanId === $assigneeId);
-
-            // 1. Otorisasi Eksplisit berdasarkan jenis pergerakan status
-            if (in_array($newStatus, ['validate', 'evaluasi'])) {
-                // Tahap validasi dan evaluasi dikunci secara eksklusif untuk Project Manager
-                if (!$isPM) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Hanya Project Manager yang memiliki otoritas untuk memvalidasi atau mengevaluasi tugas.'
-                    ], 403);
-                }
-            } else {
-                // Tahap perkembangan tugas (progress) dapat diakses oleh Pelaksana (Assignee) atau Project Manager
-                if (!$isPM && !$isAssignee) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Hanya Karyawan yang ditugaskan atau Project Manager yang dapat memindahkan status tugas ini.'
-                    ], 403);
-                }
-            }
-
-            // 2. Logika Loop Back (Mencegah Assignee mengembalikan tugas yang sudah masuk fase validasi/evaluasi)
-            if (in_array($task->status, ['validate', 'evaluasi']) && in_array($newStatus, ['backlog', 'to_do', 'in_progress', 'testing', 'deploy'])) {
-                if (!$isPM) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Tugas ini sedang dalam fase peninjauan. Hanya Project Manager yang dapat menurunkannya kembali.'
-                    ], 403);
-                }
-            }
-
             // 3. Eksekusi pembaruan data
             $task->update([
                 'status' => $newStatus
@@ -89,8 +91,7 @@ class ProjectKanbanController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal memperbarui status task.',
-                'error' => $e->getMessage()
+                'message' => 'Gagal memperbarui status task.'
             ], 500);
         }
     }
@@ -103,12 +104,14 @@ class ProjectKanbanController extends Controller
      */
     public function getTeamMembers($id): JsonResponse
     {
+        $this->authorize('viewAny', Project::class);
+
         try {
             $projectAdmin = ProjectAdministration::where('project_id', $id)->firstOrFail();
             $assigneeIds = $projectAdmin->assignee_id ?? [];
 
             // Memuat data karyawan berdasarkan array ID yang tersimpan
-            $members = \App\Models\Karyawan::whereIn('kode_karyawan', $assigneeIds)
+            $members = \App\Models\karyawan::whereIn('kode_karyawan', $assigneeIds)
                 ->get()
                 ->map(function ($karyawan) use ($id) {
                     // PERBAIKAN: Cek langsung ke kolom assignee_id tanpa melalui relasi bersarang
@@ -131,8 +134,7 @@ class ProjectKanbanController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal mengambil data tim',
-                'error' => $e->getMessage()
+                'message' => 'Gagal mengambil data tim'
             ], 500);
         }
     }
@@ -146,13 +148,16 @@ class ProjectKanbanController extends Controller
      */
     public function assignTeam(Request $request, $id): JsonResponse
     {
+        $project = Project::with('administration')->findOrFail($id);
+        $this->authorize('assignTeam', $project);
+
+        $request->validate([
+            'employee_ids' => 'nullable|array',
+            'employee_ids.*' => 'exists:karyawans,kode_karyawan'
+        ]);
+
         try {
             $projectAdmin = ProjectAdministration::where('project_id', $id)->firstOrFail();
-
-            $request->validate([
-                'employee_ids' => 'nullable|array',
-                'employee_ids.*' => 'exists:karyawans,kode_karyawan'
-            ]);
 
             $newEmployeeIds = $request->employee_ids ?? [];
             $currentEmployeeIds = $projectAdmin->assignee_id ?? [];
@@ -186,31 +191,37 @@ class ProjectKanbanController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal update tim',
-                'error' => $e->getMessage()
+                'message' => 'Gagal update tim'
             ], 500);
         }
     }
 
     public function getTasks(Request $request): JsonResponse
     {
-        try {
-            $request->validate([
-                'project_id' => 'required|exists:projects,id'
-            ]);
+        $this->authorize('viewAny', Project::class);
 
+        $request->validate([
+            'project_id' => 'required|exists:projects,id'
+        ]);
+
+        try {
             $currentUser = auth()->user();
             $currentKaryawanId = $currentUser->karyawan->kode_karyawan ?? null;
 
             $project = Project::with('administration.projectManager')
                 ->findOrFail($request->project_id);
             $pmId = $project->administration->projectManager->kode_karyawan ?? null;
+            $isPM = $currentKaryawanId !== null && $currentKaryawanId !== '' && $currentKaryawanId === $pmId;
 
             $query = ProjectTask::with(['assignee'])
                 ->where('project_id', $request->project_id);
 
-            if ($currentKaryawanId !== $pmId) {
-                $query->where('assignee_id', $currentKaryawanId);
+            if (!$isPM && !$currentUser->can('manageAdministration', $project)) {
+                if ($currentKaryawanId !== null && $currentKaryawanId !== '') {
+                    $query->where('assignee_id', $currentKaryawanId);
+                } else {
+                    $query->whereRaw('1 = 0');
+                }
             }
 
             $tasks = $query->get();
@@ -218,52 +229,39 @@ class ProjectKanbanController extends Controller
             return response()->json([
                 'success' => true,
                 'data' => $tasks,
-                'user_role' => $currentKaryawanId === $pmId ? 'pm' : 'member'
+                'user_role' => ($isPM || $currentUser->can('manageAdministration', $project)) ? 'pm' : 'member'
             ], 200);
 
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal mengambil task',
-                'error' => $e->getMessage()
+                'message' => 'Gagal mengambil task'
             ], 500);
         }
     }
 
     /**
      * Membuat tugas baru.
-     * Hanya Project Manager yang diizinkan (ditangani via middleware atau policy).
+     * Hanya Project Manager / pemegang otoritas proyek yang diizinkan (via ProjectTaskPolicy).
      *
      * @param Request $request
      * @return JsonResponse
      */
     public function storeTask(Request $request): JsonResponse
     {
+        $request->validate([
+            'project_id' => 'required|exists:projects,id',
+            'title' => 'required|string|max:255',
+            'status' => 'required|in:backlog,to_do,in_progress,testing,deploy,validate,evaluasi',
+            'startdate' => 'nullable|date',
+            'enddate' => 'nullable|date|after_or_equal:startdate',
+            'assignee_id' => 'nullable|exists:karyawans,kode_karyawan',
+        ]);
+
+        $project = Project::with('administration.projectManager')->findOrFail($request->project_id);
+        $this->authorize('create', [ProjectTask::class, $project]);
+
         try {
-            $request->validate([
-                'project_id' => 'required|exists:projects,id',
-                'title' => 'required|string|max:255',
-                'status' => 'required|in:backlog,to_do,in_progress,testing,deploy,validate,evaluasi',
-                'startdate' => 'nullable|date',
-                'enddate' => 'nullable|date|after_or_equal:date_start',
-                'assignee_id' => 'nullable|exists:karyawans,kode_karyawan',
-            ]);
-
-            $project = Project::with('administration.projectManager')->findOrFail($request->project_id);
-
-            $currentUser = auth()->user();
-            $currentKaryawanId = $currentUser->karyawan->kode_karyawan ?? null;
-
-            $pmId = $project->administration->projectManager->kode_karyawan ?? null;
-
-            // 🚨 VALIDASI: hanya PM boleh create task
-            if ($currentKaryawanId !== $pmId) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Hanya Project Manager yang dapat membuat task.'
-                ], 403);
-            }
-
             $task = ProjectTask::create([
                 'project_id' => $request->project_id,
                 'title' => $request->title,
@@ -284,15 +282,14 @@ class ProjectKanbanController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal membuat task',
-                'error' => $e->getMessage()
+                'message' => 'Gagal membuat task'
             ], 500);
         }
     }
 
     /**
      * Memperbarui detail tugas.
-     * Hanya Project Manager yang diizinkan (ditangani via middleware atau policy).
+     * Hanya Project Manager / pemegang otoritas proyek yang diizinkan (via ProjectTaskPolicy).
      *
      * @param Request $request
      * @param int $id
@@ -300,29 +297,18 @@ class ProjectKanbanController extends Controller
      */
     public function updateTask(Request $request, $id): JsonResponse
     {
+        $task = ProjectTask::with('project.administration.projectManager')->findOrFail($id);
+        $this->authorize('update', $task);
+
+        $request->validate([
+            'title' => 'sometimes|required|string|max:255',
+            'description' => 'nullable|string',
+            'startdate' => 'nullable|date',
+            'enddate' => 'nullable|date|after_or_equal:startdate',
+            'assignee_id' => 'nullable|exists:karyawans,kode_karyawan',
+        ]);
+
         try {
-            $task = ProjectTask::with('project.administration.projectManager')->findOrFail($id);
-
-            $currentUser = auth()->user();
-            $currentKaryawanId = $currentUser->karyawan->kode_karyawan ?? null;
-
-            $pmId = $task->project->administration->projectManager->kode_karyawan ?? null;
-
-            if ($currentKaryawanId !== $pmId) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Hanya PM yang dapat mengedit task.'
-                ], 403);
-            }
-
-            $request->validate([
-                'title' => 'sometimes|required|string|max:255',
-                'description' => 'nullable|string',
-                'startdate' => 'nullable|date',
-                'enddate' => 'nullable|date|after_or_equal:date_start',
-                'assignee_id' => 'nullable|exists:karyawans,kode_karyawan',
-            ]);
-
             $task->update($request->only([
                 'title',
                 'description',
@@ -342,36 +328,33 @@ class ProjectKanbanController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal update task',
-                'error' => $e->getMessage()
+                'message' => 'Gagal update task'
             ], 500);
         }
     }
 
     /**
      * Menghapus tugas.
-     * Hanya Project Manager yang diizinkan. Tidak bisa dihapus jika status deploy, validate, evaluasi.
+     * Hanya Project Manager / pemegang otoritas proyek yang diizinkan. Tidak bisa dihapus jika status deploy, validate, evaluasi.
      *
      * @param int $id
      * @return JsonResponse
      */
     public function deleteTask($id): JsonResponse
     {
+        $task = ProjectTask::with('project.administration.projectManager')->findOrFail($id);
+        $this->authorize('deleteTask', $task);
+
+        $restrictedStatuses = ['deploy', 'validate', 'evaluasi'];
+
+        if (in_array($task->status, $restrictedStatuses, true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Task tidak dapat dihapus karena berada pada tahap ' . strtoupper($task->status) . '.'
+            ], 403);
+        }
+
         try {
-            $task = ProjectTask::findOrFail($id);
-
-            // Draf otorisasi (Sesuaikan dengan implementasi Gate/Policy Anda)
-            // $this->authorize('deleteTask', $task);
-
-            $restrictedStatuses = ['deploy', 'validate', 'evaluasi'];
-
-            if (in_array($task->status, $restrictedStatuses)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Task tidak dapat dihapus karena berada pada tahap ' . strtoupper($task->status) . '.'
-                ], 403); // 403 Forbidden
-            }
-
             $task->delete();
 
             return response()->json([
@@ -382,34 +365,33 @@ class ProjectKanbanController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal menghapus task',
-                'error' => $e->getMessage()
+                'message' => 'Gagal menghapus task'
             ], 500);
         }
     }
 
     public function storeActivity(Request $request, $id): JsonResponse
     {
+        $task = ProjectTask::findOrFail($id);
+
+        $currentUser = auth()->user();
+        $currentKaryawanId = $currentUser->karyawan->kode_karyawan ?? null;
+
+        // Validasi eksplisit: hanya assignee yang valid (tidak null) yang boleh input aktivitas
+        if ($currentKaryawanId === null || $currentKaryawanId === '' || (string) $task->assignee_id !== (string) $currentKaryawanId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hanya karyawan yang ditugaskan yang dapat mengisi aktivitas.'
+            ], 403);
+        }
+
+        $request->validate([
+            'activity' => 'required|string',
+            'status' => 'required|string',
+            'doc' => 'nullable|file|mimes:pdf,jpg,png,jpeg,docx|max:5120',
+        ]);
+
         try {
-            $task = ProjectTask::findOrFail($id);
-
-            $currentUser = auth()->user();
-            $currentKaryawanId = $currentUser->karyawan->kode_karyawan ?? null;
-
-            // 🚨 VALIDASI: hanya assignee yang boleh input aktivitas
-            if ($task->assignee_id !== $currentKaryawanId) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Hanya karyawan yang ditugaskan yang dapat mengisi aktivitas.'
-                ], 403);
-            }
-
-            $request->validate([
-                'activity' => 'required|string',
-                'status' => 'required|string',
-                'doc' => 'nullable|file|mimes:pdf,jpg,png,jpeg,docx|max:5120',
-            ]);
-
             $docPath = null;
             if ($request->hasFile('doc')) {
                 $docPath = $request->file('doc')->store('task_activities', 'public');
@@ -417,7 +399,7 @@ class ProjectKanbanController extends Controller
 
             ProjectActivity::create([
                 'project_task_id' => $task->id,
-                'user_id' => $currentKaryawanId, // PERBAIKAN: Menggunakan kode_karyawan
+                'user_id' => $currentKaryawanId,
                 'activity' => $request->activity,
                 'status' => $request->status,
                 'activity_date' => now(),
@@ -432,8 +414,7 @@ class ProjectKanbanController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal menambahkan aktivitas',
-                'error' => $e->getMessage()
+                'message' => 'Gagal menambahkan aktivitas'
             ], 500);
         }
     }
@@ -444,14 +425,11 @@ class ProjectKanbanController extends Controller
      * @param int $id
      * @return JsonResponse
      */
-    /**
-     * Mengambil daftar riwayat aktivitas harian dari sebuah tugas.
-     *
-     * @param int $id
-     * @return JsonResponse
-     */
     public function getActivities($id): JsonResponse
     {
+        $task = ProjectTask::with('project.administration.projectManager')->findOrFail($id);
+        $this->authorize('view', $task);
+
         try {
             // PERBAIKAN: Gunakan 'user' saja, karena relasi 'user' sudah merujuk ke model Karyawan
             $activities = ProjectActivity::with('user')
@@ -466,8 +444,7 @@ class ProjectKanbanController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Gagal mengambil aktivitas',
-                'error' => $e->getMessage()
+                'message' => 'Gagal mengambil aktivitas'
             ], 500);
         }
     }

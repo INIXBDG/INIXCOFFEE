@@ -99,7 +99,9 @@
     </div>
     <div class="row justify-content-center">
         <div class="col-md-12 d-flex my-2 justify-content-end">
-
+            @canany(['Create RKM', 'Create RKM Webinar'])
+                <a class="btn click-primary mx-1" href="{{ route('rkm.create') }}">Tambah RKM</a>
+            @endcanany
         </div>
         <div class="col-md-12">
             <div class="card" style="width: 100%">
@@ -214,6 +216,32 @@
     right: 0; /* Muncul ke kiri */
     left: auto; /* Override left */
 }
+.rkm-exam-cell {
+    text-align: center;
+    vertical-align: middle;
+}
+.rkm-exam-yes {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background-color: #ffffff;
+    color: #15803d;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+    cursor: default;
+}
+.rkm-exam-no {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 16px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.72);
+    cursor: default;
+}
 </style>
 
 @push('js')
@@ -327,6 +355,8 @@
             success: function(response) {
                 var html = '';
                 var count = 1;
+                const canWebinar = @json(auth()->user()->canAny(['View RKM Webinar', 'Edit RKM Webinar', 'Delete RKM Webinar']));
+                const webinarOnly = @json(auth()->user()->can('View RKM Webinar') && !auth()->user()->can('View RKM'));
                 var jabatan = @json(trim((string) auth()->user()->jabatan));
                 var userKode = "{{ auth()->user()->karyawan->kode_karyawan ?? '' }}";
                 response.data.forEach(function(monthData) {
@@ -351,7 +381,7 @@
                             html += '<th scope="col">Status Pengajuan (Exam)</th>';
                         }
                         html += '<th scope="col">Instruktur</th>';
-                        html += '<th scope="col">Exam</th>';
+                        html += '<th scope="col" class="text-center">Exam</th>';
                         html += '<th scope="col">Metode Kelas</th>';
                         html += '<th scope="col">Event</th>';
                         html += '<th scope="col">Ruang</th>';
@@ -366,7 +396,7 @@
                             html += '<th scope="col">Makanan</th>';
                         }
                         if (
-                            jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales' ||
+                            canWebinar || jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales' ||
                             jabatan == 'Adm Sales' || jabatan == 'Education Manager' || jabatan == 'Instruktur' ||
                             jabatan == 'Direktur' || jabatan == 'Office Manager' || jabatan == 'Customer Care' ||
                             jabatan == 'Tim Digital' || jabatan == 'Admin Holding' || jabatan == 'Technical Support' ||
@@ -385,6 +415,7 @@
                             html += '</tr>';
                         } else {
                             weekData.data.forEach(function(rkm, index) {
+                                const isWebinar = String(rkm.event || "").trim().toLowerCase() === "webinar";
                                 // Cek apakah user adalah sales pemilik RKM ini
                                 var isOwnerSales = false;
                                 if (userKode && userKode.trim() !== '') {
@@ -418,20 +449,20 @@
                                     html += '<tr style="background-color: rgba(0, 0, 0, 0.5); color: #fff">';
                                 }
                                 html += '<td>' + (index + 1) + '</td>';
-                                html += '<td>' + rkm.materi.nama_materi + '</td>';
+                                html += '<td>' + window.escapeHtml(rkm.materi.nama_materi) + '</td>';
                                 if (rkm.tanggal_awal == rkm.tanggal_akhir) {
-                                    html += '<td>' + moment(rkm.tanggal_awal).format('DD MMMM YYYY') + '</td>';
+                                    html += '<td>' + window.escapeHtml(moment(rkm.tanggal_awal).format('DD MMMM YYYY')) + '</td>';
                                 } else {
-                                    html += '<td>' + moment(rkm.tanggal_awal).format('DD MMMM YYYY') + ' s/d ' + moment(rkm.tanggal_akhir).format('DD MMMM YYYY') + '</td>';
+                                    html += '<td>' + window.escapeHtml(moment(rkm.tanggal_awal).format('DD MMMM YYYY')) + ' s/d ' + window.escapeHtml(moment(rkm.tanggal_akhir).format('DD MMMM YYYY')) + '</td>';
                                 }
                                 html += '<td>';
                                 rkm.perusahaan.forEach(function(perusahaan) {
-                                    html += perusahaan.nama_perusahaan + ', ';
+                                    html += window.escapeHtml(perusahaan.nama_perusahaan) + ', ';
                                 });
                                 html += '</td>';
                                 html += '<td>';
                                 rkm.sales.forEach(function(sales) {
-                                    html += sales.kode_karyawan + ', ';
+                                    html += window.escapeHtml(sales.kode_karyawan) + ', ';
                                 });
                                 html += '</td>';
                                 const examArray = rkm.exam ? String(rkm.exam).split(',').map(item => item.trim()) : [];
@@ -442,36 +473,40 @@
                                 html += '<td>';
                                 if (rkm.instruktur_all && rkm.instruktur_all.trim() !== '') {
                                     var instruktur_array = rkm.instruktur_all.split(', ');
-                                    html += instruktur_array[0];
+                                    html += window.escapeHtml(instruktur_array[0]);
                                 } else {
                                     html += 'Belum Ditentukan';
                                 }
                                 html += '</td>';
-                                html += '<td>';
+                                html += '<td class="rkm-exam-cell">';
                                 if (exam == 0 || exam == '0') {
-                                    html += 'Tidak';
+                                    html += '<span class="rkm-exam-no" data-bs-toggle="tooltip" data-bs-placement="top" title="Tidak Ada Exam" aria-label="Tidak Ada Exam">&mdash;</span>';
                                 } else {
-                                    html += 'Ya';
+                                    html += '<span class="rkm-exam-yes" data-bs-toggle="tooltip" data-bs-placement="top" title="Ada Exam" aria-label="Ada Exam">' +
+                                        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+                                            '<polyline points="20 6 9 17 4 12"></polyline>' +
+                                        '</svg>' +
+                                    '</span>';
                                 }
                                 html += '</td>';
-                                html += '<td>' + rkm.metode_kelas + '</td>';
+                                html += '<td>' + window.escapeHtml(rkm.metode_kelas) + '</td>';
                                 if (rkm.event == null || rkm.event == '-') {
                                     html += '<td>Belum Ditentukan</td>';
                                 } else {
-                                    html += '<td>' + rkm.event + '</td>';
+                                    html += '<td>' + window.escapeHtml(rkm.event) + '</td>';
                                 }
                                 if (rkm.ruang == null || rkm.ruang == '-') {
                                     html += '<td>Belum Ditentukan</td>';
                                 } else {
-                                    html += '<td>' + rkm.ruang + '</td>';
+                                    html += '<td>' + window.escapeHtml(rkm.ruang) + '</td>';
                                 }
-                                html += '<td>' + rkm.total_pax + '</td>';
+                                html += '<td>' + window.escapeHtml(rkm.total_pax) + '</td>';
                                 if (jabatan == 'Adm Sales' || jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales') {
                                     var kelasLabel = (rkm.authorize == '1' || rkm.authorize == 1)
                                         ? 'Authorize'
                                         : 'Regular';
                                     // Untuk sales biasa pemilik kelas, tampilkan (Belum Exam) hanya jika kelas miliknya dan belum diajukan
-                                    if (jabatan === 'Sales' && isOwnerSales && !rkm.has_exam) {
+                                    if (!webinarOnly && !isWebinar && jabatan === 'Sales' && isOwnerSales && !rkm.has_exam) {
                                         kelasLabel += '<div class="text-nowrap" style="font-size: 11px; color: #fff; opacity: 0.85; margin-top: 2px;">(Belum Exam)</div>';
                                     }
                                     html += '<td>' + kelasLabel + '</td>';
@@ -496,7 +531,7 @@
                                     html += '</td>';
                                 }
                                 if (
-                                    jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales' ||
+                                    canWebinar || jabatan == 'SPV Sales' || jabatan == 'GM' || jabatan == 'Sales' ||
                                     jabatan == 'Adm Sales' || jabatan == 'Education Manager' || jabatan == 'Instruktur' ||
                                     jabatan == 'Office Manager' || jabatan == 'Customer Care' || jabatan == 'Tim Digital' ||
                                     jabatan == 'Admin Holding' || jabatan == 'Technical Support' ||
@@ -518,83 +553,85 @@
                                     html += '<a class="dropdown-item" href="/rkm/' + rkm.materi_key + 'ixb' + tanggal + 'ie' + hunta + 'ie' + lanbu + 'ixb' + kelas + '" data-toggle="tooltip" data-placement="top" title="Detail RKM">';
                                     html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Detail RKM</a>';
 
-                                    // Menu Ajukan Exam jika belum diajukan (hanya Adm Sales atau Sales pemilik RKM)
-                                    if (!rkm.has_exam && canSeeAndSubmitExam) {
-                                        html += '<a class="dropdown-item" href="/pengajuanExam/' + firstId + '">';
-                                        html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Ajukan Exam</a>';
-                                    }
+                                    if (!webinarOnly && !isWebinar) {
+                                        // Menu Ajukan Exam jika belum diajukan (hanya Adm Sales atau Sales pemilik RKM)
+                                        if (!rkm.has_exam && canSeeAndSubmitExam) {
+                                            html += '<a class="dropdown-item" href="/pengajuanExam/' + firstId + '">';
+                                            html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Ajukan Exam</a>';
+                                        }
 
-                                    // 2. Menu Ajukan Rekomendasi
-                                    var instrukturRKM = (rkm.instruktur_all || "").toUpperCase();
-                                    var myKode = userKode.toUpperCase();
-                                    var showButton = (jabatan === 'Instruktur' || jabatan === 'Education Manager');
-                                    const idList = rkm.id_all ? String(rkm.id_all).split(',').map(i => i.trim()) : [];
-                                    const perusahaanList = rkm.perusahaan.map(p => p.nama_perusahaan);
+                                        // 2. Menu Ajukan Rekomendasi
+                                        var instrukturRKM = (rkm.instruktur_all || "").toUpperCase();
+                                        var myKode = userKode.toUpperCase();
+                                        var showButton = (jabatan === 'Instruktur' || jabatan === 'Education Manager');
+                                        const idList = rkm.id_all ? String(rkm.id_all).split(',').map(i => i.trim()) : [];
+                                        const perusahaanList = rkm.perusahaan.map(p => p.nama_perusahaan);
 
-                                    let existingRecs = rkm.rekomendasi_group || [];
-                                    let rawRecs = rkm.rekomendasilanjutan;
+                                        let existingRecs = rkm.rekomendasi_group || [];
+                                        let rawRecs = rkm.rekomendasilanjutan;
 
-                                    if (Array.isArray(rawRecs)) {
-                                        existingRecs = rawRecs;
-                                    } else if (rawRecs) {
-                                        existingRecs = [rawRecs];
-                                    }
+                                        if (Array.isArray(rawRecs)) {
+                                            existingRecs = rawRecs;
+                                        } else if (rawRecs) {
+                                            existingRecs = [rawRecs];
+                                        }
 
-                                    const jsonIds = JSON.stringify(idList).replace(/"/g, '&quot;');
-                                    const jsonPT = JSON.stringify(perusahaanList).replace(/"/g, '&quot;');
-                                    const jsonRecs = JSON.stringify(existingRecs).replace(/"/g, '&quot;');
+                                        const jsonIds = JSON.stringify(idList).replace(/"/g, '&quot;');
+                                        const jsonPT = JSON.stringify(perusahaanList).replace(/"/g, '&quot;');
+                                        const jsonRecs = JSON.stringify(existingRecs).replace(/"/g, '&quot;');
 
-                                    if (showButton) {
-                                        html += '<a class="dropdown-item js-ajukan-rekomendasi" href="#" ' +
-                                            'data-materi="' + rkm.materi.nama_materi + '" ' +
-                                            'data-tanggal="' + moment(rkm.tanggal_awal).format('DD MMMM YYYY') + '" ' +
-                                            'data-ids=\'' + jsonIds + '\' ' +
-                                            'data-perusahaan=\'' + jsonPT + '\' ' +
-                                            'data-recs=\'' + jsonRecs + '\' ' +
-                                            'data-bs-toggle="modal" data-bs-target="#modalRekomendasiLanjutan">' +
-                                            '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Ajukan Rekomendasi</a>';
-                                    }
+                                        if (showButton) {
+                                            html += '<a class="dropdown-item js-ajukan-rekomendasi" href="#" ' +
+                                                'data-materi="' + rkm.materi.nama_materi + '" ' +
+                                                'data-tanggal="' + moment(rkm.tanggal_awal).format('DD MMMM YYYY') + '" ' +
+                                                'data-ids=\'' + jsonIds + '\' ' +
+                                                'data-perusahaan=\'' + jsonPT + '\' ' +
+                                                'data-recs=\'' + jsonRecs + '\' ' +
+                                                'data-bs-toggle="modal" data-bs-target="#modalRekomendasiLanjutan">' +
+                                                '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Ajukan Rekomendasi</a>';
+                                        }
 
-                                    // 3. Menu Checklist Keperluan (Akses Terbatas) - Dipindahkan ke atas
-                                    if (jabatan === 'HRD' || jabatan === 'GM' || jabatan === 'Customer Care' || jabatan === 'Admin Holding') {
-                                        html += '<div class="dropdown-divider"></div>';
-                                        html += '<a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#modalChecklist" data-id="' + rkm.id_all + '">';
-                                        html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Checklist Keperluan</a>';
+                                        // 3. Menu Checklist Keperluan (Akses Terbatas) - Dipindahkan ke atas
+                                        if (jabatan === 'HRD' || jabatan === 'GM' || jabatan === 'Customer Care' || jabatan === 'Admin Holding') {
+                                            html += '<div class="dropdown-divider"></div>';
+                                            html += '<a class="dropdown-item" href="#" data-bs-toggle="modal" data-bs-target="#modalChecklist" data-id="' + rkm.id_all + '">';
+                                            html += '<img src="{{ asset("icon/clipboard-primary.svg") }}" class="me-1"> Checklist Keperluan</a>';
 
-                                        const rawSouv = rkm.souvenir;
-                                        const souvenirOn = !(
-                                            rawSouv === false || rawSouv === 0 ||
-                                            rawSouv === '0' || rawSouv === 'false'
-                                        );
+                                            const rawSouv = rkm.souvenir;
+                                            const souvenirOn = !(
+                                                rawSouv === false || rawSouv === 0 ||
+                                                rawSouv === '0' || rawSouv === 'false'
+                                            );
                                         
-                                        html += '<div class="dropdown-divider"></div>';
-                                        html += '<div class="dropdown-item js-souvenir-wrap">' +
-                                                    '<div class="form-check form-switch mb-0">' +
-                                                        '<input class="form-check-input js-toggle-souvenir" type="checkbox" role="switch" ' +
-                                                            'id="souvenir-' + firstId + '" ' +
-                                                            'data-ids=\'' + jsonIds + '\' ' +
-                                                            (souvenirOn ? 'checked' : '') + '>' +
-                                                        '<label class="form-check-label" for="souvenir-' + firstId + '">Souvenir</label>' +
-                                                    '</div>' +
-                                                '</div>';
-                                    }
+                                            html += '<div class="dropdown-divider"></div>';
+                                            html += '<div class="dropdown-item js-souvenir-wrap">' +
+                                                        '<div class="form-check form-switch mb-0">' +
+                                                            '<input class="form-check-input js-toggle-souvenir" type="checkbox" role="switch" ' +
+                                                                'id="souvenir-' + firstId + '" ' +
+                                                                'data-ids=\'' + jsonIds + '\' ' +
+                                                                (souvenirOn ? 'checked' : '') + '>' +
+                                                            '<label class="form-check-label" for="souvenir-' + firstId + '">Souvenir</label>' +
+                                                        '</div>' +
+                                                    '</div>';
+                                        }
 
-                                    // 4. Submenu Makanan - Dipindahkan ke bawah
-                                    if (jabatan == 'Customer Care') {
-                                        html += '<div class="dropdown-divider"></div>';
-                                        html += '<div class="dropdown-item dropdown-submenu left">';
-                                        html += '<a class="dropdown-toggle" style="color: inherit; text-decoration: none;" href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Makanan</a>';
-                                        html += '<div class="dropdown-menu">';
+                                        // 4. Submenu Makanan - Dipindahkan ke bawah
+                                        if (jabatan == 'Customer Care') {
+                                            html += '<div class="dropdown-divider"></div>';
+                                            html += '<div class="dropdown-item dropdown-submenu left">';
+                                            html += '<a class="dropdown-toggle" style="color: inherit; text-decoration: none;" href="#" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Makanan</a>';
+                                            html += '<div class="dropdown-menu">';
 
-                                        const makananList = rkm.makanan ? String(rkm.makanan).split(', ') : [];
-                                        const makananValue = makananList.length > 0 ? makananList[0] : 'Tidak Ada';
+                                            const makananList = rkm.makanan ? String(rkm.makanan).split(', ') : [];
+                                            const makananValue = makananList.length > 0 ? makananList[0] : 'Tidak Ada';
 
-                                        html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify(rkm.id || []) + '\' data-val="0">Tidak Ada</a>';
-                                        html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify([rkm.id] || []) + '\' data-val="1">' + (makananValue === '1' || makananValue === 'Nasi Box' ? '✔ ' : '') + 'Nasi Box</a>';
-                                        html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify([rkm.id] || []) + '\' data-val="2">' + (makananValue === '2' || makananValue === 'Prasmanan' ? '✔ ' : '') + 'Prasmanan</a>';
+                                            html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify(rkm.id || []) + '\' data-val="0">Tidak Ada</a>';
+                                            html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify([rkm.id] || []) + '\' data-val="1">' + (makananValue === '1' || makananValue === 'Nasi Box' ? '✔ ' : '') + 'Nasi Box</a>';
+                                            html += '<a class="dropdown-item js-update-makanan" href="#" data-ids=\'' + JSON.stringify([rkm.id] || []) + '\' data-val="2">' + (makananValue === '2' || makananValue === 'Prasmanan' ? '✔ ' : '') + 'Prasmanan</a>';
 
-                                        html += '</div>';
-                                        html += '</div>';
+                                            html += '</div>';
+                                            html += '</div>';
+                                        }
                                     }
 
                                     html += '</div>';
@@ -613,7 +650,18 @@
                 });
                 setTimeout(() => {
                     $('#loadingModal').modal('hide');
+                    if (window.bootstrap && typeof bootstrap.Tooltip === 'function') {
+                        document.querySelectorAll('#content [data-bs-toggle="tooltip"]').forEach(function (el) {
+                            const existingTooltip = bootstrap.Tooltip.getInstance(el);
+                            if (existingTooltip) existingTooltip.dispose();
+                        });
+                    }
                     $('#content').html(html);
+                    if (window.bootstrap && typeof bootstrap.Tooltip === 'function') {
+                        document.querySelectorAll('#content [data-bs-toggle="tooltip"]').forEach(function (el) {
+                            new bootstrap.Tooltip(el);
+                        });
+                    }
                 }, 1000);
             },
             error: function(xhr) {

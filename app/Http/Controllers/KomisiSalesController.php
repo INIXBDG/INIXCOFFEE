@@ -22,6 +22,28 @@ class KomisiSalesController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View ApprovalPendapatan', [
+            'only' => ['index', 'get', 'checkLockStatus', 'unlock', 'exportPdf', 'exportExcel'],
+        ]);
+        $this->middleware('permission:Update ApprovalPendapatan', [
+            'only' => [
+                'setupLockPassword',
+                'changeLockPassword',
+                'changeAccountingPassword',
+                'setupAccountingPassword',
+                'updateInline',
+                'updateRow',
+                'deleteRow',
+            ],
+        ]);
+    }
+
+    private function canManageAccountingLock($user): bool
+    {
+        return $user !== null && (
+            $user->can('Update ApprovalPendapatan')
+            || $user->hasRole('Finance & Accounting')
+        );
     }
 
     public function index()
@@ -73,9 +95,9 @@ class KomisiSalesController extends Controller
                 ]);
             }
         } else {
-            if (!in_array($user->jabatan, ['Finance & Accounting'])) {
+            if (!$this->canManageAccountingLock($user)) {
                 throw ValidationException::withMessages([
-                    'login_password' => 'Hanya user dengan jabatan Finance & Accounting yang dapat mengatur akses ini.',
+                    'login_password' => 'Hanya user berwenang (Finance & Accounting) yang dapat mengatur akses ini.',
                 ]);
             }
             if (!Hash::check($validated['login_password'], $user->password)) {
@@ -121,6 +143,9 @@ class KomisiSalesController extends Controller
                 return response()->json(['success' => false, 'message' => 'Password approval salah.'], 401);
             }
         } else {
+            if (!$this->canManageAccountingLock($user)) {
+                return response()->json(['success' => false, 'message' => 'Metode buka kunci dengan password login hanya untuk Finance & Accounting.'], 403);
+            }
             if (!Hash::check($validated['password'], $user->password)) {
                 return response()->json(['success' => false, 'message' => 'Password login salah.'], 401);
             }
@@ -197,9 +222,9 @@ class KomisiSalesController extends Controller
             ], 422);
         }
 
-        if (!in_array($user->jabatan, ['Finance & Accounting'])) {
+        if (!$this->canManageAccountingLock($user)) {
             throw ValidationException::withMessages([
-                'login_password' => 'Hanya user dengan jabatan Finance & Accounting yang dapat mengatur ini.',
+                'login_password' => 'Hanya user berwenang (Finance & Accounting) yang dapat mengatur ini.',
             ]);
         }
 

@@ -122,6 +122,24 @@
                     </li>
                 </ul>
 
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle d-flex align-items-center gap-1" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <img src="{{ asset('icon/file-excel.svg') }}" width="14px"> Export Data
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li>
+                            <a class="dropdown-item" href="{{ route('itsm.rekap-pembelian.export', ['type' => 'pribadi', 'year' => $selectedYear, 'month' => $selectedMonth]) }}">
+                                Operasional Pribadi
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" href="{{ route('itsm.rekap-pembelian.export', ['type' => 'divisi', 'year' => $selectedYear, 'month' => $selectedMonth]) }}">
+                                Elektronik Divisi ITSM
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+
                 {{-- Tombol Hide / Show Grafik --}}
                 <button class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1 ms-lg-2" type="button" data-bs-toggle="collapse" data-bs-target="#collapseChartSection" aria-expanded="true" aria-controls="collapseChartSection" id="btnToggleChart" title="Sembunyikan / Tampilkan Grafik">
                     <span id="textToggleChart">Sembunyikan Grafik</span>
@@ -356,7 +374,7 @@
     </div>
 
     {{-- Tab Navigation Utama --}}
-    <div class="mx-4 mb-3">
+    <div class="mx-4 mb-3 d-flex justify-content-start align-items-end gap-2 flex-wrap">
         <ul class="nav nav-tabs" id="rekapTabs" role="tablist">
             <li class="nav-item" role="presentation">
                 <button class="nav-link active fw-bold" id="pribadi-tab" data-bs-toggle="tab" data-bs-target="#pribadi-pane" type="button" role="tab" aria-controls="pribadi-pane" aria-selected="true">
@@ -678,7 +696,7 @@
 
     $(document).ready(function() {
         // Inisialisasi DataTable Operasional Pribadi
-        var tablePribadi = $('#tablePribadi').DataTable({
+        window.tablePribadi = $('#tablePribadi').DataTable({
             pageLength: 10,
             lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, "Semua"]],
             ordering: true,
@@ -707,7 +725,7 @@
         });
 
         // Inisialisasi DataTable Elektronik Divisi ITSM
-        var tableDivisi = $('#tableDivisi').DataTable({
+        window.tableDivisi = $('#tableDivisi').DataTable({
             pageLength: 10,
             lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, "Semua"]],
             ordering: true,
@@ -860,9 +878,7 @@
             });
         }
 
-        // ========================================================
         // 2. GRAFIK OPERASIONAL PRIBADI
-        // ========================================================
         const pribadiTopQtyLabels     = @json($pribadiTopQty->pluck('nama'));
         const pribadiTopQtyData       = @json($pribadiTopQty->pluck('qty'));
         const pribadiTopNominalLabels = @json($pribadiTopNominal->pluck('nama'));

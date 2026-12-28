@@ -23,14 +23,57 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class TunjanganController extends Controller
 {
-    protected $AbsensiKaryawanController;
+    protected $absensiController;
     protected $overtimeController;
 
-    public function __construct(AbsensiKaryawanController $AbsensiKaryawanController, OvertimeController $overtimeController)
+    public function __construct(AbsensiController $absensiController, OvertimeController $overtimeController)
     {
         $this->middleware('auth');
-        $this->AbsensiKaryawanController = $AbsensiKaryawanController;
+        $this->middleware('permission:View Tunjangan|Create Tunjangan|Managament Gaji|View HR', [
+            'only' => [
+                'indexGenerate',
+                'getTunjanganPendingApproval',
+                'getApprovalHistory',
+                'tunjanganExportPDF',
+                'tunjanganExportExcel',
+            ],
+        ]);
+        $this->middleware('permission:Create Tunjangan|Managament Gaji|View HR', [
+            'only' => [
+                'create',
+                'store',
+                'edit',
+                'update',
+                'penghitunganTunjangan',
+                'createManual',
+                'storeManual',
+                'storeManualTunjangan',
+            ],
+        ]);
+        $this->middleware('role:GM|Direktur Utama|Direktur', [
+            'only' => [
+                'approveTunjangan',
+                'rejectTunjangan',
+                'bulkApproveTunjangan',
+            ],
+        ]);
+        $this->absensiController = $absensiController;
         $this->overtimeController = $overtimeController;
+    }
+
+    private function authorizeKaryawanTunjangan($karyawanId): void
+    {
+        $user = auth()->user();
+        $canManage = $user !== null && (
+            $user->hasAnyPermission(['View Tunjangan', 'Create Tunjangan', 'Managament Gaji', 'View HR'])
+            || $user->hasAnyRole(['GM', 'HRD', 'Direktur Utama', 'Direktur', 'Koordinator Office'])
+        );
+
+        abort_unless(
+            $user !== null && ((int) $karyawanId === (int) $user->karyawan_id || $canManage),
+            403,
+            'Anda tidak diizinkan mengakses data tunjangan karyawan ini.'
+        );
     }
 
     public function index()
@@ -104,6 +147,8 @@ class TunjanganController extends Controller
 
     public function getTunjanganSaya($id, $month, $year)
     {
+        $this->authorizeKaryawanTunjangan($id);
+
         if ($month == 1) {
             $bulan = 12;
             $tahun = $year - 1;
@@ -146,6 +191,8 @@ class TunjanganController extends Controller
 
     public function ambilDataBPJS($id)
     {
+        $this->authorizeKaryawanTunjangan($id);
+
         $dataBPJS = PerhitunganTunjanganHR::where('karyawan_id', $id)->first();
         $dataPPH = Pph21Karyawan::where('karyawan_id', $id)->first();
 
@@ -431,6 +478,8 @@ class TunjanganController extends Controller
 
     public function getTunjanganSayaGenerate($id, $month, $year)
     {
+        $this->authorizeKaryawanTunjangan($id);
+
         $tunjangan = TunjanganKaryawan::where('id_karyawan', $id)
             ->where('bulan', $month)
             ->where('tahun', $year)
@@ -446,6 +495,8 @@ class TunjanganController extends Controller
 
     public function generateTunjanganPDF($id, $month, $year)
     {
+        $this->authorizeKaryawanTunjangan($id);
+
         if ($month == 1) {
             $bulan = 12;
             $tahun = $year - 1;
@@ -462,7 +513,7 @@ class TunjanganController extends Controller
 
         $totalTunjangan = 0;
         $totalPotongan = 0;
-        $dataluar = $this->AbsensiKaryawanController->jumlahAbsensi($id, $bulan, $tahun);
+        $dataluar = $this->absensiController->jumlahAbsensi($id, $bulan, $tahun);
 
         if ($dataluar instanceof \Illuminate\Http\JsonResponse) {
             $absensiData = $dataluar->getData();

@@ -41,12 +41,13 @@ class RKM extends Model
         'hide',
         'hide_materi',
         'hide_perusahaan',
-        'souvenir'
+        'souvenir',
+        'history_sales',
     ];
     protected $casts = [
         'tanggal_awal' => 'date',
         'tanggal_akhir' => 'date',
-        'souvenir' => 'boolean'
+        'souvenir' => 'boolean',
     ];
 
     public function perhitunganNetSales()
@@ -179,9 +180,14 @@ class RKM extends Model
         return $this->hasMany(PenilaianExam::class, 'id_rkm', 'id');
     }
 
-        public function dataExam()
+    public function dataExam()
     {
         return $this->hasOne(eksam::class, 'id_rkm', 'id');
+    }
+
+    public function dataExams()
+    {
+        return $this->hasMany(eksam::class, 'id_rkm', 'id');
     }
 
     protected static function booted(): void

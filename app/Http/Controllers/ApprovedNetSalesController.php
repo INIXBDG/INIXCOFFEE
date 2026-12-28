@@ -14,21 +14,53 @@ use Illuminate\Support\Facades\Notification;
 
 class ApprovedNetSalesController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('auth');
+    }
+
     public function approve(Request $request)
     {
-        try {
-            $id = $request->input('id_rkm');
-            $netSales = perhitunganNetSales::with('karyawan')->where('id_rkm', $id)->first();
+        $user = auth()->user();
+        $isSpvSales = $user !== null && $user->hasRole('SPV Sales');
+        $isGm = $user !== null && $user->hasRole('GM');
+        $isFinance = $user !== null && (
+            $user->hasRole('Finance & Accounting')
+            || $user->can('Update ApprovalPendapatan')
+        );
 
-            if (!$netSales) {
-                Log::warning("[PA] Data not found for RKM ID: $id");
-                Log::warning("[PA] Request data: " . $netSales);
-                return response()->json(['error' => 'Data tidak ditemukan.'], 404);
+        abort_unless(
+            $isSpvSales || $isGm || $isFinance,
+            403,
+            'Anda tidak memiliki izin untuk menyetujui atau menolak Payment Advance.'
+        );
+
+        $id = $request->input('id_rkm');
+        $netSales = perhitunganNetSales::with('karyawan')->where('id_rkm', $id)->first();
+
+        if (!$netSales) {
+            Log::warning("[PA] Data not found for RKM ID: $id");
+            return response()->json(['error' => 'Data tidak ditemukan.'], 404);
+        }
+
+        $keteranganInput = $request->input('keterangan');
+        $latestApproval = approvedNetSales::where('id_rkm', $netSales->id_rkm)
+            ->orderByDesc('created_at')
+            ->first();
+
+        if (empty($keteranganInput)) {
+            if (!$latestApproval) {
+                abort_unless($isSpvSales, 403, 'Persetujuan tahap 1 hanya dapat dilakukan oleh SPV Sales.');
+            } elseif ($latestApproval->level_status === '1') {
+                abort_unless($isGm, 403, 'Persetujuan tahap 2 hanya dapat dilakukan oleh General Manager.');
+            } elseif (in_array($latestApproval->level_status, ['2', '3'], true)) {
+                abort_unless($isFinance, 403, 'Persetujuan tahap Finance hanya dapat dilakukan oleh Finance & Accounting.');
             }
+        }
 
-            $FA = auth()->user()->jabatan;
-
-            if ($FA === 'Finance & Accounting') {
+        try {
+            $statusTracking = null;
+            if ($isFinance) {
                 $statusTracking = $request->input('status_tracking');
 
                 if (!empty($statusTracking)) {
@@ -37,7 +69,7 @@ class ApprovedNetSalesController extends Controller
                         $tracking->tracking = $statusTracking;
                         $tracking->save();
                     }
-                } else {
+                } elseif (empty($keteranganInput)) {
                     return back()->with(['success' => false, 'error' => 'Pilih status tracking terlebih dahulu.']);
                 }
             }
@@ -53,7 +85,6 @@ class ApprovedNetSalesController extends Controller
 
             $url = route('paymantAdvance.index');
             $path = request()->path();
-            $keteranganInput = $request->input('keterangan');
 
             if (!empty($keteranganInput)) {
                 approvedNetSales::create([
@@ -75,10 +106,6 @@ class ApprovedNetSalesController extends Controller
 
                 return response()->json(['success' => true, 'message' => 'Pengajuan ditolak dan notifikasi dikirim.']);
             }
-
-            $latestApproval = approvedNetSales::where('id_rkm', $netSales->id_rkm)
-                ->orderByDesc('created_at')
-                ->first();
 
             $newApproval = new approvedNetSales();
             $newApproval->id_rkm = $netSales->id_rkm;
@@ -175,7 +202,7 @@ class ApprovedNetSalesController extends Controller
             return response()->json(['success' => true, 'message' => 'Pengajuan berhasil disetujui dan notifikasi dikirim.']);
         } catch (\Exception $e) {
             Log::error('Error approve Payment Advanced: ' . $e->getMessage());
-            return response()->json(['error' => 'Terjadi kesalahan sistem. ' . $e->getMessage()], 500);
+            return response()->json(['error' => 'Terjadi kesalahan sistem saat memproses persetujuan.'], 500);
         }
     }
 }

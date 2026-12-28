@@ -37,6 +37,8 @@ Route::post('/tickets', [TicketController::class, 'store'])->name('tickets.store
 Route::get('/tickets/create', [TicketController::class, 'create'])->name('tickets.create');
 Route::get('/tickets/rekap', [TicketController::class, 'rekap'])->name('tickets.rekap');
 Route::get('/tickets/rekap/data', [TicketController::class, 'rekapData'])->name('tickets.rekap.data');
+Route::get('/tickets/telegram-receivers', [TicketController::class, 'telegramReceivers'])->name('tickets.telegram-receivers.index');
+Route::put('/tickets/telegram-receivers/{karyawan}', [TicketController::class, 'updateTelegramReceiver'])->name('tickets.telegram-receivers.update');
 Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->name('tickets.show');
 Route::post('/tickets/{ticket}/accept', [TicketController::class, 'accept'])->name('tickets.accept');
 Route::post('/tickets/{ticket}/finish', [TicketController::class, 'finish'])->name('tickets.finish');

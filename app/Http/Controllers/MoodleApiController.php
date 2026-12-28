@@ -2,46 +2,79 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 use Exception;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class MoodleApiController extends Controller
 {
+    /**
+     * Mengambil data grades sharing knowledge langsung dari Moodle API
+     * agar dapat dipanggil baik oleh endpoint HTTP maupun service internal tanpa loopback.
+     */
+    public function fetchGradesSharingKnowledgeData(): array
+    {
+        $apiUrl = (string) config('services.moodle.api_url', '');
+        $apiUsername = (string) config('services.moodle.api_username', '');
+        $apiPassword = (string) config('services.moodle.api_password', '');
+
+        if ($apiUrl === '') {
+            return [
+                'ok' => false,
+                'status' => 500,
+                'message' => 'Konfigurasi Moodle API belum lengkap.',
+                'data' => null,
+            ];
+        }
+
+        $response = Http::withBasicAuth($apiUsername, $apiPassword)
+            ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(15)
+            ->get($apiUrl);
+
+        if ($response->successful()) {
+            return [
+                'ok' => true,
+                'status' => 200,
+                'data' => $response->json(),
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'status' => $response->status(),
+            'message' => 'API Request Failed',
+            'data' => null,
+        ];
+    }
+
     public function fetchGradesSharingKnowledge()
     {
         try {
-            // Ekstraksi Konfigurasi Moodle API (aman untuk config:cache)
-            $apiUrl = config('services.moodle.api_url');
-            $apiUsername = config('services.moodle.api_username');
-            $apiPassword = config('services.moodle.api_password');
+            $result = $this->fetchGradesSharingKnowledgeData();
 
-            // Eksekusi Permintaan HTTP GET dengan Basic Authentication
-            $response = Http::withBasicAuth($apiUsername, $apiPassword)
-                ->timeout(15)
-                ->get($apiUrl);
-
-            // Validasi Status Kode Respons HTTP (200-299)
-            if ($response->successful()) {
+            if ($result['ok']) {
                 return response()->json([
                     'status' => 'success',
                     'source' => 'laravel_client',
-                    'data' => $response->json()
+                    'data' => $result['data'],
                 ], 200);
             }
 
-            // Pengembalian Respons Gagal dari API Eksternal
             return response()->json([
                 'status' => 'error',
-                'message' => 'API Request Failed',
-                'status_code' => $response->status()
-            ], $response->status());
-
+                'message' => $result['message'],
+                'status_code' => $result['status'],
+            ], $result['status'] ?: 502);
         } catch (Exception $e) {
-            // Pengembalian Respons Kesalahan Internal Laravel
+            Log::error('MoodleApiController@fetchGradesSharingKnowledge error', [
+                'message' => $e->getMessage(),
+            ]);
+
             return response()->json([
                 'status' => 'error',
-                'message' => 'Internal Server Error: ' . $e->getMessage()
+                'message' => 'Internal Server Error',
             ], 500);
         }
     }

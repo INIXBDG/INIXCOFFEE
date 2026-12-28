@@ -62,7 +62,7 @@
                                         <p>:</p>
                                     </div>
                                     <div class="col-md-7 col-sm-7 col-xs-7">
-                                        <p>{{ $post->karyawan->nama_lengkap }}</p>
+                                        <p>{{ $post->karyawan?->nama_lengkap ?? '-' }}</p>
                                     </div>
                                 </div>
                                 <div class="row">
@@ -148,14 +148,13 @@
                                                 <th scope="col">List Materi</th>
                                             </thead>
                                             <tbody>
-                                                <tr>
-                                                    @foreach ($peserta as $pesertas )
-                                                    <th scope="row">{{ $loop->iteration }}</th>
-                                                    <td>{{ $pesertas->nama }}</td>
-                                                    <td>{{ $pesertas->email }}</td>
-                                                    <td><a href="#" class="btn click-primary my-2 list-materi-btn" data-id="{{ $pesertas->id }}" data-name="{{ $pesertas->nama }}">List Materi</a></td>
-                                                    {{-- <td><a href="#" class="btn click-primary my-2">List Materi</a></td> --}}
-                                                </tr>
+                                                @foreach ($peserta as $pesertas)
+                                                    <tr>
+                                                        <th scope="row">{{ $loop->iteration }}</th>
+                                                        <td>{{ $pesertas->nama }}</td>
+                                                        <td>{{ $pesertas->email }}</td>
+                                                        <td><a href="#" class="btn click-primary my-2 list-materi-btn" data-id="{{ $pesertas->id }}" data-name="{{ $pesertas->nama }}">List Materi</a></td>
+                                                    </tr>
                                                 @endforeach
                                             </tbody>
                                         </table>

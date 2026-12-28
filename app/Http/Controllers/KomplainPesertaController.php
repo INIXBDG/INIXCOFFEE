@@ -138,15 +138,22 @@ class KomplainPesertaController extends Controller
 
     public function dataNilaiPenilaian($id)
     {
-        $feedback = Nilaifeedback::findOrFail($id);
+        $feedback = Nilaifeedback::with('rkm')->findOrFail($id);
+        $pelayananValues = [
+            $feedback->P1, $feedback->P2, $feedback->P3, $feedback->P4,
+            $feedback->P5, $feedback->P6, $feedback->P7,
+        ];
+        if (Nilaifeedback::supportsP8($feedback->rkm)) {
+            $pelayananValues[] = $feedback->P8;
+        }
 
         return response()->json([
-            'materi' => round(($feedback->M1 + $feedback->M2 + $feedback->M3 + $feedback->M4) / 4, 1),
-            'pelayanan' => round(($feedback->P1 + $feedback->P2 + $feedback->P3 + $feedback->P4 + $feedback->P5 + $feedback->P6 + $feedback->P7) / 7, 1),
-            'fasilitas' => round(($feedback->F1 + $feedback->F2 + $feedback->F3 + $feedback->F4 + $feedback->F5) / 5, 1),
-            'instruktur' => round(($feedback->I1 + $feedback->I2 + $feedback->I3 + $feedback->I4 + $feedback->I5 + $feedback->I6 + $feedback->I7 + $feedback->I8) / 8, 1),
-            'instruktur2' => round(($feedback->I1b + $feedback->I2b + $feedback->I3b + $feedback->I4b + $feedback->I5b + $feedback->I6b + $feedback->I7b + $feedback->I8b) / 8, 1),
-            'asisten' => round(($feedback->I1as + $feedback->I2as + $feedback->I3as + $feedback->I4as + $feedback->I5as + $feedback->I6as + $feedback->I7as + $feedback->I8as) / 8, 1),
+            'materi' => Nilaifeedback::averageNumeric([$feedback->M1, $feedback->M2, $feedback->M3, $feedback->M4]),
+            'pelayanan' => Nilaifeedback::averageNumeric($pelayananValues),
+            'fasilitas' => Nilaifeedback::averageNumeric([$feedback->F1, $feedback->F2, $feedback->F3, $feedback->F4, $feedback->F5]),
+            'instruktur' => Nilaifeedback::averageNumeric([$feedback->I1, $feedback->I2, $feedback->I3, $feedback->I4, $feedback->I5, $feedback->I6, $feedback->I7, $feedback->I8]),
+            'instruktur2' => Nilaifeedback::averageNumeric([$feedback->I1b, $feedback->I2b, $feedback->I3b, $feedback->I4b, $feedback->I5b, $feedback->I6b, $feedback->I7b, $feedback->I8b]),
+            'asisten' => Nilaifeedback::averageNumeric([$feedback->I1as, $feedback->I2as, $feedback->I3as, $feedback->I4as, $feedback->I5as, $feedback->I6as, $feedback->I7as, $feedback->I8as]),
             'umum1' => $feedback->U1,
             'umum2' => $feedback->U2,
         ]);

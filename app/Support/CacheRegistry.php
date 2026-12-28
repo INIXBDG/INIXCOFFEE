@@ -14,6 +14,8 @@ class CacheRegistry
     public const OUTSTANDING_VERSION_KEY = 'ver:outstanding';
     public const RKM_VERSION_KEY = 'ver:rkm';
     public const MATERI_VERSION_KEY = 'ver:materi';
+    public const SOUVENIR_VERSION_KEY = 'ver:souvenir';
+    public const FEEDBACK_MASTER_KEY = 'master:feedback:grouped';
 
     public static function version(string $versionKey): int
     {
@@ -67,6 +69,21 @@ class CacheRegistry
     public static function bumpMateriVersion(): int
     {
         return self::bumpVersion(self::MATERI_VERSION_KEY);
+    }
+
+    public static function souvenirKey(string $suffix): string
+    {
+        return sprintf('souvenir:v%d:%s', self::version(self::SOUVENIR_VERSION_KEY), $suffix);
+    }
+
+    public static function bumpSouvenirVersion(): int
+    {
+        return self::bumpVersion(self::SOUVENIR_VERSION_KEY);
+    }
+
+    public static function rememberSouvenir(string $suffix, int $ttlSeconds, callable $callback)
+    {
+        return Cache::remember(self::souvenirKey($suffix), now()->addSeconds($ttlSeconds), $callback);
     }
 
     public static function unreadNotifCountKey(int|string $userId): string

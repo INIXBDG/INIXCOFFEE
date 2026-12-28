@@ -24,7 +24,8 @@
                                 <option disabled>Pilih Tahun</option>
                                 @php
                                 $tahun_sekarang = now()->year;
-                                for ($tahun = 2020; $tahun <= $tahun_sekarang + 2; $tahun++) {
+                                $tahun_mulai = $rekapStartYear ?? (int) config('pengajuan_cuti.rekap.start_year', 2020);
+                                for ($tahun = $tahun_mulai; $tahun <= $tahun_sekarang + 2; $tahun++) {
                                     $selected = $tahun == $tahun_sekarang ? 'selected' : '';
                                     echo "<option value=\"$tahun\" $selected>$tahun</option>";
                                 }
@@ -48,7 +49,7 @@
                         </div>
                         <div class="col-md-4 mx-1">
                             <button type="button" onclick="getDataFeedbacks()" class="btn click-primary" style="margin-top: 37px">Cari Data</button>
-                            <a href="{{ route('pengajuancutiexport', [$tahun_sekarang, $bulan_sekarang]) }}" id="export-link" target="_blank" class="btn click-primary" style="margin-top: 37px">Export to Excel</a>
+                            <a href="{{ route('pengajuancutiexport', [$bulan_sekarang, $tahun_sekarang]) }}" id="export-link" target="_blank" class="btn click-primary" style="margin-top: 37px">Export to Excel</a>
                         </div>
                     </div>
                 </div>
@@ -209,7 +210,18 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/gh/ashl1/datatables-rowsgroup@fbd569b8768155c7a9a62568e66a64115887d7d0/dataTables.rowsGroup.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/moment.js/2.17.1/moment-with-locales.min.js"></script>
+@php
+    $rekapApprovalStatuses = $approvalStatuses ?? [
+        'pending' => \App\Models\pengajuancuti::STATUS_PENDING,
+        'approved' => \App\Models\pengajuancuti::STATUS_APPROVED,
+        'rejected' => \App\Models\pengajuancuti::STATUS_REJECTED,
+    ];
+    $rekapStatusLabels = $statusBadgeLabels ?? \App\Models\pengajuancuti::STATUS_BADGE_LABELS;
+@endphp
 <script>
+    const rekapApprovalStatuses = @json($rekapApprovalStatuses);
+    const rekapStatusLabels = @json($rekapStatusLabels);
+
     $(document).ready(function() {
             getDataFeedbacks()
             $('#tahun, #bulan').on('change', function() {
@@ -244,13 +256,16 @@
                 {
                     "data": null,
                     "render": function(data) {
-                        if (data.approval_manager == '0') {
-                            return '<span class="badge bg-warning" style="color:black;"> Menunggu Persetujuan Manager Divisi </span>';
-                        } else if (data.approval_manager == '1') {
-                            return '<span class="badge bg-success"> Disetujui </span>';
-                        } else if (data.approval_manager == '2') {
-                            return '<span class="badge bg-danger"> Ditolak </span>';
+                        const status = String(data.approval_manager ?? '');
+                        const label = rekapStatusLabels[status] || '-';
+                        if (status === rekapApprovalStatuses.pending) {
+                            return '<span class="badge bg-warning" style="color:black;"> ' + label + ' </span>';
+                        } else if (status === rekapApprovalStatuses.approved) {
+                            return '<span class="badge bg-success"> ' + label + ' </span>';
+                        } else if (status === rekapApprovalStatuses.rejected) {
+                            return '<span class="badge bg-danger"> ' + label + ' </span>';
                         }
+                        return '<span class="badge bg-secondary"> ' + label + ' </span>';
                     },
                 },
                 {   "data": null,

@@ -6,12 +6,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 class ForumSSOController extends Controller
 {    
-    protected $AbsensiKaryawanController;
+    protected $absensiController;
 
-    public function __construct(AbsensiKaryawanController $AbsensiKaryawanController)
+    public function __construct(AbsensiController $absensiController)
     {
         $this->middleware('auth');
-        $this->AbsensiKaryawanController = $AbsensiKaryawanController;
+        $this->absensiController = $absensiController;
     }
     public function redirect()
     {
@@ -35,7 +35,7 @@ class ForumSSOController extends Controller
         ), '=');
         $signature = hash_hmac('sha256', $payload, config('services.forumium.secret'));
 
-        $response = $this->AbsensiKaryawanController->cekip();
+        $response = $this->absensiController->cekip();
 		// Mengambil data asli dari objek JsonResponse
 		$cekipData = $response->getData(); 
 		$cekip = $cekipData->success; // Mengambil value dari key 'success'

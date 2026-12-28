@@ -279,32 +279,46 @@
                 materiSelector: '.pertanyaan-materi',
                 pointSelector: '.point-materi',
                 dataKey: 'Hasil cetakan materi',
-                inputName: 'M4'
+                inputName: 'M4',
+                checkOnHide: true
             },
             {
                 materiSelector: '.pertanyaan-pelayanan',
                 pointSelector: '.point-pelayanan',
                 dataKey: 'Kualitas makanan dan minuman',
-                inputName: 'P7'
+                inputName: 'P7',
+                checkOnHide: true
+            },
+            {
+                materiSelector: '.pertanyaan-pelayanan',
+                pointSelector: '.point-pelayanan',
+                dataKey: 'Layanan Antar Jemput Peserta',
+                inputName: 'P8',
+                requireEventKelas: true,
+                checkOnHide: false
             }
         ];
 
         // Function untuk hide pertanyaan dan set default value
-        function toggleQuestions(isOffline) {
+        function toggleQuestions(isOffline, isEventKelas) {
             controlledQuestions.forEach(q => {
 
                 const materi = $(`${q.materiSelector}[data-key="${q.dataKey}"]`);
                 const point = $(`${q.pointSelector}[data-key="${q.dataKey}"]`);
                 const input = $(`input[name="${q.inputName}"]`);
 
-                if (isOffline) {
+                const shouldShow = q.requireEventKelas
+                    ? (isOffline && isEventKelas)
+                    : isOffline;
+
+                if (shouldShow) {
                     materi.show();
                     point.show();
                     input.prop('checked', false);
                 } else {
                     materi.hide();
                     point.hide();
-                    input.prop('checked', true);
+                    input.prop('checked', Boolean(q.checkOnHide));
                 }
 
             });
@@ -365,11 +379,9 @@
                         }
 
                         // Panggil function hide pertanyaan
-                        if (data.rkm.metode_kelas === "Offline") {
-                            toggleQuestions(true);
-                        } else {
-                            toggleQuestions(false);
-                        }
+                        var isOffline = String(data.rkm.metode_kelas || '').trim().toLowerCase() === 'offline';
+                        var isEventKelas = String(data.rkm.event || '').trim().toLowerCase() === 'kelas';
+                        toggleQuestions(isOffline, isEventKelas);
                     }
                 });
             } else {

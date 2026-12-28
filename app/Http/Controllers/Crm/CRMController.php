@@ -33,18 +33,40 @@ class CRMController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
-        $this->middleware('permission:Dashboard CRM', ['only' => ['index']]);
+        $this->middleware('permission:Dashboard CRM|Fitur CRM', [
+            'only' => [
+                'index',
+                'chartRKM',
+                'chartPerusahaan',
+                'chartClosed',
+                'detailAktivitasApi',
+                'apiProspekMingguan',
+                'apiIncompletePA',
+                'apiPivotStatus',
+                'apiTotalWinLost',
+                'apiTargetAktivitas',
+            ],
+        ]);
+        $this->middleware('permission:View CRM Checklist RKM|Dashboard CRM', ['only' => ['updateChecklist']]);
+        $this->middleware('permission:View PickupDriver|Store PickupDriver|Fitur CRM', ['only' => ['indexKoordinasi', 'createKoordinasi']]);
+    }
+
+    private function isSalesOnly(User $user): bool
+    {
+        return $user->hasRole('Sales') && !$user->hasAnyRole([
+            'Adm Sales',
+            'SPV Sales',
+            'GM',
+            'Direktur Utama',
+            'Direktur',
+            'Finance & Accounting',
+            'HRD',
+            'Super Admin',
+        ]);
     }
 
     public function index(Request $request)
     {
-        $user = Auth::user();
-        $allowedUser = ['Adm Sales', 'SPV Sales', 'HRD', 'Finance & Accounting', 'GM', 'Sales', 'Direktur Utama', 'Direktur', 'Programmer'];
-
-        if (!in_array($user->jabatan, $allowedUser)) {
-            abort(403, 'Anda tidak memiliki akses ke halaman ini.');
-        }
-
         $today = Carbon::now()->locale('id');
         $today->settings(['formatFunction' => 'translatedFormat']);
 
@@ -218,32 +240,34 @@ class CRMController extends Controller
 
     public function updateChecklist(Request $request)
     {
-        $checklist = checklistRKM::updateOrCreate(
-            ['id_rkm' => $request->rkm_id],
-            [
-                'registrasi_form' => DB::raw('registrasi_form'), // Pertahankan nilai lama jika ada
-                'surat_kontrak' => DB::raw('surat_kontrak'),
-                'PA' => DB::raw('PA'),
-                'PO' => DB::raw('PO'),
-                $request->field => (bool) $request->value,
-            ]
-        );
+        $validated = $request->validate([
+            'rkm_id' => ['required', 'integer', 'exists:r_k_m_s,id'],
+            'field'  => ['required', 'string', 'in:registrasi_form,surat_kontrak,PA,PO'],
+            'value'  => ['required', 'boolean'],
+        ]);
+
+        $checklist = checklistRKM::firstOrNew(['id_rkm' => $validated['rkm_id']]);
+        $checklist->{$validated['field']} = (bool) $validated['value'];
+        $checklist->save();
 
         return response()->json([
             'success' => true,
-            'updated_field' => $request->field,
-            'value' => (bool) $request->value,
+            'updated_field' => $validated['field'],
+            'value' => (bool) $validated['value'],
         ]);
     }
 
     public function detailAktivitasApi(Request $request)
     {
+        $user = Auth::user();
+        $idSales = $this->isSalesOnly($user) ? $user->id_sales : $request->id_sales;
+
         $query = Aktivitas::select(
                 'id', 'aktivitas', 'waktu_aktivitas', 'id_contact', 'id_peserta',
                 'id_peluang', 'deskripsi', 'harga', 'pax', 'total', 'foto_lokasi', 'latitude', 'longitude'
             )
             ->with(['contact.perusahaan', 'peserta', 'perusahaanLangsung'])
-            ->where('id_sales', $request->id_sales);
+            ->where('id_sales', $idSales);
 
         $label = $request->aktivitas;
         $tipeArray = [$label];
@@ -297,7 +321,8 @@ class CRMController extends Controller
 
     public function chartClosed(Request $request)
     {
-        $id_sales = $request->id_sales;
+        $user = Auth::user();
+        $id_sales = $this->isSalesOnly($user) ? $user->id_sales : $request->id_sales;
         $triwulan = $request->triwulan;
         $tahun = $request->tahun ?? now()->year;
         $status = $request->status ?? 'win';

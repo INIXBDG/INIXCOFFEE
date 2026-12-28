@@ -356,7 +356,7 @@
                     <div class="mb-3">
                         <label class="form-label fw-medium">File Excel</label>
                         <input type="file" name="file" id="import-file" class="form-control"
-                            accept=".xlsx,.xls,.csv" required>
+                            accept=".xlsx,.xls" required>
                     </div>
                     <div class="mb-0">
                         <label class="form-label fw-medium">Tipe Tagihan</label>

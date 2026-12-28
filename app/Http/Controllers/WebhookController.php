@@ -61,8 +61,15 @@ class WebhookController extends Controller
                     $responseMessage = "Tiket `{$ticketId}` sudah diproses oleh {$ticket->pic}.";
                     break;
                 }
-                $ticketController->accept($ticket, $pic);
-                $responseMessage = "✅ Tiket `{$ticketId}` telah diterima dan ditangani oleh *{$pic->nama}*.";
+                $picName = $pic->nama_lengkap ?? $pic->nama ?? 'WhatsApp';
+                $fakeRequest = new Request([
+                    'pic'              => $picName,
+                    'tanggal_response' => now()->format('Y-m-d'),
+                    'jam_response'     => now()->format('H:i:s'),
+                    'from_internal'    => true,
+                ]);
+                $ticketController->accept($fakeRequest, $ticket);
+                $responseMessage = "✅ Tiket `{$ticketId}` telah diterima dan ditangani oleh *{$picName}*.";
                 break;
 
             case 'selesai':

@@ -199,11 +199,26 @@
 <script type="text/javascript" src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
 <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css">
 <script>
+    // Template URL export, placeholder diganti sesuai filter tahun & bulan
+    var exportUrlTemplate = "{{ route('overtime.exportExcel', ['__TAHUN__', '__BULAN__']) }}";
+
+    // Update href tombol Export sesuai nilai dropdown tahun & bulan
+    function updateExportLink() {
+        var tahun = $('#tahun').val();
+        var bulan = $('#bulan').val();
+        var url = exportUrlTemplate
+            .replace('__TAHUN__', tahun)
+            .replace('__BULAN__', bulan);
+        $('#export-link').attr('href', url);
+    }
+
     $(document).ready(function(){
         var year = $('#tahun').val();
         var month = $('#bulan').val();
         // console.log(year, month);
         fetchTable();
+        updateExportLink(); // set awal
+        $('#tahun, #bulan').on('change', updateExportLink); // ikut berubah saat dropdown diganti
         // $('#formHitungLembur').on('submit', function(e) {
         //     submitReaction();
         // });
@@ -236,6 +251,7 @@
             var month = $('#bulan').val();
             console.log(year, month);
             if (year && month) {
+                updateExportLink(); // pastikan link export sinkron dengan filter
                 $('#loadingModal').modal('show'); // Tampilkan modal sebelum memulai pemanggilan Ajax
                 fetchTable(year, month); // Panggil fungsi fetchTable dengan tahun dan bulan yang dipilih
             } else {
@@ -463,6 +479,7 @@
                                 <th rowspan='2'>Tanggal</th>
                                 <th rowspan='2'>Hari Biasa dan Libur</th>
                                 <th rowspan='2'>Keperluan</th>
+                                <th rowspan='2'>Keterangan</th>
                                 <th colspan='2'>Waktu Lembur</th>
                                 <th colspan='2'>Absen Lembur</th>
                                 <th rowspan='2'>Jumlah Jam Lembur</th>
@@ -521,6 +538,7 @@
                                     <td>${moment(item.tanggal_lembur).format('DD/MM/YYYY')}</td>
                                     <td>Hari ${item.waktu_lembur}</td>
                                     <td>${item.uraian_tugas}</td>
+                                    <td>${item.keterangan || '-'}</td>
                                     <td>${item.jam_mulai || '-'}</td>
                                     <td>${item.jam_selesai || '-'}</td>
                                     <td>${item.foto_masuk ? `<img src="/storage/${item.foto_masuk}" width="80" height="80" />` : '-'}</td>
@@ -542,7 +560,7 @@
                         var tfoot = $('<tfoot>');
                         tfoot.append(`
                              <tr>
-                                <td colspan="8" class='text-right'><strong>Total Jam Lembur</strong></td>
+                                <td colspan="9" class='text-right'><strong>Total Jam Lembur</strong></td>
                                 <td>${totalJamLembur.toFixed(2)} Jam</td>
                                 <td><strong>Total Claim</strong></td>
                                 <td colspan="2">${totalNilaiLembur.toFixed(2)}</td>
@@ -596,6 +614,7 @@
                                 <th rowspan='2'>Tanggal</th>
                                 <th rowspan='2'>Hari Biasa dan Libur</th>
                                 <th rowspan='2'>Keperluan</th>
+                                <th rowspan='2'>Keterangan</th>
                                 <th colspan='2'>Waktu Lembur</th>
                                 <th colspan='2'>Absen Lembur</th>
                                 <th rowspan='2'>Jumlah Jam Lembur</th>
@@ -632,6 +651,7 @@
                                     <td>${moment(item.tanggal_lembur).format('DD/MM/YYYY')}</td>
                                     <td>Hari ${item.waktu_lembur}</td>
                                     <td>${item.uraian_tugas}</td>
+                                    <td>${item.keterangan || '-'}</td>
                                     <td>${item.jam_mulai || '-'}</td>
                                     <td>${item.jam_selesai || '-'}</td>
                                     <td>${item.foto_masuk ? `<img src="/storage/${item.foto_masuk}" width="80" height="80" />` : '-'}</td>
@@ -651,7 +671,7 @@
                         var tfoot = $('<tfoot>');
                         tfoot.append(`
                             <tr>
-                                <td colspan="6" class='text-right'><strong>Total Jam Lembur</strong></td>
+                                <td colspan="9" class='text-right'><strong>Total Jam Lembur</strong></td>
                                 <td>${totalJamLembur.toFixed(2)} Jam</td>
                                 <td><strong>Total Claim</strong></td>
                                 <td colspan="2">${totalNilaiLembur.toFixed(2)}</td>

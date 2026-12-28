@@ -47,7 +47,7 @@ class RegistryFeature extends Model
 
     public function ticket()
     {
-        return $this->belongsTo(Tickets::class, 'ticket_id');
+        return $this->belongsTo(Tickets::class, 'ticket_id', 'ticket_id');
     }
 
     public function dailyActivity()

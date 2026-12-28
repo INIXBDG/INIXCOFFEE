@@ -12,6 +12,7 @@ class IncomeStatementController extends Controller
     public function __construct()
     {
         $this->middleware('auth');
+        $this->middleware('permission:View Income Statement|View ApprovalPendapatan|Update ApprovalPendapatan');
     }
 
     public function index(Request $request)

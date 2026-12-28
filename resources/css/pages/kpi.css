@@ -77,6 +77,13 @@ body {
     min-height: calc(100vh - 120px);
 }
 
+#detailTargetModal #bodyContentDetailTarget > .modal-body {
+    max-height: none !important;
+    height: auto !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+}
+
 .content-wrapper .container.content-wrapper > .row,
 .content-wrapper .container.content-wrapper > .card,
 .content-wrapper .container.content-wrapper > div:not(.footer):not(footer) {

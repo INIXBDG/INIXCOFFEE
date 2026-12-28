@@ -74,8 +74,21 @@ class InvoiceRKMController extends Controller
 
     public function __construct()
     {
-        $this->middleware('permission:View Invoice', ['only' => ['index']]);
         $this->middleware('auth');
+        $this->middleware('permission:View Invoice|Invoice RKM');
+        $this->middleware('permission:Invoice RKM', [
+            'only' => [
+                'create',
+                'createKwitansi',
+                'store',
+                'bulkStore',
+                'storeKwitansi',
+                'edit',
+                'update',
+                'destroy',
+                'updateNumber',
+            ],
+        ]);
     }
     public function index(): View
     {

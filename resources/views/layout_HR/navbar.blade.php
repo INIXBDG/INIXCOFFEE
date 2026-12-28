@@ -66,10 +66,10 @@
                         <div class="dropdown-divider my-1"></div>
                     </li>
                     <li>
-                        <a class="dropdown-item text-danger fw-medium" href="#" id="logoutButton">
+                        <button type="submit" form="logout-form" class="dropdown-item text-danger fw-medium" id="logoutButton">
                             <i class="iconify bx bx-log-out me-2" data-icon="bx:log-out"></i>
                             <span>Logout</span>
-                        </a>
+                        </button>
                     </li>
                 </ul>
             </li>
