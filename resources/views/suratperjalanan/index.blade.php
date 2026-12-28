@@ -436,7 +436,7 @@
                     }
 
                     // ===== HRD =====
-                    else if (userRole == 'HRD') {
+                    else if (userRole === 'HRD' || userRole === 'Finance & Accounting') {
                         actions += '<div class="dropdown"><button class="btn dropdown-toggle" type="button" data-bs-toggle="dropdown">Actions</button><div class="dropdown-menu">';
                         actions += uploadBuktiActions;
 
