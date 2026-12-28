@@ -3,14 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\PengajuanBarang;
-use App\Models\karyawan;
 use Illuminate\Http\Request;
-use Carbon\Carbon;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class RekapPembelianItsmController extends Controller
@@ -34,9 +32,9 @@ class RekapPembelianItsmController extends Controller
         $username = strtolower($user->username ?? $user->name ?? '');
 
         $isKoordinatorItsm = (
-            $jabatan === 'Koordinator ITSM' ||
-            $username === 'ardhan' ||
-            (method_exists($user, 'hasRole') && $user->hasRole('Koordinator ITSM'))
+            $jabatan === 'Koordinator ITSM'
+            || $username === 'ardhan'
+            || (method_exists($user, 'hasRole') && $user->hasRole('Koordinator ITSM'))
         );
 
         if (!$isKoordinatorItsm) {
@@ -76,7 +74,7 @@ class RekapPembelianItsmController extends Controller
         // Helper filter bulan
         $applyMonthFilter = function ($query) use ($selectedMonth) {
             if ($selectedMonth !== 'Semua' && is_numeric($selectedMonth)) {
-                $query->whereMonth('created_at', (int)$selectedMonth);
+                $query->whereMonth('created_at', (int) $selectedMonth);
             }
         };
 
@@ -118,6 +116,7 @@ class RekapPembelianItsmController extends Controller
             $item->total_nominal = $item->detail->sum(function ($d) {
                 $qty = (float) ($d->qty ?? 0);
                 $harga = (float) ($d->harga ?? 0);
+
                 return $qty * $harga;
             });
             $item->total_item = $item->detail->sum(function ($d) {
@@ -131,6 +130,7 @@ class RekapPembelianItsmController extends Controller
             $item->total_nominal = $item->detail->sum(function ($d) {
                 $qty = (float) ($d->qty ?? 0);
                 $harga = (float) ($d->harga ?? 0);
+
                 return $qty * $harga;
             });
             $item->total_item = $item->detail->sum(function ($d) {
@@ -142,13 +142,13 @@ class RekapPembelianItsmController extends Controller
 
         // Summary metrics
         $totalPribadiNominal = $pengajuanPribadi->sum('total_nominal');
-        $totalPribadiCount   = $pengajuanPribadi->count();
+        $totalPribadiCount = $pengajuanPribadi->count();
 
-        $totalDivisiNominal  = $pengajuanDivisi->sum('total_nominal');
-        $totalDivisiCount    = $pengajuanDivisi->count();
+        $totalDivisiNominal = $pengajuanDivisi->sum('total_nominal');
+        $totalDivisiCount = $pengajuanDivisi->count();
 
-        $grandTotalNominal   = $totalPribadiNominal + $totalDivisiNominal;
-        $grandTotalCount     = $totalPribadiCount + $totalDivisiCount;
+        $grandTotalNominal = $totalPribadiNominal + $totalDivisiNominal;
+        $grandTotalCount = $totalPribadiCount + $totalDivisiCount;
 
         // ========================================================
         // AGREGASI DATA UNTUK GRAFIK ANALITIK
@@ -162,12 +162,12 @@ class RekapPembelianItsmController extends Controller
         foreach ($pengajuanPribadi as $p) {
             $st = $p->status_tracking ?: 'Menunggu Approval';
             $pribadiStatusCounts[$st] = ($pribadiStatusCounts[$st] ?? 0) + 1;
-            $m = $p->created_at ? (int)$p->created_at->format('n') - 1 : 0;
+            $m = $p->created_at ? (int) $p->created_at->format('n') - 1 : 0;
             $m = max(0, min(11, $m));
 
             foreach ($p->detail as $d) {
-                $qty = (float)($d->qty ?? 0);
-                $harga = (float)($d->harga ?? 0);
+                $qty = (float) ($d->qty ?? 0);
+                $harga = (float) ($d->harga ?? 0);
                 $subtotal = $qty * $harga;
                 $name = trim($d->nama_barang);
                 if (!empty($name)) {
@@ -181,16 +181,16 @@ class RekapPembelianItsmController extends Controller
             }
         }
 
-        $pribadiTopQty = $pribadiDetails->groupBy(fn($i) => strtolower($i['nama']))->map(fn($g) => [
+        $pribadiTopQty = $pribadiDetails->groupBy(fn ($i) => strtolower($i['nama']))->map(fn ($g) => [
             'nama' => $g->first()['nama'],
             'qty' => $g->sum('qty'),
-            'nominal' => $g->sum('subtotal')
+            'nominal' => $g->sum('subtotal'),
         ])->sortByDesc('qty')->take(5)->values();
 
-        $pribadiTopNominal = $pribadiDetails->groupBy(fn($i) => strtolower($i['nama']))->map(fn($g) => [
+        $pribadiTopNominal = $pribadiDetails->groupBy(fn ($i) => strtolower($i['nama']))->map(fn ($g) => [
             'nama' => $g->first()['nama'],
             'nominal' => $g->sum('subtotal'),
-            'qty' => $g->sum('qty')
+            'qty' => $g->sum('qty'),
         ])->sortByDesc('nominal')->take(5)->values();
 
         // 2. Analisis Elektronik Divisi ITSM
@@ -202,13 +202,13 @@ class RekapPembelianItsmController extends Controller
         foreach ($pengajuanDivisi as $p) {
             $st = $p->status_tracking ?: 'Menunggu Approval';
             $divisiStatusCounts[$st] = ($divisiStatusCounts[$st] ?? 0) + 1;
-            $m = $p->created_at ? (int)$p->created_at->format('n') - 1 : 0;
+            $m = $p->created_at ? (int) $p->created_at->format('n') - 1 : 0;
             $m = max(0, min(11, $m));
             $empName = $p->karyawan ? $p->karyawan->nama_lengkap : 'Lainnya';
 
             foreach ($p->detail as $d) {
-                $qty = (float)($d->qty ?? 0);
-                $harga = (float)($d->harga ?? 0);
+                $qty = (float) ($d->qty ?? 0);
+                $harga = (float) ($d->harga ?? 0);
                 $subtotal = $qty * $harga;
                 $name = trim($d->nama_barang);
                 if (!empty($name)) {
@@ -223,16 +223,16 @@ class RekapPembelianItsmController extends Controller
             }
         }
 
-        $divisiTopQty = $divisiDetails->groupBy(fn($i) => strtolower($i['nama']))->map(fn($g) => [
+        $divisiTopQty = $divisiDetails->groupBy(fn ($i) => strtolower($i['nama']))->map(fn ($g) => [
             'nama' => $g->first()['nama'],
             'qty' => $g->sum('qty'),
-            'nominal' => $g->sum('subtotal')
+            'nominal' => $g->sum('subtotal'),
         ])->sortByDesc('qty')->take(5)->values();
 
-        $divisiTopNominal = $divisiDetails->groupBy(fn($i) => strtolower($i['nama']))->map(fn($g) => [
+        $divisiTopNominal = $divisiDetails->groupBy(fn ($i) => strtolower($i['nama']))->map(fn ($g) => [
             'nama' => $g->first()['nama'],
             'nominal' => $g->sum('subtotal'),
-            'qty' => $g->sum('qty')
+            'qty' => $g->sum('qty'),
         ])->sortByDesc('nominal')->take(5)->values();
 
         // Sort employee spending descending
@@ -240,7 +240,7 @@ class RekapPembelianItsmController extends Controller
 
         // 3. Gabungan / Overview
         $monthlyTrendPribadi = $pribadiMonthly;
-        $monthlyTrendDivisi  = $divisiMonthly;
+        $monthlyTrendDivisi = $divisiMonthly;
 
         return view('itsm.rekap_pembelian.index', compact(
             'pengajuanPribadi',
@@ -325,7 +325,7 @@ class RekapPembelianItsmController extends Controller
             $nominal = $item->detail->sum(function ($detail) {
                 return (float) ($detail->qty ?? 0) * (float) ($detail->harga ?? 0);
             });
-            $totalItem = $item->detail->sum(fn($detail) => (int) ($detail->qty ?? 0));
+            $totalItem = $item->detail->sum(fn ($detail) => (int) ($detail->qty ?? 0));
             $namaBarang = $item->detail->pluck('nama_barang')->filter()->implode(', ');
             $status = $item->tracking ? $item->tracking->tracking : 'Menunggu Approval';
             $totalNominal += $nominal;
@@ -348,7 +348,7 @@ class RekapPembelianItsmController extends Controller
                 $sheet->setCellValue("F{$rowNumber}", $nominal);
                 $sheet->getStyle("F{$rowNumber}")->getNumberFormat()->setFormatCode('[$Rp-421] #,##0');
             }
-            $rowNumber++;
+            ++$rowNumber;
         }
 
         $lastColumn = $type === 'divisi' ? 'G' : 'F';
@@ -373,7 +373,7 @@ class RekapPembelianItsmController extends Controller
             $sheet->getStyle("A2:{$lastColumn}{$dataLastRow}")
                 ->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('D9E2F3');
 
-            for ($r = 2; $r <= $dataLastRow; $r++) {
+            for ($r = 2; $r <= $dataLastRow; ++$r) {
                 if ($r % 2 === 0) {
                     $sheet->getStyle("A{$r}:{$lastColumn}{$r}")
                         ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F4F8FC');
@@ -390,7 +390,7 @@ class RekapPembelianItsmController extends Controller
         }
 
         $filenameType = $type === 'pribadi' ? 'operasional_pribadi' : 'elektronik_divisi_itsm';
-        $period = $selectedMonth === 'Semua' ? 'semua_bulan' : 'bulan_' . $selectedMonth;
+        $period = $selectedMonth === 'Semua' ? 'semua_bulan' : 'bulan_'.$selectedMonth;
         $filename = "data_{$filenameType}_{$selectedYear}_{$period}.xlsx";
 
         $response = new StreamedResponse(function () use ($spreadsheet) {
@@ -398,7 +398,7 @@ class RekapPembelianItsmController extends Controller
             $writer->save('php://output');
         });
         $response->headers->set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
+        $response->headers->set('Content-Disposition', 'attachment; filename="'.$filename.'"');
         $response->headers->set('Cache-Control', 'max-age=0');
 
         return $response;
@@ -416,6 +416,7 @@ class RekapPembelianItsmController extends Controller
         $totalNominal = $pengajuan->detail->sum(function ($d) {
             $qty = (float) ($d->qty ?? 0);
             $harga = (float) ($d->harga ?? 0);
+
             return $qty * $harga;
         });
 
@@ -431,12 +432,13 @@ class RekapPembelianItsmController extends Controller
                     'divisi' => $pengajuan->karyawan->divisi ?? '-',
                 ],
                 'status_tracking' => $pengajuan->tracking ? $pengajuan->tracking->tracking : 'Menunggu Approval',
-                'invoice' => $pengajuan->invoice ? asset('storage/' . $pengajuan->invoice) : null,
-                'bukti' => $pengajuan->bukti ? asset('storage/' . $pengajuan->bukti) : null,
+                'invoice' => $pengajuan->invoice ? asset('storage/'.$pengajuan->invoice) : null,
+                'bukti' => $pengajuan->bukti ? asset('storage/'.$pengajuan->bukti) : null,
                 'total_nominal' => $totalNominal,
                 'items' => $pengajuan->detail->map(function ($item) {
                     $qty = (float) ($item->qty ?? 0);
                     $harga = (float) ($item->harga ?? 0);
+
                     return [
                         'nama_barang' => $item->nama_barang,
                         'qty' => $item->qty,
@@ -445,7 +447,7 @@ class RekapPembelianItsmController extends Controller
                         'keterangan' => $item->keterangan ?? '-',
                     ];
                 }),
-            ]
+            ],
         ]);
     }
 }
