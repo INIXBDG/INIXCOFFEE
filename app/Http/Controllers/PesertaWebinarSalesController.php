@@ -10,6 +10,8 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use App\Exports\PesertaWebinarSalesExport;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -42,9 +44,6 @@ class PesertaWebinarSalesController extends Controller
         }
     }
 
-    /**
-     * Pilihan bawaan + nilai custom yang pernah diinput (unik, tanpa membedakan huruf besar/kecil).
-     */
     private function optionList(string $column, array $presets): array
     {
         $options = $presets;
@@ -71,9 +70,6 @@ class PesertaWebinarSalesController extends Controller
         return $options;
     }
 
-    /**
-     * Rapikan input; kalau sudah ada pilihan yang sama (tanpa membedakan huruf), pakai penulisan yang ada.
-     */
     private function normalizeChoice(?string $value, string $column, array $presets): ?string
     {
         $value = trim(preg_replace('/\s+/', ' ', (string) $value));
@@ -91,9 +87,6 @@ class PesertaWebinarSalesController extends Controller
         return $value;
     }
 
-    /**
-     * Data pendukung tab peserta: semua webinar (YearMapping), sales aktif, dan pilihan info/paket.
-     */
     public function meta()
     {
         $this->authorizeAccess();
@@ -111,7 +104,6 @@ class PesertaWebinarSalesController extends Controller
             ])
             ->values();
 
-        // Webinar default: bulan berjalan, kalau tidak ada pakai yang pertama
         $default = $webinars->first(fn ($w) => $w['year'] === now()->year && $w['month'] === now()->month)
             ?? $webinars->first();
 
@@ -134,9 +126,6 @@ class PesertaWebinarSalesController extends Controller
         ]);
     }
 
-    /**
-     * Pencarian perusahaan untuk Select2 (id = value, nama = tampilan, kategori untuk field readonly).
-     */
     public function perusahaan(Request $request)
     {
         $this->authorizeAccess();
@@ -160,9 +149,6 @@ class PesertaWebinarSalesController extends Controller
         ]);
     }
 
-    /**
-     * Daftar peserta, hanya untuk webinar (YearMapping) yang dipilih.
-     */
     public function index(Request $request)
     {
         $this->authorizeAccess();
@@ -290,6 +276,173 @@ class PesertaWebinarSalesController extends Controller
         return response()->json(['status' => 'deleted']);
     }
 
+    public function import(Request $request)
+    {
+        $this->authorizeAccess();
+
+        $request->validate([
+            'year_mapping_id' => 'required|exists:year_mappings,id',
+            'file'            => 'required|file|mimes:xlsx,xls,csv|max:5120',
+        ]);
+
+        $rows = Excel::toArray(new \stdClass(), $request->file('file'))[0] ?? [];
+
+        $normalize = fn ($v) => mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string) $v)));
+
+        $aliases = [
+            'email'      => ['email', 'email peserta'],
+            'nama'       => ['nama lengkap', 'nama', 'nama peserta'],
+            'no_hp'      => ['kontak', 'no hp', 'no. hp'],
+            'domisili'   => ['domisili'],
+            'perusahaan' => ['instansi', 'perusahaan'],
+            'sales'      => ['sales'],
+            'info'       => ['info'],
+            'paket'      => ['paket'],
+        ];
+
+        $columns = [];
+        $headerIndex = null;
+
+        foreach ($rows as $index => $row) {
+            $headers = array_map($normalize, $row);
+
+            if (!array_intersect($headers, $aliases['email'])) {
+                continue;
+            }
+
+            foreach ($headers as $position => $header) {
+                foreach ($aliases as $field => $names) {
+                    if (in_array($header, $names, true) || ($field === 'info' && str_contains($header, 'informasi'))) {
+                        $columns[$field] = $position;
+                    }
+                }
+            }
+
+            $headerIndex = $index;
+            break;
+        }
+
+        if ($headerIndex === null || !isset($columns['nama'])) {
+            return response()->json(['message' => 'Header file tidak sesuai. Kolom Email dan Nama Lengkap wajib ada.'], 422);
+        }
+
+        $companies = Perusahaan::whereNull('deleted_at')
+            ->get(['id', 'nama_perusahaan'])
+            ->mapWithKeys(fn ($p) => [$normalize($p->nama_perusahaan) => $p->id]);
+
+        $sales = karyawan::whereNotNull('kode_karyawan')
+            ->pluck('kode_karyawan')
+            ->mapWithKeys(fn ($kode) => [$normalize($kode) => $kode]);
+
+        $existing = PesertaWebinarSales::where('year_mapping_id', $request->year_mapping_id)
+            ->pluck('email_peserta')
+            ->mapWithKeys(fn ($email) => [$normalize($email) => true])
+            ->all();
+
+        $imported = 0;
+        $issues = [];
+
+        DB::transaction(function () use ($request, $rows, $headerIndex, $columns, $normalize, $companies, $sales, &$existing, &$imported, &$issues) {
+            foreach (array_slice($rows, $headerIndex + 1, null, true) as $index => $row) {
+                $line = $index + 1;
+
+                $value = fn ($field) => isset($columns[$field])
+                    ? trim((string) ($row[$columns[$field]] ?? ''))
+                    : '';
+
+                $email = $normalize($value('email'));
+                $nama = $value('nama');
+
+                if ($email === '' && $nama === '') {
+                    continue;
+                }
+
+                $phone = $value('no_hp');
+
+                if (str_starts_with($phone, '8')) {
+                    $phone = '0' . $phone;
+                }
+
+                $data = [
+                    'email_peserta' => $email,
+                    'nama_peserta'  => $nama,
+                    'no_hp'         => $phone ?: null,
+                    'domisili'      => $value('domisili') ?: null,
+                    'info'          => $value('info') ?: null,
+                    'paket'         => $value('paket') ?: null,
+                ];
+
+                $company = $value('perusahaan');
+                $companyId = $companies->get($normalize($company));
+                $salesCode = $value('sales');
+                $salesId = $sales->get($normalize($salesCode));
+
+                $notes = [];
+
+                if ($company !== '' && !$companyId) {
+                    $notes[] = "Perusahaan \"{$company}\" tidak ditemukan.";
+                }
+
+                if ($salesCode !== '' && !$salesId) {
+                    $notes[] = "Sales \"{$salesCode}\" tidak ditemukan.";
+                }
+
+                $validator = Validator::make($data, [
+                    'email_peserta' => 'required|email|max:255',
+                    'nama_peserta'  => 'required|string|max:255',
+                    'no_hp'         => 'nullable|string|max:50',
+                    'domisili'      => 'nullable|string|max:255',
+                    'info'          => 'nullable|string|max:100',
+                    'paket'         => 'nullable|string|max:100',
+                ]);
+
+                $errors = [];
+
+                if ($validator->fails()) {
+                    $errors = $validator->errors()->all();
+                } elseif (isset($existing[$email])) {
+                    $errors = ["Email {$email} sudah terdaftar."];
+                }
+
+                $ids = ['id_perusahaan' => $companyId, 'id_sales' => $salesId];
+                $info = ['line' => $line, 'perusahaan_file' => $company, 'sales_file' => $salesCode];
+
+                if ($errors) {
+                    $issues[] = $info + [
+                        'status'   => 'skipped',
+                        'id'       => null,
+                        'messages' => array_merge($errors, $notes),
+                        'data'     => array_merge($data, $ids),
+                    ];
+                    continue;
+                }
+
+                $peserta = PesertaWebinarSales::create(array_merge($data, $ids, [
+                    'year_mapping_id' => $request->year_mapping_id,
+                    'info'            => $this->normalizeChoice($data['info'], 'info', self::INFO_PRESETS),
+                    'paket'           => $this->normalizeChoice($data['paket'], 'paket', self::PAKET_PRESETS),
+                ]));
+
+                if ($notes) {
+                    $issues[] = $info + [
+                        'status'   => 'warning',
+                        'id'       => $peserta->id,
+                        'messages' => $notes,
+                        'data'     => array_merge($data, $ids),
+                    ];
+                }
+
+                $existing[$email] = true;
+                $imported++;
+            }
+        });
+
+        return response()->json([
+            'imported' => $imported,
+            'issues'   => $issues,
+        ]);
+    }
+    
     public function export(Request $request)
     {
         $this->authorizeAccess();
