@@ -149,6 +149,7 @@ return [
 
         'gm_managed_divisions' => [
             'Office',
+            'IT Service Management',
         ],
 
         'view_all' => [

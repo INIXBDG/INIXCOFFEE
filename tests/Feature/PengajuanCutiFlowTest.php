@@ -409,4 +409,62 @@ class PengajuanCutiFlowTest extends TestCase
 
         $rekapRes->assertOk();
     }
+
+    public function test_gm_sees_and_can_approve_all_itsm_employees_in_pengajuan_cuti_and_rekap(): void
+    {
+        [$gmUser] = $this->createEmployeeWithUser('gm_itsm_vis', 'GM', 'Sales & Marketing', karyawan::STATUS_AKTIF, 'GM', 'GMI1');
+        [, $koorItsm] = $this->createEmployeeWithUser('koor_itsm_vis', 'Koordinator ITSM', 'IT Service Management', karyawan::STATUS_AKTIF, 'Koordinator ITSM', 'KII1');
+        [, $projAdmin] = $this->createEmployeeWithUser('pa_itsm_vis', 'Project Administrator & Business Support', 'IT Service Management', karyawan::STATUS_AKTIF, 'Project Administrator & Business Support', 'PAI1');
+        [, $programmer] = $this->createEmployeeWithUser('prog_itsm_vis', 'Programmer', 'IT Service Management', karyawan::STATUS_AKTIF, 'Programmer', 'PRI1');
+        [, $techSupport] = $this->createEmployeeWithUser('ts_itsm_vis', 'Technical Support', 'IT Service Management', karyawan::STATUS_AKTIF, 'Technical Support', 'TSI1');
+        [, $timDigital] = $this->createEmployeeWithUser('td_itsm_vis', 'Tim Digital', 'IT Service Management', karyawan::STATUS_AKTIF, 'Tim Digital', 'TDI1');
+        [, $salesStaff] = $this->createEmployeeWithUser('sls_itsm_vis', 'Sales', 'Sales & Marketing', karyawan::STATUS_AKTIF, 'Sales', 'SLI9');
+
+        $targetDate = now()->addDays(3);
+        $makeCuti = function (karyawan $emp) use ($targetDate): pengajuancuti {
+            return pengajuancuti::create([
+                'id_karyawan' => $emp->id,
+                'tipe' => 'Cuti',
+                'tanggal_awal' => $targetDate->toDateString(),
+                'tanggal_akhir' => $targetDate->toDateString(),
+                'durasi' => 1,
+                'kontak' => '081234567890',
+                'alasan' => 'Test ITSM visibility',
+                'backup_karyawan1' => 'KII1',
+                'approval_manager' => pengajuancuti::STATUS_PENDING,
+            ]);
+        };
+
+        $koorCuti = $makeCuti($koorItsm);
+        $paCuti = $makeCuti($projAdmin);
+        $progCuti = $makeCuti($programmer);
+        $tsCuti = $makeCuti($techSupport);
+        $tdCuti = $makeCuti($timDigital);
+        $salesCuti = $makeCuti($salesStaff);
+
+        $indexRes = $this->actingAs($gmUser)
+            ->withSession(['last_activity' => time()])
+            ->getJson(route('getPengajuanCuti'))
+            ->assertOk();
+
+        $indexRows = collect($indexRes->json('data'))->keyBy('id');
+
+        foreach ([$koorCuti, $paCuti, $progCuti, $tsCuti, $tdCuti] as $cuti) {
+            $this->assertTrue($indexRows->has($cuti->id), "GM must see ITSM cuti #{$cuti->id}");
+            $this->assertTrue($indexRows->get($cuti->id)['can_approve'], "GM must be able to approve ITSM cuti #{$cuti->id}");
+        }
+
+        $this->assertFalse($indexRows->has($salesCuti->id), 'Regular Sales staff should remain outside GM managed divisions');
+
+        $rekapRes = $this->actingAs($gmUser)
+            ->withSession(['last_activity' => time()])
+            ->getJson(url('/getPengajuanCuti/' . $targetDate->month . '/' . $targetDate->year))
+            ->assertOk();
+
+        $rekapIds = collect($rekapRes->json('data'))->pluck('id')->all();
+
+        foreach ([$koorCuti, $paCuti, $progCuti, $tsCuti, $tdCuti, $salesCuti] as $cuti) {
+            $this->assertContains($cuti->id, $rekapIds, "Rekap must include cuti #{$cuti->id}");
+        }
+    }
 }
