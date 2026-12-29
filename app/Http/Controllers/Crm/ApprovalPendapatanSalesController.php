@@ -14,12 +14,113 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 
 class ApprovalPendapatanSalesController extends Controller
 {
+    private const FILE_EXCLUDED = 'approval_pendapatan_excluded.json';
+    private const TAHUN_BASIS_RKM = 2026;
+
+    private function excludedIds(): array
+    {
+        if (!Storage::disk('local')->exists(self::FILE_EXCLUDED)) {
+            return [];
+        }
+
+        return array_map('intval', json_decode(Storage::disk('local')->get(self::FILE_EXCLUDED), true) ?: []);
+    }
+
+    private function changeExcluded(array $ids, bool $exclude): void
+    {
+        Cache::lock('approval-excluded', 10)->block(5, function () use ($ids, $exclude) {
+            $current = $this->excludedIds();
+            $ids = array_map('intval', $ids);
+            $new = $exclude ? array_unique(array_merge($current, $ids)) : array_diff($current, $ids);
+
+            Storage::disk('local')->put(self::FILE_EXCLUDED, json_encode(array_values($new)));
+        });
+    }
+
     public function __construct()
     {
         $this->middleware('auth');
+    }
+
+    private function baseRkm($start, $end)
+    {
+        $pakaiRkm = Carbon::parse($start)->year <= self::TAHUN_BASIS_RKM;
+
+        return RKM::with(['materi', 'perusahaan', 'sales', 'instruktur'])
+            ->whereBetween('tanggal_awal', [$start, $end])
+            ->where(function ($q) use ($pakaiRkm) {
+                $q->where(function ($auto) use ($pakaiRkm) {
+                    $auto->whereDate('tanggal_awal', '<=', now());
+
+                    if ($pakaiRkm) {
+                        $auto->where('status', '0')
+                            ->whereDoesntHave('peluang', function ($p) {
+                                $p->where('tentatif', 1)->orWhere('tahap', 'lost');
+                            });
+                    } else {
+                        $auto->whereIn('id', perhitunganNetSales::select('id_rkm')->whereNotNull('id_rkm'));
+                    }
+                })->orWhereIn('id', ApprovalPendapatanSales::select('id_rkm')->whereNotNull('id_rkm'));
+            })
+            ->orderBy('tanggal_awal')
+            ->orderBy('id')
+            ->get();
+    }
+
+    private function netSalesMap($idRkm)
+    {
+        return perhitunganNetSales::whereIn('id_rkm', $idRkm)->orderBy('id')->get()->unique('id_rkm')->keyBy('id_rkm');
+    }
+
+    private function groupKey($rkm)
+    {
+        return implode('|', [$rkm->materi_key, $rkm->perusahaan_key, Carbon::parse($rkm->tanggal_awal)->format('Y-m-d'), Carbon::parse($rkm->tanggal_akhir)->format('Y-m-d')]);
+    }
+
+    private function groupRkm($id)
+    {
+        $rkm = RKM::findOrFail($id);
+        $tanggal = Carbon::parse($rkm->tanggal_awal)->format('Y-m-d');
+        $key = $this->groupKey($rkm);
+
+        $group = $this->baseRkm($tanggal, $tanggal)->filter(fn($r) => $this->groupKey($r) === $key)->values();
+
+        if (!$group->contains('id', $rkm->id)) {
+            $group->push($rkm);
+        }
+
+        return $group;
+    }
+
+    private function mergeRows(array $rows)
+    {
+        $merged = $rows[0];
+
+        if (count($rows) === 1) {
+            return $merged;
+        }
+
+        $col = collect($rows);
+        $fields = ['pax', 'total', 'total_penjualan_kotor', 'diskon', 'total_diskon', 'total_pa', 'total_cashback', 'total_uang_saku', 'total_akomodasi', 'oleh_oleh', 'biaya_lain_lain', 'entertainment', 'total_penjualan_sales', 'biaya_transport', 'pengurangan_phh', 'exam_value'];
+
+        foreach ($fields as $field) {
+            $merged[$field] = $col->sum($field);
+        }
+
+        $merged['harga'] = $merged['pax'] > 0 ? round($merged['total'] / $merged['pax']) : $rows[0]['harga'];
+        $merged['exam'] = $merged['exam_value'] ? 'Rp ' . number_format($merged['exam_value'], 0, ',', '.') : '-';
+        $merged['nama_sales'] = $col->pluck('nama_sales')->unique()->implode(', ');
+        $merged['instruktur'] = $col->pluck('instruktur')->unique()->implode(', ');
+        $merged['jenis_transport'] = $col->pluck('jenis_transport')->first(fn($j) => $j && $j !== '-') ?? '-';
+        $merged['valid'] = $col->every(fn($r) => $r['valid'] === 'valid') ? 'valid' : 'belum tervalidasi';
+        $merged['manual'] = $col->every(fn($r) => $r['manual']);
+
+        return $merged;
     }
 
     public function index()
@@ -32,105 +133,64 @@ class ApprovalPendapatanSalesController extends Controller
 
     public function get($tahun, $bulan)
     {
-        $validate = Validator::make(
-            [
-                'tahun' => $tahun,
-                'bulan' => $bulan,
-            ],
-            [
-                'tahun' => 'required|integer|digits:4',
-                'bulan' => 'required|integer|between:1,12',
-            ],
-        );
+        $validate = Validator::make(['tahun' => $tahun, 'bulan' => $bulan], ['tahun' => 'required|integer|digits:4', 'bulan' => 'required|integer|between:1,12']);
 
         if ($validate->fails()) {
-            return response()->json(
-                [
-                    'error' => 'Parameter tahun dan bulan tidak valid',
-                ],
-                400,
-            );
+            return response()->json(['error' => 'Parameter tahun dan bulan tidak valid'], 400);
         }
 
         $startDate = CarbonImmutable::create($tahun, $bulan, 1);
         $endOfMonth = $startDate->endOfMonth();
-        $hariIni = now();
 
         $startOfWeek = $startDate->startOfWeek();
         $weekNumber = 1;
         $weekRanges = [];
 
         while ($startOfWeek->lte($endOfMonth)) {
-            $endOfWeek = $startOfWeek->endOfWeek();
-
             $start = $startOfWeek->format('Y-m-d');
-            $end = $endOfWeek->format('Y-m-d');
+            $end = $startOfWeek->endOfWeek()->format('Y-m-d');
 
-            $rows = perhitunganNetSales::with(['rkm', 'rkm.materi', 'rkm.perusahaan', 'rkm.sales', 'rkm.instruktur'])
-                ->whereHas('rkm', function ($query) use ($start, $end, $hariIni) {
-                    $query->whereBetween('tanggal_awal', [$start, $end])->whereDate('tanggal_awal', '<=', $hariIni);
-                })
-                ->get();
+            // batasi query hanya di dalam bulan yang dipilih
+            $queryStart = max($start, $startDate->format('Y-m-d'));
+            $queryEnd = min($end, $endOfMonth->format('Y-m-d'));
 
-            $idRkmDariNetSales = $rows->pluck('id_rkm')->unique()->values();
+            $rkms = $this->baseRkm($queryStart, $queryEnd);
+            $ids = $rkms->pluck('id');
 
-            $allApprovals = ApprovalPendapatanSales::with(['dataMateri', 'dataPerusahaan'])
-                ->where(function ($q) use ($start, $end) {
-                    $q->whereBetween('tanggal_mulai', [$start, $end])->orWhereHas('rkm', function ($r) use ($start, $end) {
-                        $r->whereBetween('tanggal_awal', [$start, $end]);
-                    });
-                })
+            $netSales = $this->netSalesMap($ids);
+            $approvals = ApprovalPendapatanSales::with(['dataMateri', 'dataPerusahaan'])
+                ->whereIn('id_rkm', $ids)
                 ->get()
                 ->keyBy('id_rkm');
-
-            $idRkmManualOnly = $allApprovals->keys()->diff($idRkmDariNetSales);
-
-            $manualRkms = collect();
-            if ($idRkmManualOnly->isNotEmpty()) {
-                $manualRkms = RKM::with(['materi', 'perusahaan', 'sales', 'instruktur'])
-                    ->whereIn('id', $idRkmManualOnly)
-                    ->get()
-                    ->keyBy('id');
-            }
-
             $weekData = [];
-            $processedIds = [];
+            $excluded = [];
 
-            foreach ($rows as $item) {
-                $rkm = $item->rkm;
-                if (!$rkm || in_array($rkm->id, $processedIds)) {
-                    continue;
-                }
+            $excludedIds = $this->excludedIds();
 
-                $weekData[] = $this->buildRow($rkm, $allApprovals->get($rkm->id), $item, false);
-                $processedIds[] = $rkm->id;
+            [$skipped, $active] = $rkms->partition(fn($r) => in_array((int) $r->id, $excludedIds, true));
+
+            $toRow = function ($rkm) use ($approvals, $netSales) {
+                $valid = $approvals->get($rkm->id);
+                $item = $netSales->get($rkm->id);
+
+                return $this->buildRow($rkm, $valid, $item, $valid && !$item);
+            };
+
+            foreach ($active->groupBy(fn($r) => $this->groupKey($r)) as $group) {
+                $weekData[] = $this->mergeRows($group->map($toRow)->values()->all());
             }
 
-            foreach ($idRkmManualOnly as $idRkm) {
-                if (in_array($idRkm, $processedIds)) {
-                    continue;
-                }
-
-                $valid = $allApprovals->get($idRkm);
-                $rkm = $manualRkms->get($idRkm);
-
-                if (!$valid || !$rkm) {
-                    continue;
-                }
-
-                $rkmStart = Carbon::parse($rkm->tanggal_awal)->format('Y-m-d');
-                if ($rkmStart < $start || $rkmStart > $end) {
-                    continue;
-                }
-
-                $weekData[] = $this->buildRow($rkm, $valid, null, true);
-                $processedIds[] = $idRkm;
+            foreach ($skipped->groupBy(fn($r) => $this->groupKey($r)) as $group) {
+                $excluded[] = $this->mergeRows($group->map($toRow)->values()->all());
             }
 
             $weekRanges[] = [
                 'start' => $start,
                 'end' => $end,
+                'query_start' => $queryStart,
+                'query_end' => $queryEnd,
                 'data' => $weekData,
+                'excluded' => $excluded,
                 'week_number' => $weekNumber,
             ];
 
@@ -246,30 +306,25 @@ class ApprovalPendapatanSalesController extends Controller
 
     private function buildFooterResponse($monthRanges, $tahun, $bulan)
     {
-        $footerBulanan = ApprovalPendapatanSales::whereYear('tanggal_mulai', $tahun)->whereMonth('tanggal_mulai', $bulan)->where('status', 'valid')->selectRaw($this->footerSelect())->first();
+        $base = ApprovalPendapatanSales::whereYear('tanggal_mulai', $tahun)->where('status', 'valid')->whereNotIn('id_rkm', $this->excludedIds());
 
-        $examBulanan = ApprovalPendapatanSales::whereYear('tanggal_mulai', $tahun)->whereMonth('tanggal_mulai', $bulan)->where('status', 'valid')->sum('exam');
+        $footer = function ($query) {
+            $exam = (clone $query)->sum('exam');
+            $total = (clone $query)->selectRaw($this->footerSelect())->first();
 
-        if ($footerBulanan) {
-            $footerBulanan->total_exam = $examBulanan;
-        } else {
-            $footerBulanan = $this->emptyFooter($examBulanan);
-        }
+            if (!$total) {
+                return $this->emptyFooter($exam);
+            }
 
-        $footerTahunan = ApprovalPendapatanSales::whereYear('tanggal_mulai', $tahun)->where('status', 'valid')->selectRaw($this->footerSelect())->first();
+            $total->total_exam = $exam;
 
-        $examTahunan = ApprovalPendapatanSales::whereYear('tanggal_mulai', $tahun)->where('status', 'valid')->sum('exam');
-
-        if ($footerTahunan) {
-            $footerTahunan->total_exam = $examTahunan;
-        } else {
-            $footerTahunan = $this->emptyFooter($examTahunan);
-        }
+            return $total;
+        };
 
         return response()->json([
             'data' => $monthRanges,
-            'footer_bulanan' => $footerBulanan,
-            'footer_tahunan' => $footerTahunan,
+            'footer_bulanan' => $footer((clone $base)->whereMonth('tanggal_mulai', $bulan)),
+            'footer_tahunan' => $footer($base),
         ]);
     }
 
@@ -278,9 +333,9 @@ class ApprovalPendapatanSalesController extends Controller
         $start = $request->get('start');
         $end = $request->get('end');
 
-        $usedIds = ApprovalPendapatanSales::pluck('id_rkm');
+        $usedIds = ApprovalPendapatanSales::pluck('id_rkm')->merge($this->excludedIds());
 
-        $query = RKM::with(['materi', 'perusahaan', 'sales', 'instruktur'])->whereNotIn('id', $usedIds);
+        $query = RKM::with(['materi', 'perusahaan', 'sales'])->whereNotIn('id', $usedIds);
 
         if ($start && $end) {
             $query->whereBetween('tanggal_awal', [$start, $end]);
@@ -308,118 +363,28 @@ class ApprovalPendapatanSalesController extends Controller
             'id_rkm' => 'required|integer|exists:r_k_m_s,id',
         ]);
 
-        $sudahAda = ApprovalPendapatanSales::where('id_rkm', $validated['id_rkm'])->exists();
+        return DB::transaction(function () use ($validated) {
+            $group = $this->groupRkm($validated['id_rkm']);
+            $ids = $group->pluck('id');
 
-        if ($sudahAda) {
-            return response()->json(
-                [
-                    'success' => false,
-                    'message' => 'RKM ini sudah memiliki data penjualan',
-                ],
-                422,
-            );
-        }
-
-        DB::beginTransaction();
-
-        try {
-            $rkm = RKM::with(['materi', 'perusahaan', 'sales', 'instruktur'])->findOrFail($validated['id_rkm']);
-
-            $netSales = perhitunganNetSales::where('id_rkm', $rkm->id)->first();
-
-            $hargaNet = (float) ($rkm->harga_jual ?? 0);
-            $pax = (int) ($rkm->pax ?? 0);
-            $totalKotor = $hargaNet * $pax;
-
-            $totalPA = 0;
-            $totalCashback = 0;
-            $totalUangSaku = 0;
-            $totalAkomodasi = 0;
-            $entertainment = 0;
-            $biayaTransport = 0;
-
-            if ($netSales) {
-                $totalPA = (float) (($netSales->transportasi ?? 0) + ($netSales->akomodasi_peserta ?? 0) + ($netSales->akomodasi_tim ?? 0) + ($netSales->fresh_money ?? 0) + ($netSales->entertaint ?? 0) + ($netSales->souvenir ?? 0) + ($netSales->cashback ?? 0) + ($netSales->sewa_laptop ?? 0));
-                $totalCashback = (float) ($netSales->cashback ?? 0);
-                $totalUangSaku = (float) ($netSales->fresh_money ?? 0);
-                $totalAkomodasi = (float) (($netSales->akomodasi_peserta ?? 0) + ($netSales->akomodasi_tim ?? 0));
-                $entertainment = (float) ($netSales->entertaint ?? 0);
-                $biayaTransport = (float) ($netSales->transportasi ?? 0);
+            if (ApprovalPendapatanSales::whereIn('id_rkm', $ids)->exists()) {
+                return response()->json(['success' => false, 'message' => 'Kelas ini sudah memiliki data penjualan'], 422);
             }
 
-            ApprovalPendapatanSales::create([
-                'id_rkm' => $rkm->id,
-                'materi' => $rkm->materi_key,
-                'perusahaan' => $rkm->perusahaan_key,
-                'tanggal_mulai' => $rkm->tanggal_awal,
-                'tanggal_selesai' => $rkm->tanggal_akhir,
-                'harga_net' => $hargaNet,
-                'pax' => $pax,
-                'diskon' => 0,
-                'total_diskon' => 0,
-                'total_pa' => $totalPA,
-                'total_cashback' => $totalCashback,
-                'total_uang_saku' => $totalUangSaku,
-                'total_akomodasi' => $totalAkomodasi,
-                'oleh_oleh' => 0,
-                'biaya_lain_lain' => 0,
-                'entertainment' => $entertainment,
-                'biaya_transport' => $biayaTransport,
-                'pengurangan_phh' => 0,
-                'exam' => 0,
-                'total_penjualan_sales' => 0,
-                'status' => 'valid',
-            ]);
+            $netSales = $this->netSalesMap($ids);
+            $rows = [];
 
-            DB::commit();
+            foreach ($group as $rkm) {
+                $item = $netSales->get($rkm->id);
+                $approval = ApprovalPendapatanSales::create($this->defaultApproval($rkm, $item));
+                $rows[] = $this->buildRow($rkm, $approval, $item, true);
+            }
 
-            return response()->json([
-                'success' => true,
-                'data' => [
-                    'id_rkm' => $rkm->id,
-                    'materi' => $rkm->materi?->nama_materi ?? 'materi kosong',
-                    'tanggal_training' => Carbon::parse($rkm->tanggal_awal)->translatedFormat('d F Y') . ' s/d ' . Carbon::parse($rkm->tanggal_akhir)->translatedFormat('d F Y'),
-                    'perusahaan' => $rkm->perusahaan?->nama_perusahaan ?? 'perusahaan kosong',
-                    'nama_sales' => $rkm->sales?->nama_lengkap ?? 'sales kosong',
-                    'instruktur' => $rkm->instruktur?->nama_lengkap ?? 'instruktur kosong',
-                    'harga' => $hargaNet,
-                    'pax' => $pax,
-                    'total' => $totalKotor,
-                    'total_penjualan_kotor' => $totalKotor,
-                    'diskon' => 0,
-                    'total_diskon' => 0,
-                    'total_pa' => $totalPA,
-                    'total_cashback' => $totalCashback,
-                    'total_uang_saku' => $totalUangSaku,
-                    'total_akomodasi' => $totalAkomodasi,
-                    'oleh_oleh' => 0,
-                    'biaya_lain_lain' => 0,
-                    'entertainment' => $entertainment,
-                    'total_penjualan_sales' => 0,
-                    'jenis_transport' => '-',
-                    'biaya_transport' => $biayaTransport,
-                    'pengurangan_phh' => 0,
-                    'exam_value' => 0,
-                    'exam' => '-',
-                    'valid' => 'valid',
-                    'materi_id' => $rkm->materi_key,
-                    'perusahaan_id' => $rkm->perusahaan_key,
-                    'tanggal_mulai' => Carbon::parse($rkm->tanggal_awal)->format('Y-m-d'),
-                    'tanggal_selesai' => Carbon::parse($rkm->tanggal_akhir)->format('Y-m-d'),
-                    'manual' => true,
-                ],
-            ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
+            $data = $this->mergeRows($rows);
+            $data['id_rkm'] = (int) $validated['id_rkm'];
 
-            return response()->json(
-                [
-                    'success' => false,
-                    'message' => 'Gagal membuat data baru: ' . $e->getMessage(),
-                ],
-                500,
-            );
-        }
+            return response()->json(['success' => true, 'data' => $data]);
+        });
     }
 
     private function defaultApproval(RKM $rkm, $netSales = null)
@@ -465,38 +430,27 @@ class ApprovalPendapatanSalesController extends Controller
 
     public function validasi($id)
     {
-        DB::beginTransaction();
+        return DB::transaction(function () use ($id) {
+            $excludedIds = $this->excludedIds();
+            $group = $this->groupRkm($id)->reject(fn($r) => in_array((int) $r->id, $excludedIds, true));
+            $ids = $group->pluck('id');
+            $approvals = ApprovalPendapatanSales::whereIn('id_rkm', $ids)->get()->keyBy('id_rkm');
+            $netSales = $this->netSalesMap($ids);
 
-        try {
-            $rkm = RKM::findOrFail($id);
-            $approval = ApprovalPendapatanSales::where('id_rkm', $id)->first();
+            foreach ($group as $rkm) {
+                $approval = $approvals->get($rkm->id);
 
-            if ($approval) {
-                $approval->status = 'valid';
-                KelengkapanDataLog::dariDirty('sales', (int) $id, $approval);
-                $approval->save();
-            } else {
-                $netSales = perhitunganNetSales::where('id_rkm', $id)->first();
-                ApprovalPendapatanSales::create($this->defaultApproval($rkm, $netSales));
+                if (!$approval) {
+                    ApprovalPendapatanSales::create($this->defaultApproval($rkm, $netSales->get($rkm->id)));
+                } elseif ($approval->status !== 'valid') {
+                    $approval->status = 'valid';
+                    KelengkapanDataLog::dariDirty('sales', (int) $rkm->id, $approval);
+                    $approval->save();
+                }
             }
 
-            DB::commit();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Data berhasil divalidasi',
-            ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
-
-            return response()->json(
-                [
-                    'success' => false,
-                    'message' => 'Gagal memvalidasi: ' . $e->getMessage(),
-                ],
-                500,
-            );
-        }
+            return response()->json(['success' => true, 'message' => 'Data berhasil divalidasi']);
+        });
     }
 
     public function validasiAll(Request $request)
@@ -506,62 +460,51 @@ class ApprovalPendapatanSalesController extends Controller
             'end' => 'required|date|after_or_equal:start',
         ]);
 
-        $hariIni = now();
+        return DB::transaction(function () use ($validated) {
+            $excludedIds = $this->excludedIds();
+            $rkms = $this->baseRkm($validated['start'], $validated['end'])->reject(fn($r) => in_array((int) $r->id, $excludedIds, true));
+            $ids = $rkms->pluck('id');
 
-        DB::beginTransaction();
-
-        try {
-            $rows = perhitunganNetSales::with('rkm')
-                ->whereHas('rkm', function ($query) use ($validated, $hariIni) {
-                    $query->whereBetween('tanggal_awal', [$validated['start'], $validated['end']])->whereDate('tanggal_awal', '<=', $hariIni);
-                })
-                ->get()
-                ->unique('id_rkm');
-
-            $approvals = ApprovalPendapatanSales::whereIn('id_rkm', $rows->pluck('id_rkm'))->get()->keyBy('id_rkm');
-
+            $netSales = $this->netSalesMap($ids);
+            $approvals = ApprovalPendapatanSales::whereIn('id_rkm', $ids)->get()->keyBy('id_rkm');
             $jumlah = 0;
 
-            foreach ($rows as $item) {
-                $rkm = $item->rkm;
-                if (!$rkm) {
-                    continue;
-                }
-
+            foreach ($rkms as $rkm) {
                 $approval = $approvals->get($rkm->id);
 
-                if ($approval) {
-                    if ($approval->status === 'valid') {
-                        continue;
-                    }
+                if (!$approval) {
+                    ApprovalPendapatanSales::create($this->defaultApproval($rkm, $netSales->get($rkm->id)));
+                } elseif ($approval->status !== 'valid') {
                     $approval->status = 'valid';
                     KelengkapanDataLog::dariDirty('sales', (int) $rkm->id, $approval);
                     $approval->save();
                 } else {
-                    ApprovalPendapatanSales::create($this->defaultApproval($rkm, $item));
+                    continue;
                 }
 
                 $jumlah++;
             }
-
-            DB::commit();
 
             return response()->json([
                 'success' => true,
                 'jumlah' => $jumlah,
                 'message' => $jumlah . ' data berhasil divalidasi',
             ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
+        });
+    }
 
-            return response()->json(
-                [
-                    'success' => false,
-                    'message' => 'Gagal memvalidasi: ' . $e->getMessage(),
-                ],
-                500,
-            );
-        }
+    public function exclude($id)
+    {
+        $this->changeExcluded($this->groupRkm($id)->pluck('id')->all(), true);
+
+        return response()->json(['success' => true, 'message' => 'Kelas tidak digunakan']);
+    }
+
+    public function restore($id)
+    {
+        $this->changeExcluded($this->groupRkm($id)->pluck('id')->all(), false);
+
+        return response()->json(['success' => true, 'message' => 'Kelas berhasil di-restore']);
     }
 
     public function update(Request $request, $id)
@@ -625,6 +568,32 @@ class ApprovalPendapatanSalesController extends Controller
             KelengkapanDataLog::dariDirty('sales', (int) $id, $approval);
 
             $approval->save();
+
+            foreach ($this->groupRkm($id)->where('id', '!=', (int) $id) as $other) {
+                $row = ApprovalPendapatanSales::firstOrNew(['id_rkm' => $other->id]);
+
+                if (in_array((int) $other->id, $this->excludedIds(), true)) {
+                    continue;
+                }
+
+                $row->fill(
+                    array_merge($this->defaultApproval($other), [
+                        'harga_net' => 0,
+                        'pax' => 0,
+                        'total_pa' => 0,
+                        'total_cashback' => 0,
+                        'total_uang_saku' => 0,
+                        'total_akomodasi' => 0,
+                        'entertainment' => 0,
+                        'biaya_transport' => 0,
+                        'total_penjualan_sales' => 0,
+                        'materi' => $approval->materi,
+                        'perusahaan' => $approval->perusahaan,
+                        'tanggal_mulai' => $approval->tanggal_mulai,
+                        'tanggal_selesai' => $approval->tanggal_selesai,
+                    ]),
+                )->save();
+            }
 
             DB::commit();
 

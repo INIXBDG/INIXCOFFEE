@@ -358,18 +358,26 @@ class ADMSalesKPIService
             }
         };
 
-        $nilaiSisi = function ($row, int $indeks) use ($normNilai) {
+        $nilaiSisi = function ($rows, int $indeks) use ($normNilai) {
             $hasil = [];
             foreach (self::FIELD_SINKRON as $kunci => $def) {
-                $nilai = $row->{$def[$indeks]} ?? null;
+                $nilai = $rows->map(function ($row) use ($normNilai, $kunci, $def, $indeks) {
+                    $mentah = $row->{$def[$indeks]} ?? null;
 
-                if ($kunci === 'total_kotor' && $nilai === null) {
-                    $hasil[$kunci] = (int) round((float) ($row->harga_net ?? 0) * (int) ($row->pax ?? 0));
-                    continue;
-                }
+                    if ($kunci === 'total_kotor' && $mentah === null) {
+                        $mentah = (float) ($row->harga_net ?? 0) * (int) ($row->pax ?? 0);
+                    }
 
-                $hasil[$kunci] = $normNilai($nilai, $def[3]);
+                    return $normNilai($mentah, $def[3]);
+                });
+
+                $hasil[$kunci] = in_array($def[3], ['uang', 'angka'], true) ? $nilai->sum() : ($nilai->first(fn($v) => !empty($v)) ?? $nilai->first());
             }
+
+            $hasil['harga_net'] = $hasil['pax'] > 0
+                ? (int) round($rows->sum(fn($r) => (float) ($r->harga_net ?? 0) * (int) ($r->pax ?? 0)) / $hasil['pax'])
+                : (int) round((float) ($rows->first()->harga_net ?? 0));
+
             return $hasil;
         };
 
@@ -402,27 +410,49 @@ class ADMSalesKPIService
             $selesai = $hariIni;
         }
 
-        $rkm = $mulai->gt($selesai) ? collect() : RKM::whereDate('tanggal_awal', '>=', $mulai->toDateString())->whereDate('tanggal_awal', '<=', $selesai->toDateString())->pluck('tanggal_awal', 'id');
+        $fileExcluded = 'approval_pendapatan_excluded.json';
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $excludedIds = $disk->exists($fileExcluded) ? array_map('intval', json_decode($disk->get($fileExcluded), true) ?: []) : [];
+
+        $rkm = $mulai->gt($selesai)
+            ? collect()
+            : RKM::whereDate('tanggal_awal', '>=', $mulai->toDateString())
+                ->whereDate('tanggal_awal', '<=', $selesai->toDateString())
+                ->whereNotIn('id', $excludedIds)
+                ->orderBy('tanggal_awal')
+                ->orderBy('id')
+                ->get(['id', 'materi_key', 'perusahaan_key', 'tanggal_awal', 'tanggal_akhir']);
 
         if ($rkm->isNotEmpty()) {
-            $ids = $rkm->keys()->all();
+            $ids = $rkm->pluck('id')->all();
 
             $finance = ApprovalPendapatan::whereIn('id_rkm', $ids)->get()->keyBy('id_rkm');
             $sales = ApprovalPendapatanSales::whereIn('id_rkm', $ids)->get()->keyBy('id_rkm');
             $adaPA = perhitunganNetSales::whereIn('id_rkm', $ids)->whereNull('deleted_at')->distinct()->pluck('id_rkm')->flip();
 
-            foreach ($rkm as $idRkm => $tanggalAwal) {
-                $f = $finance->get($idRkm);
-                $s = $sales->get($idRkm);
+            $layak = $tahun <= 2026
+                ? RKM::whereIn('id', $ids)
+                    ->where('status', '0')
+                    ->whereDoesntHave('peluang', function ($p) {
+                        $p->where('tentatif', 1)->orWhere('tahap', 'lost');
+                    })
+                    ->pluck('id')
+                    ->flip()
+                : $adaPA;
 
-                if (!$f && !$s && !$adaPA->has($idRkm)) {
-                    $rkmTanpaData++;
-                    continue;
-                }
+            [$dipakai, $dilewati] = $rkm->partition(fn($r) => $layak->has($r->id) || $sales->has($r->id) || $finance->has($r->id));
+            $rkmTanpaData = $dilewati->count();
+
+            $kelas = $dipakai->groupBy(fn($r) => implode('|', [$r->materi_key, $r->perusahaan_key, Carbon::parse($r->tanggal_awal)->format('Y-m-d'), Carbon::parse($r->tanggal_akhir)->format('Y-m-d')]));
+
+            foreach ($kelas as $grup) {
+                $idRkm = $grup->first()->id;
+                $f = $grup->map(fn($r) => $finance->get($r->id))->filter()->values();
+                $s = $grup->map(fn($r) => $sales->get($r->id))->filter()->values();
 
                 $bedaField = [];
 
-                if ($f && $s) {
+                if ($f->isNotEmpty() && $s->isNotEmpty()) {
                     $nilaiS = $nilaiSisi($s, 1);
                     $nilaiF = $nilaiSisi($f, 2);
                     $kelompokHit = [];
@@ -447,15 +477,15 @@ class ADMSalesKPIService
                     if (count($bedaField) >= 3) {
                         $selisihBanyak++;
                     }
-                } elseif ($f) {
+                } elseif ($f->isNotEmpty()) {
                     $status = 'hanya_finance';
-                } elseif ($s) {
+                } elseif ($s->isNotEmpty()) {
                     $status = 'hanya_sales';
                 } else {
                     $status = 'belum_keduanya';
                 }
 
-                $tgl = Carbon::parse($tanggalAwal);
+                $tgl = Carbon::parse($grup->first()->tanggal_awal);
                 $bulan = $tgl->format('Y-m');
                 $hari = $tgl->format('Y-m-d');
 
@@ -553,7 +583,6 @@ class ADMSalesKPIService
             ],
         ];
     }
-
     public function calculateKonsistensiWebinarAdminSales($item, $personId)
     {
         $hasil = $this->calculateKonsistensiWebinarAdminSalesDetail($item, $personId);

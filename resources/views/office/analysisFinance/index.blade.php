@@ -700,6 +700,7 @@
                                 <td>
                                     <div class="d-flex align-items-center justify-content-center gap-1">
                                         <input type="number" min="0" step="0.1" class="cell num-in"
+                                            @if ($i['unit'] === '%') max="100" @endif
                                             name="rows[{{ $i['no'] }}][realisasi]"
                                             value="{{ $i['in_realisasi'] !== null ? $i['in_realisasi'] + 0 : '' }}"
                                             placeholder="{{ $i['unit'] === '%' ? $f1($i['auto_realisasi']) : (int) $i['auto_realisasi'] }}">
@@ -708,7 +709,7 @@
                                 </td>
                                 <td>
                                     <div class="d-flex align-items-center justify-content-center gap-1">
-                                        <input type="number" min="0" step="0.1" class="cell num-in"
+                                        <input type="number" min="0" max="100" step="0.1" class="cell num-in"
                                             name="rows[{{ $i['no'] }}][pencapaian]"
                                             value="{{ $i['in_ach'] !== null ? $i['in_ach'] + 0 : '' }}"
                                             placeholder="{{ $f1($i['auto_ach']) }}">
@@ -945,7 +946,7 @@
                                     <td>Total {{ $periodLabel }}</td>
                                     <td class="num">{{ $sumP }}</td>
                                     <td class="num">{{ $sumB }}</td>
-                                    <td class="num good">{{ $sumP > 0 ? $f1(($sumB / $sumP) * 100) . '%' : '-' }}</td>
+                                    <td class="num good">{{ $sumP > 0 ? $f1(min(100, ($sumB / $sumP) * 100)) . '%' : '-' }}</td>
                                     <td></td>
                                     <td></td>
                                 </tr>
@@ -1379,7 +1380,7 @@
                                     @foreach ($quarters as $qr)
                                         <tr>
                                             <td class="fw-semibold">{{ $qr['label'] }}</td>
-                                            <td><input type="number" step="0.01" class="cell"
+                                            <td><input type="number" min="0" max="100" step="0.01" class="cell"
                                                     name="rows[{{ $qr['quarter'] }}][nilai_persen]"
                                                     value="{{ $qr['in_pct'] }}"
                                                     placeholder="{{ $f1($qr['auto_pct']) }}"></td>
@@ -1808,7 +1809,7 @@
                 updateCharts();
             });
 
-            const calc = (c, d) => d ? (c - d) / d * 100 : null;
+            const calc = (c, d) => d ? Math.max(-100, Math.min(100, (c - d) / d * 100)) : null;
             const fmtPct = v => v === null ? '-' : v.toFixed(1) + '%';
             const fmtNum = v => v.toLocaleString('id-ID', {
                 maximumFractionDigits: 2
@@ -2057,7 +2058,8 @@
                         },
                         scales: {
                             y: {
-                                beginAtZero: false
+                                beginAtZero: false,
+                                max: 100
                             }
                         }
                     }

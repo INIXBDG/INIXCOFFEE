@@ -13,6 +13,7 @@ use App\Traits\KPIDefaultResponseTrait;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class SalesKPIService
 {
@@ -32,7 +33,9 @@ class SalesKPIService
             return 0;
         }
 
-        $query = ApprovalPendapatanSales::where('status', 'valid')->whereYear('tanggal_mulai', $tahun);
+        $excludedIds = Storage::disk('local')->exists('approval_pendapatan_excluded.json') ? (json_decode(Storage::disk('local')->get('approval_pendapatan_excluded.json'), true) ?: []) : [];
+
+        $query = ApprovalPendapatanSales::where('status', 'valid')->whereYear('tanggal_mulai', $tahun)->whereNotIn('id_rkm', $excludedIds);
         $targetPersonal = 0.0;
 
         if ($personId !== null) {
@@ -56,15 +59,9 @@ class SalesKPIService
             return round($totalSales, 1);
         }
 
-        $dataTargetGM = targetKPI::with('detailTargetKPI')
-            ->whereHas('dataTarget', fn($q) => $q->where('asistant_route', 'pemasukan kotor'))
-            ->whereYear('created_at', $tahun)
-            ->first()
-            ?? targetKPI::with('detailTargetKPI')
-                ->whereHas('dataTarget', fn($q) => $q->where('asistant_route', 'pemasukan kotor'))
-                ->first();
+        $dataTargetGM = targetKPI::with('detailTargetKPI')->whereHas('dataTarget', fn($q) => $q->where('asistant_route', 'pemasukan kotor'))->whereYear('created_at', $tahun)->first() ?? targetKPI::with('detailTargetKPI')->whereHas('dataTarget', fn($q) => $q->where('asistant_route', 'pemasukan kotor'))->first();
 
-        $targetGM = (float) ($dataTargetGM?->detailTargetKPI->first()?->nilai_target ?? ModelsTarget::where('quartal', 'All')->first()?->target ?? 0);
+        $targetGM = (float) ($dataTargetGM?->detailTargetKPI->first()?->nilai_target ?? (ModelsTarget::where('quartal', 'All')->first()?->target ?? 0));
         $target = $targetPersonal > 0 ? $targetPersonal : $targetGM;
 
         return $target > 0 ? round(($totalSales / $target) * 100, 1) : 0;
@@ -94,21 +91,37 @@ class SalesKPIService
         $karyawanData = $personId !== null ? karyawan::find($personId) : null;
         $kodeKaryawan = $karyawanData?->kode_karyawan;
 
+        $excludedIds = Storage::disk('local')->exists('approval_pendapatan_excluded.json') ? (json_decode(Storage::disk('local')->get('approval_pendapatan_excluded.json'), true) ?: []) : [];
+
         $query = ApprovalPendapatanSales::with(['rkm.sales', 'dataMateri', 'dataPerusahaan'])
             ->where('status', 'valid')
-            ->whereYear('tanggal_mulai', $tahun);
+            ->whereYear('tanggal_mulai', $tahun)
+            ->whereNotIn('id_rkm', $excludedIds);
 
         $queryBelumValid = ApprovalPendapatanSales::with(['rkm.sales', 'dataMateri', 'dataPerusahaan'])
             ->where(fn($q) => $q->where('status', '!=', 'valid')->orWhereNull('status'))
-            ->whereYear('tanggal_mulai', $tahun);
+            ->whereYear('tanggal_mulai', $tahun)
+            ->whereNotIn('id_rkm', $excludedIds);
 
         if ($personId !== null) {
             $query->whereHas('rkm', fn($q) => $q->where('sales_key', $kodeKaryawan));
             $queryBelumValid->whereHas('rkm', fn($q) => $q->where('sales_key', $kodeKaryawan));
         }
 
-        $approvals = ($personId !== null && !$kodeKaryawan) ? collect() : $query->get();
-        $belumValid = ($personId !== null && !$kodeKaryawan) ? collect() : $queryBelumValid->get();
+        $gabung = fn($rows) => $rows
+            ->groupBy(fn($r) => $r->rkm ? implode('|', [$r->rkm->materi_key, $r->rkm->perusahaan_key, Carbon::parse($r->rkm->tanggal_awal)->toDateString(), Carbon::parse($r->rkm->tanggal_akhir)->toDateString()]) : 'id-' . $r->id_rkm)
+            ->map(function ($group) {
+                $row = clone $group->sortByDesc(fn($r) => (float) $r->harga_net * (int) $r->pax)->first();
+                $row->setAttribute('kotor', $group->sum(fn($r) => (float) $r->harga_net * (int) $r->pax));
+                $row->setAttribute('pax', $group->sum(fn($r) => (int) $r->pax));
+
+                return $row;
+            })
+            ->filter(fn($r) => $r->kotor > 0)
+            ->values();
+
+        $approvals = $personId !== null && !$kodeKaryawan ? collect() : $gabung($query->get());
+        $belumValid = $personId !== null && !$kodeKaryawan ? collect() : $gabung($queryBelumValid->get());
 
         $targetPersonal = 0.0;
         $sumberTarget = 'gm';
@@ -125,15 +138,9 @@ class SalesKPIService
             }
         }
 
-        $dataTargetGM = targetKPI::with('detailTargetKPI')
-            ->whereHas('dataTarget', fn($q) => $q->where('asistant_route', 'pemasukan kotor'))
-            ->whereYear('created_at', $tahun)
-            ->first()
-            ?? targetKPI::with('detailTargetKPI')
-                ->whereHas('dataTarget', fn($q) => $q->where('asistant_route', 'pemasukan kotor'))
-                ->first();
+        $dataTargetGM = targetKPI::with('detailTargetKPI')->whereHas('dataTarget', fn($q) => $q->where('asistant_route', 'pemasukan kotor'))->whereYear('created_at', $tahun)->first() ?? targetKPI::with('detailTargetKPI')->whereHas('dataTarget', fn($q) => $q->where('asistant_route', 'pemasukan kotor'))->first();
 
-        $targetGM = (float) ($dataTargetGM?->detailTargetKPI->first()?->nilai_target ?? ModelsTarget::where('quartal', 'All')->first()?->target ?? 0);
+        $targetGM = (float) ($dataTargetGM?->detailTargetKPI->first()?->nilai_target ?? (ModelsTarget::where('quartal', 'All')->first()?->target ?? 0));
         $targetEfektif = $targetPersonal > 0 ? $targetPersonal : $targetGM;
 
         $totalSales = 0;
@@ -147,7 +154,7 @@ class SalesKPIService
         $transaksi = [];
 
         foreach ($approvals as $row) {
-            $kotor = (float) $row->harga_net * (int) $row->pax;
+            $kotor = (float) $row->kotor;
             $date = Carbon::parse($row->tanggal_mulai);
             $monthKey = $date->format('Y-m');
             $dateKey = $date->format('Y-m-d');
@@ -178,7 +185,7 @@ class SalesKPIService
                 'perusahaan' => $row->dataPerusahaan?->nama_perusahaan ?? null,
                 'sales' => $namaSales,
                 'pax' => (int) $row->pax,
-                'harga' => (float) $row->harga_net,
+                'harga' => (int) $row->pax > 0 ? round($kotor / (int) $row->pax) : 0,
                 'kotor' => $kotor,
             ];
         }
@@ -226,10 +233,7 @@ class SalesKPIService
 
             $idSalesUser = User::whereIn('id', $allKaryawan->pluck('id'))->pluck('id_sales', 'id');
             $targetLaporan = TargetPenjualan::where('tahun', $tahun)->pluck('nilai_target', 'id_sales');
-            $detailPersons = detailPersonKPI::where('id_target', $itemDetail->id)
-                ->whereIn('id_karyawan', $allKaryawan->pluck('id'))
-                ->get()
-                ->keyBy('id_karyawan');
+            $detailPersons = detailPersonKPI::where('id_target', $itemDetail->id)->whereIn('id_karyawan', $allKaryawan->pluck('id'))->get()->keyBy('id_karyawan');
 
             $allSalesData = [];
             foreach ($allKaryawan as $k) {
@@ -237,7 +241,7 @@ class SalesKPIService
                 $salesRevenue = (float) ($perSales[$salesKey]['revenue'] ?? 0);
                 $detailPerson = $detailPersons->get($k->id);
 
-                $targetLap = $targetLaporan[$salesKey] ?? $targetLaporan[$idSalesUser[$k->id] ?? ''] ?? null;
+                $targetLap = $targetLaporan[$salesKey] ?? ($targetLaporan[$idSalesUser[$k->id] ?? ''] ?? null);
                 $dariLaporan = $targetLap !== null && (float) $targetLap > 0;
                 $targetSales = $dariLaporan ? (float) $targetLap : (float) ($detailPerson?->presentase_kemampuan ?? 0);
                 $percentage = $targetSales > 0 ? ($salesRevenue / $targetSales) * 100 : 0;
@@ -250,7 +254,7 @@ class SalesKPIService
                     'presentase_kemampuan' => (float) number_format($targetSales, 1, '.', ''),
                     'target_dari_laporan' => $dariLaporan,
                     'percentage' => (float) number_format($percentage, 1, '.', ''),
-                    'status' => ($targetSales > 0 && $salesRevenue >= $targetSales) ? 'achieved' : 'pending',
+                    'status' => $targetSales > 0 && $salesRevenue >= $targetSales ? 'achieved' : 'pending',
                     'transaksi' => (int) ($perSales[$salesKey]['transaksi'] ?? 0),
                 ];
             }
@@ -258,8 +262,7 @@ class SalesKPIService
             usort($allSalesData, fn($a, $b) => $b['revenue'] <=> $a['revenue']);
             $salesPerformance = ['type' => 'all', 'data' => $allSalesData];
         } else {
-            $detailPerson = detailPersonKPI::where('detailTargetKey', $detail->id)->where('id_karyawan', $personId)->first()
-                ?? detailPersonKPI::where('id_target', $itemDetail->id)->where('id_karyawan', $personId)->first();
+            $detailPerson = detailPersonKPI::where('detailTargetKey', $detail->id)->where('id_karyawan', $personId)->first() ?? detailPersonKPI::where('id_target', $itemDetail->id)->where('id_karyawan', $personId)->first();
             $percentage = $targetPersonal > 0 ? ($totalSales / $targetPersonal) * 100 : 0;
 
             $salesPerformance = [
@@ -272,7 +275,7 @@ class SalesKPIService
                     'presentase_kemampuan' => (float) number_format($targetPersonal, 1, '.', ''),
                     'target_dari_laporan' => $sumberTarget === 'laporan',
                     'percentage' => (float) number_format($percentage, 1, '.', ''),
-                    'status' => ($targetPersonal > 0 && $totalSales >= $targetPersonal) ? 'achieved' : 'pending',
+                    'status' => $targetPersonal > 0 && $totalSales >= $targetPersonal ? 'achieved' : 'pending',
                 ],
             ];
         }
@@ -289,13 +292,13 @@ class SalesKPIService
         uasort($perMateri, fn($a, $b) => $b['nilai'] <=> $a['nilai']);
 
         $listBelumValid = [];
-        foreach ($belumValid->sortByDesc(fn($r) => (float) $r->harga_net * (int) $r->pax)->take(10) as $r) {
+        foreach ($belumValid->sortByDesc('kotor')->take(10) as $r) {
             $listBelumValid[] = [
                 'tanggal' => Carbon::parse($r->tanggal_mulai)->format('Y-m-d'),
                 'materi' => $r->dataMateri?->nama_materi ?? null,
                 'perusahaan' => $r->dataPerusahaan?->nama_perusahaan ?? null,
                 'sales' => $r->rkm?->sales?->nama_lengkap ?? null,
-                'nilai' => (float) $r->harga_net * (int) $r->pax,
+                'nilai' => (float) $r->kotor,
             ];
         }
 
@@ -330,7 +333,7 @@ class SalesKPIService
                     'per_sales' => $allSalesData,
                     'belum_valid' => [
                         'jumlah' => $belumValid->count(),
-                        'nilai' => $belumValid->sum(fn($r) => (float) $r->harga_net * (int) $r->pax),
+                        'nilai' => $belumValid->sum('kotor'),
                         'list' => $listBelumValid,
                     ],
                 ],
@@ -352,7 +355,9 @@ class SalesKPIService
             return 0;
         }
 
-        $query = ApprovalPendapatanSales::where('status', 'valid')->whereYear('tanggal_mulai', $tahun);
+        $excludedIds = Storage::disk('local')->exists('approval_pendapatan_excluded.json') ? (json_decode(Storage::disk('local')->get('approval_pendapatan_excluded.json'), true) ?: []) : [];
+
+        $query = ApprovalPendapatanSales::with('rkm')->where('status', 'valid')->whereYear('tanggal_mulai', $tahun)->whereNotIn('id_rkm', $excludedIds);
 
         if ($personId !== null) {
             $karyawanData = karyawan::find($personId);
@@ -363,19 +368,30 @@ class SalesKPIService
             $query->whereHas('rkm', fn($q) => $q->where('sales_key', $kode));
         }
 
-        $data = $query->get();
+        $fields = ['total_pa', 'oleh_oleh', 'entertainment', 'total_cashback', 'total_uang_saku', 'total_akomodasi', 'biaya_transport'];
+
+        $data = $query
+            ->get()
+            ->groupBy(fn($r) => $r->rkm ? implode('|', [$r->rkm->materi_key, $r->rkm->perusahaan_key, Carbon::parse($r->rkm->tanggal_awal)->toDateString(), Carbon::parse($r->rkm->tanggal_akhir)->toDateString()]) : 'id-' . $r->id_rkm)
+            ->map(function ($group) use ($fields) {
+                $row = [
+                    'kotor' => $group->sum(fn($r) => (float) $r->harga_net * (int) $r->pax),
+                    'biaya' => 0,
+                ];
+                foreach ($fields as $field) {
+                    $row['biaya'] += $group->sum(fn($r) => (float) $r->{$field});
+                }
+
+                return $row;
+            })
+            ->filter(fn($r) => $r['kotor'] > 0 || $r['biaya'] > 0)
+            ->values();
+
         if ($data->isEmpty()) {
             return 0;
         }
 
-        $lolos = 0;
-        foreach ($data as $row) {
-            $kotor = (float) $row->harga_net * (int) $row->pax;
-            $biaya = (float) ($row->total_pa + $row->oleh_oleh + $row->entertainment + $row->total_cashback + $row->total_uang_saku + $row->total_akomodasi + $row->biaya_transport);
-            if ($biaya <= 0 || ($kotor > 0 && ($biaya / $kotor) * 100 <= 10)) {
-                $lolos++;
-            }
-        }
+        $lolos = $data->filter(fn($r) => $r['biaya'] <= 0 || ($r['kotor'] > 0 && ($r['biaya'] / $r['kotor']) * 100 <= 10))->count();
 
         return round(($lolos / $data->count()) * 100, 2);
     }
@@ -400,19 +416,37 @@ class SalesKPIService
         $karyawanData = $personId !== null ? karyawan::find($personId) : null;
         $kodeKaryawan = $karyawanData?->kode_karyawan;
 
+        $excludedIds = Storage::disk('local')->exists('approval_pendapatan_excluded.json') ? (json_decode(Storage::disk('local')->get('approval_pendapatan_excluded.json'), true) ?: []) : [];
+
         $query = ApprovalPendapatanSales::with(['rkm.sales', 'dataMateri', 'dataPerusahaan'])
             ->where('status', 'valid')
-            ->whereYear('tanggal_mulai', $tahun);
-        $queryBelumValid = ApprovalPendapatanSales::where(fn($q) => $q->where('status', '!=', 'valid')->orWhereNull('status'))
-            ->whereYear('tanggal_mulai', $tahun);
+            ->whereYear('tanggal_mulai', $tahun)
+            ->whereNotIn('id_rkm', $excludedIds);
+        $queryBelumValid = ApprovalPendapatanSales::with('rkm')->where(fn($q) => $q->where('status', '!=', 'valid')->orWhereNull('status'))->whereYear('tanggal_mulai', $tahun)->whereNotIn('id_rkm', $excludedIds);
 
         if ($personId !== null) {
             $query->whereHas('rkm', fn($q) => $q->where('sales_key', $kodeKaryawan));
             $queryBelumValid->whereHas('rkm', fn($q) => $q->where('sales_key', $kodeKaryawan));
         }
 
-        $data = ($personId !== null && !$kodeKaryawan) ? collect() : $query->get();
-        $jumlahBelumValid = ($personId !== null && !$kodeKaryawan) ? 0 : $queryBelumValid->count();
+        $fields = ['total_pa', 'oleh_oleh', 'entertainment', 'total_cashback', 'total_uang_saku', 'total_akomodasi', 'biaya_transport'];
+
+        $gabung = fn($rows) => $rows
+            ->groupBy(fn($r) => $r->rkm ? implode('|', [$r->rkm->materi_key, $r->rkm->perusahaan_key, Carbon::parse($r->rkm->tanggal_awal)->toDateString(), Carbon::parse($r->rkm->tanggal_akhir)->toDateString()]) : 'id-' . $r->id_rkm)
+            ->map(function ($group) use ($fields) {
+                $row = clone $group->sortByDesc(fn($r) => (float) $r->harga_net * (int) $r->pax)->first();
+                $row->setAttribute('kotor', $group->sum(fn($r) => (float) $r->harga_net * (int) $r->pax));
+                foreach ($fields as $field) {
+                    $row->setAttribute($field, $group->sum(fn($r) => (float) $r->{$field}));
+                }
+
+                return $row;
+            })
+            ->filter(fn($r) => $r->kotor > 0 || collect($fields)->sum(fn($f) => (float) $r->{$f}) > 0)
+            ->values();
+
+        $data = $personId !== null && !$kodeKaryawan ? collect() : $gabung($query->get());
+        $jumlahBelumValid = $personId !== null && !$kodeKaryawan ? 0 : $gabung($queryBelumValid->get())->count();
 
         $totalCount = $data->count();
         $achieve = 0;
@@ -432,7 +466,7 @@ class SalesKPIService
             $dateKey = $date->format('Y-m-d');
             $monthKey = $date->format('Y-m');
 
-            $kotor = (float) $row->harga_net * (int) $row->pax;
+            $kotor = (float) $row->kotor;
             $komp = [
                 'total_pa' => (float) $row->total_pa,
                 'oleh_oleh' => (float) $row->oleh_oleh,
@@ -512,7 +546,7 @@ class SalesKPIService
         }
         ksort($dailyBreakdownPerMonth);
 
-        $gapRaw = ($progress > $nilaiTarget) ? 0 : ($progress - $nilaiTarget);
+        $gapRaw = $progress > $nilaiTarget ? 0 : $progress - $nilaiTarget;
         $gap = rtrim(rtrim(sprintf('%.1f', $gapRaw), '0'), '.');
         $gap = $gap === '' || $gap === '-' ? '0' : $gap;
 
@@ -560,18 +594,17 @@ class SalesKPIService
             ],
         ]);
     }
+
     public function calculatePeningkatanKemampuanKompetensiSales($item, $personId)
     {
         $nilaiUkur = 90;
         $jabatanSales = ['Sales', 'SPV Sales', 'Adm Sales'];
 
-        $allowedUsernames = User::whereIn('jabatan', $jabatanSales)
-            ->whereNotNull('username')
-            ->pluck('username')
-            ->map(fn($username) => strtolower(trim($username)))
-            ->toArray();
+        $allowedUsernames = User::whereIn('jabatan', $jabatanSales)->whereNotNull('username')->pluck('username')->map(fn($username) => strtolower(trim($username)))->toArray();
 
-        if (empty($allowedUsernames)) return 0;
+        if (empty($allowedUsernames)) {
+            return 0;
+        }
 
         try {
             $result = app(\App\Http\Controllers\MoodleApiController::class)->fetchGradesSharingKnowledgeData();
@@ -592,10 +625,14 @@ class SalesKPIService
 
         if ($personId !== null) {
             $userLogin = User::find($personId);
-            if (!$userLogin || empty($userLogin->username)) return 0;
+            if (!$userLogin || empty($userLogin->username)) {
+                return 0;
+            }
 
             $loginUsername = strtolower(trim($userLogin->username));
-            if (!in_array($loginUsername, $allowedUsernames)) return 0;
+            if (!in_array($loginUsername, $allowedUsernames)) {
+                return 0;
+            }
 
             $filteredData = $collection->where('username', $loginUsername);
         } else {
@@ -603,7 +640,9 @@ class SalesKPIService
         }
 
         $totalPenilaian = $filteredData->count();
-        if ($totalPenilaian === 0) return 0;
+        if ($totalPenilaian === 0) {
+            return 0;
+        }
 
         $totalMelebihiNilaiUkur = $filteredData->filter(fn($row) => (float) ($row['score'] ?? 0) > $nilaiUkur)->count();
         $progress = ($totalMelebihiNilaiUkur / $totalPenilaian) * 100;
@@ -628,11 +667,7 @@ class SalesKPIService
         }
 
         $jabatanSales = ['Sales', 'SPV Sales', 'Adm Sales'];
-        $allowedUsernames = User::whereIn('jabatan', $jabatanSales)
-            ->whereNotNull('username')
-            ->pluck('username')
-            ->map(fn($username) => strtolower(trim($username)))
-            ->toArray();
+        $allowedUsernames = User::whereIn('jabatan', $jabatanSales)->whereNotNull('username')->pluck('username')->map(fn($username) => strtolower(trim($username)))->toArray();
 
         if (empty($allowedUsernames)) {
             return $this->getDefaultDetailResponse();
@@ -670,16 +705,22 @@ class SalesKPIService
         $dailyBreakdownPerMonth = [];
 
         foreach ($moodleData as $data) {
-            if (empty($data['username'])) continue;
+            if (empty($data['username'])) {
+                continue;
+            }
 
             $usernameData = strtolower(trim($data['username']));
-            $dateString = $data['activity_submitted_at'] ?? $data['activity_created_at'] ?? null;
+            $dateString = $data['activity_submitted_at'] ?? ($data['activity_created_at'] ?? null);
 
             $isValidUser = false;
             if ($personId !== null) {
-                if ($usernameData === $loginUsername) $isValidUser = true;
+                if ($usernameData === $loginUsername) {
+                    $isValidUser = true;
+                }
             } else {
-                if (in_array($usernameData, $allowedUsernames)) $isValidUser = true;
+                if (in_array($usernameData, $allowedUsernames)) {
+                    $isValidUser = true;
+                }
             }
 
             if ($isValidUser && $dateString) {
@@ -737,7 +778,7 @@ class SalesKPIService
             'gap' => $gap,
             'pie_chart' => [
                 'above' => $totalMelebihiNilaiUkur,
-                'below' => $totalPenilaian - $totalMelebihiNilaiUkur
+                'below' => $totalPenilaian - $totalMelebihiNilaiUkur,
             ],
             'monthly_data' => $monthlyData,
             'daily_breakdown_per_month' => $dailyBreakdownPerMonth,

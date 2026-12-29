@@ -924,7 +924,7 @@
             });
         }
 
-        function loadTable() {
+        function loadTable(silent = false) {
             let bulan = $('#month').val();
             let tahun = $('#year').val();
 
@@ -934,8 +934,10 @@
                 return;
             }
 
-            $('#loading-spinner').removeClass('d-none');
-            $('#weekly-container').html('');
+            if (!silent) {
+                $('#loading-spinner').removeClass('d-none');
+                $('#weekly-container').html('');
+            }
 
             $.ajax({
                 url: `/crm/approval-pendapatan-sales/get/${tahun}/${bulan}`,
@@ -943,7 +945,8 @@
                 success: function(response) {
                     $('#loading-spinner').addClass('d-none');
 
-                    let container = $('#weekly-container');
+                    let target = $('#weekly-container');
+                    let container = silent ? $('<div>') : target;
                     let monthDataList = response.data || [];
                     let footerBulanan = response.footer_bulanan || {};
                     let footerTahunan = response.footer_tahunan || {};
@@ -987,7 +990,7 @@
                                     }
                                     let encodedItem = encodeURIComponent(JSON.stringify(item));
                                     rows += `
-                                        <tr class="${rowClass} cursor-pointer btn-edit" data-item="${encodedItem}">
+                                        <tr class="${rowClass} cursor-pointer btn-edit" data-id="${item.id_rkm}" data-item="${encodedItem}">
                                             <td class="text-center fw-bold">${i + 1}</td>
                                             <td>${escapeHtml(item.materi)}</td>
                                             <td>${escapeHtml(item.tanggal_training)}</td>
@@ -1015,6 +1018,9 @@
                                                 ${item.valid === 'valid'
                                                     ? '<span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check-circle me-1"></i>Valid</span>'
                                                     : `<button type="button" class="btn btn-sm btn-outline-success" onclick="event.stopPropagation(); validasiSatu(${item.id_rkm});"><i class="bi bi-check2-circle me-1"></i>Validasi</button>`}
+                                                <button type="button" class="btn btn-sm btn-outline-danger ms-1" onclick="event.stopPropagation(); ubahPenggunaan(${item.id_rkm}, 'exclude');">
+                                                    <i class="bi bi-eye-slash me-1"></i>Tidak Digunakan
+                                                </button>
                                             </td>
                                         </tr>
                                     `;
@@ -1080,8 +1086,8 @@
                                                 <p class="card-title my-1 text-muted small mb-0">Periode : ${moment(startOfWeek).format('DD MMMM YYYY')} - ${moment(endOfWeek).format('DD MMMM YYYY')}</p>
                                             </div>
                                             <div class="d-flex gap-2">
-                                                <button class="btn btn-sm btn-primary" ${jumlahBelumValid === 0 ? 'disabled' : ''}
-                                                    onclick="validasiSemua('${weekData.start}', '${weekData.end}', ${jumlahBelumValid})">
+                                                <button class="btn btn-sm btn-primary btn-validasi-all" ${jumlahBelumValid === 0 ? 'disabled' : ''}
+                                                    onclick="validasiSemua('${weekData.query_start}', '${weekData.query_end}', ${jumlahBelumValid})">
                                                     <i class="bi bi-check2-all me-1"></i>Validasi Semua (${jumlahBelumValid})
                                                 </button>
                                                 <button class="btn btn-sm btn-success" onclick="openCreateModal('${weekData.start}', '${weekData.end}')">
@@ -1123,18 +1129,24 @@
                                                 ${footerHtml}
                                             </table>
                                         </div>
+                                        ${renderExcluded(weekData.excluded || [])}
                                     </div>
                                 </div>
                             `);
                         });
                     });
 
+                    if (silent) patchTable(target, container);
                     bindSyncScroll();
                 },
                 error: function(xhr) {
                     $('#loading-spinner').addClass('d-none');
                     let msg = xhr.responseJSON?.error || 'Gagal memuat data';
-                    $('#weekly-container').html(`<div class="alert alert-danger">${escapeHtml(msg)}</div>`);
+                    if (silent) {
+                        showAlert('danger', msg);
+                    } else {
+                        $('#weekly-container').html(`<div class="alert alert-danger">${escapeHtml(msg)}</div>`);
+                    }
                 }
             });
         }
@@ -1181,6 +1193,98 @@
                 },
                 error: function(xhr) {
                     showAlert('danger', xhr.responseJSON?.message || 'Gagal memvalidasi data.');
+                }
+            });
+        }
+
+        function renderExcluded(list) {
+            let items = list.map(item => `
+                <li class="list-group-item d-flex justify-content-between align-items-center gap-2">
+                    <span class="small">${escapeHtml(item.materi)} — ${escapeHtml(item.perusahaan)} (${escapeHtml(item.tanggal_training)})</span>
+                    <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" onclick="ubahPenggunaan(${item.id_rkm}, 'restore')">
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>Restore
+                    </button>
+                </li>
+            `).join('');
+
+            return `
+                <div class="excluded-wrap mt-2">
+                    <details>
+                        <summary class="btn btn-sm btn-outline-secondary">
+                            <i class="bi bi-eye-slash me-1"></i>Tidak Digunakan / Restore (${list.length})
+                        </summary>
+                        <ul class="list-group mt-2">${items || '<li class="list-group-item small text-muted">Belum ada kelas yang disembunyikan</li>'}</ul>
+                    </details>
+                </div>
+            `;
+        }
+
+        function patchTable($target, $source) {
+            let $old = $target.children('.card');
+            let $new = $source.children('.card');
+
+            if ($old.length !== $new.length) {
+                $target.html($source.html());
+                return;
+            }
+
+            $old.each(function(i) {
+                let $card = $(this);
+                let $fresh = $new.eq(i);
+                let isOpen = $card.find('details').prop('open');
+
+                patchRows($card.find('tbody'), $fresh.find('tbody'));
+                patchCells($card.find('tfoot td'), $fresh.find('tfoot td'));
+                $card.find('.btn-validasi-all').replaceWith($fresh.find('.btn-validasi-all'));
+                $card.find('.excluded-wrap').replaceWith($fresh.find('.excluded-wrap'));
+                $card.find('details').prop('open', isOpen);
+            });
+        }
+
+        function patchRows($oldBody, $newBody) {
+            let oldRows = {};
+            $oldBody.children('tr[data-id]').each(function() {
+                oldRows[$(this).attr('data-id')] = $(this);
+            });
+
+            let rows = $newBody.children('tr').map(function() {
+                let $fresh = $(this);
+                let $row = oldRows[$fresh.attr('data-id')];
+                if (!$row) return this;
+
+                $row.attr('class', $fresh.attr('class'))
+                    .attr('data-item', $fresh.attr('data-item'))
+                    .removeData('item');
+                patchCells($row.children(), $fresh.children());
+
+                return $row[0];
+            }).get();
+
+            $oldBody.children().not(rows).remove();
+            $oldBody.append(rows);
+        }
+
+        function patchCells($oldCells, $newCells) {
+            $oldCells.each(function(i) {
+                let html = $newCells.eq(i).html();
+                if (this.innerHTML !== html) this.innerHTML = html;
+            });
+        }
+
+        function ubahPenggunaan(id, aksi) {
+            let pesan = aksi === 'exclude' ? 'Tidak gunakan kelas ini?' : 'Restore kelas ini?';
+            if (!confirm(pesan)) return;
+
+            $.ajax({
+                url: `/crm/approval-pendapatan-sales/${aksi}/${id}`,
+                type: 'POST',
+                data: { _token: "{{ csrf_token() }}" },
+                success: function(response) {
+                    showAlert('success', response.message);
+                    loadTable();
+                },
+                error: function(xhr) {
+                    showAlert('danger', xhr.responseJSON?.message || 'Gagal memproses data.');
                 }
             });
         }

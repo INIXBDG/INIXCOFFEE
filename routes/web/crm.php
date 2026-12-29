@@ -97,6 +97,7 @@ Route::prefix('crm')->group(function () {
         Route::put('/peserta/{id}', [PesertaWebinarSalesController::class, 'update'])->name('peserta.update');
         Route::delete('/peserta/{id}', [PesertaWebinarSalesController::class, 'destroy'])->name('peserta.destroy');
         Route::get('/peserta/export', [PesertaWebinarSalesController::class, 'export'])->name('peserta.export');
+        Route::post('/peserta/import', [PesertaWebinarSalesController::class, 'import'])->name('peserta.import');
     });
 
     // Peluang CRM & Closed Win/Lost
@@ -213,4 +214,6 @@ Route::prefix('crm')->group(function () {
     Route::post('/approval-pendapatan-sales/store', [ApprovalPendapatanSalesController::class, 'store']);
     Route::post('/approval-pendapatan-sales/validasi-all', [ApprovalPendapatanSalesController::class, 'validasiAll']);
     Route::post('/approval-pendapatan-sales/validasi/{id}', [ApprovalPendapatanSalesController::class, 'validasi']);
+    Route::post('/approval-pendapatan-sales/exclude/{id}', [ApprovalPendapatanSalesController::class, 'exclude']);
+    Route::post('/approval-pendapatan-sales/restore/{id}', [ApprovalPendapatanSalesController::class, 'restore']);
 });
