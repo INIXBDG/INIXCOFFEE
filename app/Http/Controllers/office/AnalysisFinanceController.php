@@ -222,7 +222,7 @@ class AnalysisFinanceController extends Controller
                 'analysis' => 'Pembayaran Tagihan Tepat Waktu',
                 'deskripsi' => 'Menjaga kelancaran arus kas & hubungan vendor',
                 'formula' => 'Jumlah pembayaran tepat waktu ÷ Total pembayaran',
-                'target' => (float) $s->target_tagihan, 'target_label' => '≥' . $this->trim($s->target_tagihan) . '%',
+                'target' => (float) $this->pct($s->target_tagihan), 'target_label' => '≥' . $this->pct($s->target_tagihan) . '%',
                 'bobot' => (float) $s->bobot_tagihan, 'realisasi' => $r1, 'unit' => '%',
             ],
             [
@@ -230,7 +230,7 @@ class AnalysisFinanceController extends Controller
                 'analysis' => 'Ketepatan Pencairan Dana Operasional',
                 'deskripsi' => 'Memastikan operasional tim berjalan sesuai SLA',
                 'formula' => '(Jumlah pencairan tepat waktu ÷ total permintaan) × 100',
-                'target' => (float) $s->target_pencairan, 'target_label' => $this->trim($s->target_pencairan) . '%',
+                'target' => (float) $this->pct($s->target_pencairan), 'target_label' => $this->pct($s->target_pencairan) . '%',
                 'bobot' => (float) $s->bobot_pencairan, 'realisasi' => $r2, 'unit' => '%',
             ],
             [
@@ -244,30 +244,34 @@ class AnalysisFinanceController extends Controller
         ];
 
         foreach ($defs as &$d) {
-            $o = $ctx['ind_text']->get($d['no']);
-            if ($o?->analysis)  { $d['analysis']  = $o->analysis; }
-            if ($o?->deskripsi) { $d['deskripsi'] = $o->deskripsi; }
-            if ($o?->formula)   { $d['formula']   = $o->formula; }
+            $text = $ctx['ind_text']->get($d['no']);
+            if ($text?->analysis)  { $d['analysis']  = $text->analysis; }
+            if ($text?->deskripsi) { $d['deskripsi'] = $text->deskripsi; }
+            if ($text?->formula)   { $d['formula']   = $text->formula; }
         }
         unset($d);
 
+        $overrides = $ctx['overrides']->where('periode', $pk)->keyBy('no');
+
         $total = 0;
         foreach ($defs as &$d) {
+            $o = $overrides->get($d['no']);
+
             $d['auto_realisasi'] = $d['realisasi'];
             $d['auto_ach'] = $d['target'] > 0
                 ? $this->pct($d['realisasi'] / $d['target'] * 100)
                 : 0;
 
-            $d['in_realisasi'] = $o?->realisasi;
-            $d['in_ach'] = $o?->pencapaian;
-
+            $d['in_realisasi'] = null;
             if ($o?->realisasi !== null) {
-                $d['realisasi'] = $d['unit'] === '%' ? $this->pct($o->realisasi) : (float) $o->realisasi;
+                $d['in_realisasi'] = $d['unit'] === '%' ? $this->pct($o->realisasi) : (float) $o->realisasi;
+                $d['realisasi'] = $d['in_realisasi'];
             }
 
-            $d['ach'] = $this->pct($o?->pencapaian !== null
-                ? $o->pencapaian
-                : ($d['target'] > 0 ? $d['realisasi'] / $d['target'] * 100 : 0));
+            $d['in_ach'] = $o?->pencapaian !== null ? $this->pct($o->pencapaian) : null;
+
+            $d['ach'] = $d['in_ach']
+                ?? ($d['target'] > 0 ? $this->pct($d['realisasi'] / $d['target'] * 100) : 0);
 
             $d['skor'] = round($d['ach'] * $d['bobot'] / 100, 2);
 
@@ -297,7 +301,6 @@ class AnalysisFinanceController extends Controller
     private function statusLabel(float $ach): array
     {
         return match (true) {
-            $ach >= 125 => ['Melampaui', 'success'],
             $ach >= 100 => ['Tercapai', 'success'],
             $ach >= 90  => ['Mendekati', 'warning'],
             default     => ['Belum Tercapai', 'danger'],
@@ -446,6 +449,8 @@ class AnalysisFinanceController extends Controller
             'rows.*.formula'   => 'nullable|string',
             'rows.*.deskripsi' => 'nullable|string',
             'rows.*.target'    => 'nullable|numeric|min:0',
+            'rows.1.target'    => 'nullable|numeric|max:100',
+            'rows.2.target'    => 'nullable|numeric|max:100',
             'rows.*.bobot'     => 'nullable|numeric|min:0|max:100',
         ]);
 
@@ -510,7 +515,9 @@ class AnalysisFinanceController extends Controller
             'periode'           => ['required', 'regex:/^(q[1-4]|m([1-9]|1[0-2])|y)$/'],
             'rows'              => 'required|array',
             'rows.*.realisasi'  => 'nullable|numeric|min:0',
-            'rows.*.pencapaian'   => 'nullable|numeric|min:0|max:100',
+            'rows.1.realisasi'  => 'nullable|numeric|max:100',
+            'rows.2.realisasi'  => 'nullable|numeric|max:100',
+            'rows.*.pencapaian' => 'nullable|numeric|min:0|max:100',
         ]);
 
         DB::transaction(function () use ($request) {
@@ -535,7 +542,8 @@ class AnalysisFinanceController extends Controller
     {
         $key = ['tahun' => $tahun, 'periode' => $pk, 'no' => $no];
 
-        $ach = $ach === null ? null : (float) $this->pct($ach);
+        $real = $real !== null && $no !== 3 ? $this->pct($real) : $real;
+        $ach  = $ach === null ? null : $this->pct($ach);
 
         if ($real === null && $ach === null) {
             AnalysisFinanceOverride::where($key)->delete();
