@@ -14,6 +14,68 @@ use Illuminate\Support\Facades\Notification as NotificationFacade;
 
 class LemburController extends Controller
 {
+    private function isFullLemburEditor(): bool
+    {
+        $jabatan = auth()->user()?->jabatan
+            ?? auth()->user()?->karyawan?->jabatan;
+
+        return in_array($jabatan, ['HRD', 'GM', 'Finance & Accounting'], true);
+    }
+
+    private function isOfficeBoyOrDriver(lembur $post): bool
+    {
+        return in_array($post->karyawan?->jabatan, ['Office Boy', 'Driver'], true);
+    }
+
+    private function currentUserIsOfficeBoyOrDriver(): bool
+    {
+        $jabatan = auth()->user()?->jabatan
+            ?? auth()->user()?->karyawan?->jabatan;
+
+        return in_array($jabatan, ['Office Boy', 'Driver'], true);
+    }
+
+    private function isLemburOwner(lembur $post): bool
+    {
+        $employeeId = auth()->user()->karyawan_id;
+
+        return $employeeId !== null && (string) $employeeId === (string) $post->id_karyawan;
+    }
+
+    private function authorizeApprovedLemburEdit(lembur $post): void
+    {
+        if ($post->approval_karyawan !== 'Disetujui') {
+            return;
+        }
+
+        $isOfficeBoyOrDriver = $this->isOfficeBoyOrDriver($post);
+        $isOwner = $this->isLemburOwner($post);
+        $isOwnerEditor = $isOwner
+            && $this->currentUserIsOfficeBoyOrDriver()
+            && !$this->isFullLemburEditor();
+        $isFullEditor = $this->isFullLemburEditor() && !$isOwner;
+
+        abort_unless(
+            $isOfficeBoyOrDriver && ($isFullEditor || $isOwnerEditor),
+            403,
+            'Anda tidak memiliki akses untuk mengedit data lembur ini.'
+        );
+    }
+
+    private function itsmKhususGm(lembur $post): void
+    {
+        $jabatan = auth()->user()?->karyawan?->jabatan
+            ?? auth()->user()?->jabatan;
+
+        if (
+            $jabatan === 'GM'
+            && $post->karyawan
+            && $post->karyawan->divisi === 'IT Service Management'
+        ) {
+            abort(403, 'GM hanya memiliki akses melihat data lembur divisi IT Service Management.');
+        }
+    }
+
     public function __construct()
     {
         $this->middleware('auth');
@@ -22,7 +84,6 @@ class LemburController extends Controller
     {
         return view('lembur.index');
     }
-
     public function getSuratPerintahLembur()
     {
         $user = auth()->user()->karyawan_id;
@@ -57,18 +118,28 @@ class LemburController extends Controller
 		$divisi = $karyawan->divisi;
 
 		if ($jabatan == 'GM') {
-			// GM hanya melihat semua lembur dari divisi Office (tanpa peduli jabatannya)
+			// GM melihat lembur divisi Office dan IT Service Management.
+			$lembur = lembur::with('karyawan')
+				->whereHas('karyawan', function ($query) {
+					$query->whereIn('divisi', ['Office', 'IT Service Management']);
+				})
+				->latest()
+				->get();
+		} elseif ($jabatan == 'HRD') {
+			// HRD melihat semua lembur dari divisi Office.
 			$lembur = lembur::with('karyawan')
 				->whereHas('karyawan', function ($query) {
 					$query->where('divisi', 'Office');
 				})
 				->latest()
 				->get();
-		} elseif ($jabatan == 'HRD') {
-			// GM hanya melihat semua lembur dari divisi Office (tanpa peduli jabatannya)
+		} elseif ($jabatan == 'Finance & Accounting') {
 			$lembur = lembur::with('karyawan')
-				->whereHas('karyawan', function ($query) {
-					$query->where('divisi', 'Office');
+				->whereHas('karyawan', function ($query) use ($user) {
+					$query->where(function ($query) use ($user) {
+						$query->whereIn('jabatan', ['Office Boy', 'Driver'])
+							->orWhere('id', $user);
+					});
 				})
 				->latest()
 				->get();
@@ -242,6 +313,7 @@ class LemburController extends Controller
     public function destroy($id)
     {
         $post = lembur::findOrFail($id);
+        $this->itsmKhususGm($post);
 
         $post->delete();
 
@@ -250,12 +322,20 @@ class LemburController extends Controller
 
     public function editKaryawan(string $id)
     {
-        $data = lembur::findOrFail($id);
-        $user = auth()->user()->karyawan_id;
-        $karyawan = karyawan::findOrFail($user);
-        $karyawanall = karyawan::where('divisi', '!=', 'Direksi')->where('divisi', $karyawan->divisi)->get();
+        $data = lembur::with('karyawan')->findOrFail($id);
+        $this->itsmKhususGm($data);
+        $this->authorizeApprovedLemburEdit($data);
+        $isApproved = $data->approval_karyawan === 'Disetujui';
+        $canFullyEdit = $isApproved
+            && $this->isOfficeBoyOrDriver($data)
+            && !$this->isLemburOwner($data)
+            && $this->isFullLemburEditor();
+        $karyawan = $data->karyawan;
+        $karyawanall = karyawan::where('divisi', '!=', 'Direksi')
+            ->where('divisi', $karyawan->divisi)
+            ->get();
 
-        return view('lembur.editKaryawan', compact('data', 'karyawan', 'karyawanall'));
+        return view('lembur.editKaryawan', compact('data', 'karyawan', 'karyawanall', 'isApproved', 'canFullyEdit'));
     }
 
     /**
@@ -270,29 +350,46 @@ class LemburController extends Controller
         // return $request->all();
         // Validasi dasar
         $post = lembur::with('karyawan')->findOrFail($id);
+        $this->itsmKhususGm($post);
+        $this->authorizeApprovedLemburEdit($post);
+        $isApproved = $post->approval_karyawan === 'Disetujui';
+        $isFullEdit = $isApproved
+            && $this->isOfficeBoyOrDriver($post)
+            && !$this->isLemburOwner($post)
+            && $this->isFullLemburEditor();
 
         $rules = [
             'tanggal_spl' => 'required|date',
-            'jam_mulai' => 'required',
-            'jam_selesai' => 'required',
             'uraian_tugas' => 'required|string',
             'waktu_lembur' => 'required|in:Kerja,Libur',
             'tanggal_lembur' => 'required|date',
             'keterangan' => 'required|string',
-            'foto_mulai' => $post->foto_masuk ? 'nullable|image' : 'required|image',
-            'foto_selesai' => $post->foto_selesai ? 'nullable|image' : 'required|image'
+            'foto_mulai' => $isApproved && !$isFullEdit
+                ? 'nullable|image'
+                : ($post->foto_masuk ? 'nullable|image' : 'required|image'),
+            'foto_selesai' => $isApproved && !$isFullEdit
+                ? 'nullable|image'
+                : ($post->foto_selesai ? 'nullable|image' : 'required|image'),
         ];
+
+        if (!$isApproved || $isFullEdit) {
+            $rules['jam_mulai'] = 'required';
+            $rules['jam_selesai'] = 'required';
+        }
 
         $this->validate($request, $rules);
 
         // Update data dasar
         $post->tanggal_spl = $request->tanggal_spl;
-        $post->jam_mulai = $request->jam_mulai;
-        $post->jam_selesai = $request->jam_selesai;
         $post->uraian_tugas = $request->uraian_tugas;
         $post->waktu_lembur = $request->waktu_lembur;
         $post->tanggal_lembur = $request->tanggal_lembur;
         $post->keterangan = $request->keterangan;
+
+        if (!$isApproved || $isFullEdit) {
+            $post->jam_mulai = $request->jam_mulai;
+            $post->jam_selesai = $request->jam_selesai;
+        }
 
         if ($request->hasFile('foto_mulai')) {
             $image = $request->file('foto_mulai');
@@ -475,6 +572,7 @@ class LemburController extends Controller
             'approval'     => 'required',
         ]);
         $post = lembur::with('karyawan')->findOrFail($id);
+        $this->itsmKhususGm($post);
         if($request->approval == '1'){
             $approval = 'Disetujui';
         }else{

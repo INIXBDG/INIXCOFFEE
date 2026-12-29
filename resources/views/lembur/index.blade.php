@@ -159,7 +159,9 @@
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script>
     $(document).ready(function(){
-        var userRole = '{{ auth()->user()->jabatan}}';
+        var userRole = @json(auth()->user()->jabatan ?? auth()->user()->karyawan?->jabatan);
+        var currentKaryawanId = @json(auth()->user()->karyawan_id);
+        var canFullyEditApprovedLembur = ['HRD', 'GM', 'Finance & Accounting'].includes(userRole);
         var canUpdateLembur = {{ auth()->user()->can('Update Lembur') ? 'true' : 'false' }};
         var canCreateLembur = {{ auth()->user()->can('Create Lembur') ? 'true' : 'false' }};
         var canDeleteLembur = {{ auth()->user()->can('Delete Lembur') ? 'true' : 'false' }};
@@ -373,8 +375,25 @@
                         actions += '<div class="dropdown-menu" aria-labelledby="dropdownMenuButton">';
                         actions += '<a class="dropdown-item" href="{{route('lembur.show', ':id')}}"><img src="{{ asset('icon/assept-document.svg') }}" style="width:24px" class=""> Form PDF</a>';
                         actions = actions.replace(':id', data.id);
+                        if (userRole === 'GM' && data.karyawan && data.karyawan.divisi === 'IT Service Management') {
+                            actions += '</div>';
+                            actions += '</div>';
+                            return actions;
+                        }
                         if (data.approval_karyawan == null) {
                             actions += '<a class="dropdown-item" href="{{ url('/lembur') }}/' + row.id + '/editKaryawan" data-toggle="tooltip" data-placement="top" title="Edit Souvenir"><img src="{{ asset('icon/edit-warning.svg') }}" class=""> Detail Aktivitas</a>';
+                        } else if (data.approval_karyawan === 'Disetujui' && data.karyawan) {
+                            var isOfficeBoyOrDriver = ['Office Boy', 'Driver'].includes(data.karyawan.jabatan);
+                            var isCurrentEmployee = Number(data.id_karyawan) === Number(currentKaryawanId);
+                            var currentUserIsOfficeBoyOrDriver = ['Office Boy', 'Driver'].includes(userRole);
+                            var canEditApprovedLembur = isOfficeBoyOrDriver && (
+                                (canFullyEditApprovedLembur && !isCurrentEmployee)
+                                || (currentUserIsOfficeBoyOrDriver && isCurrentEmployee)
+                            );
+
+                            if (canEditApprovedLembur) {
+                                actions += '<a class="dropdown-item" href="{{ url('/lembur') }}/' + row.id + '/editKaryawan"><img src="{{ asset('icon/edit-warning.svg') }}" class=""> Edit Data</a>';
+                            }
                         }
                         if (canCreateLembur && data.approval_karyawan == null) {
                             actions += '<button type="button" class="dropdown-item approve-btn" data-id="' + row.id + '"><img src="{{ asset('icon/clipboard-primary.svg') }}" class=""> Approve</button>';
