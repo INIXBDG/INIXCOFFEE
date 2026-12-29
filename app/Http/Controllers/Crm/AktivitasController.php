@@ -576,6 +576,10 @@ class AktivitasController extends Controller
             $rules['id_contact'] = 'required';
         }
 
+        if (in_array($request->aktivitas, ['PA', 'Form_Masuk'])) {
+            $rules['id_perusahaan'] = 'required|integer';
+        }
+
         $validated = $request->validate($rules);
         $user = auth()->user();
 
@@ -590,7 +594,6 @@ class AktivitasController extends Controller
 
         if ($request->aktivitas === 'Visit' && $request->filled('foto_lokasi')) {
             $img = (string) $request->foto_lokasi;
-            $folderPath = "uploads/aktivitas/visit/";
 
             if (!preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+\/=\r\n]+)$/i', $img, $matches)) {
                 return response()->json(['error' => 'Format gambar base64 tidak valid. Hanya JPEG, PNG, atau WEBP yang diizinkan.'], 422);
@@ -655,7 +658,6 @@ class AktivitasController extends Controller
             $aktivitasData['longitude'] = $lng;
         }
 
-
         if ($request->id_contact === 'new') {
             $contact = Contact::create([
                 'id_perusahaan' => (int) $request->id_perusahaan,
@@ -675,7 +677,7 @@ class AktivitasController extends Controller
             $newAktivitas->deskripsi = 'Contact baru"' . $contact->nama . '" berhasil ditambahkan';
             $newAktivitas->waktu_aktivitas = $aktivitasData['waktu_aktivitas'];
             $newAktivitas->save();
-        } elseif ($request->filled('id_contact') && $request->id_contact !== 'new') {
+        } elseif ($request->filled('id_contact')) {
             if ($request->contact_type === 'peserta') {
                 $aktivitasData['id_peserta'] = $request->id_contact;
                 $aktivitasData['id_contact'] = null;
@@ -683,6 +685,11 @@ class AktivitasController extends Controller
                 $aktivitasData['id_contact'] = $request->id_contact;
                 $aktivitasData['id_peserta'] = null;
             }
+        }
+
+        if (in_array($request->aktivitas, ['PA', 'Form_Masuk'])) {
+            $aktivitasData['id_contact'] = $request->id_perusahaan;
+            $aktivitasData['id_peserta'] = null;
         }
 
         if ($request->filled('pax')) $aktivitasData['pax'] = $request->pax;
