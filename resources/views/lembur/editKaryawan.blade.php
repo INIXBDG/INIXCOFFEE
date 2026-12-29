@@ -3,8 +3,13 @@
     @section('content')
     @php
         $jabatan = strtolower(optional(auth()->user())->jabatan ?? '');
-        $editableJabatans = ['Education Manager', 'GM', 'SPV Sales', 'Office Manager', 'Koordinator Office', 'HRD', 'Koordinator ITSM'];
-        $isEditable = in_array($jabatan, array_map('strtolower', $editableJabatans));
+        $editableJabatans = ['education manager', 'gm', 'spv sales', 'office manager', 'koordinator office', 'hrd', 'koordinator itsm'];
+        $isOwner = (int) auth()->user()->karyawan_id === (int) $data->id_karyawan;
+        $isFullEdit = $isApproved
+            ? $canFullyEdit
+            : in_array($jabatan, $editableJabatans, true);
+        $isEditable = $isApproved ? ($isFullEdit || $isOwner) : $isFullEdit;
+        $isTimeEditable = !$isApproved || $isFullEdit;
     @endphp
     <div class="container">
         <div class="row justify-content-center">
@@ -13,6 +18,11 @@
                     <div class="card-body" id="card">
                     <a href="{{ route('lembur.index') }}" class="btn click-primary my-2"><img src="{{ asset('icon/arrow-left.svg') }}" class="img-responsive" width="20px"> Back</a>
                     <h5 class="card-title text-center mb-4">{{ __('Perintah Lembur') }}</h5>
+                        @if ($isApproved && !$isFullEdit)
+                            <div class="alert alert-info">
+                                Data lembur ini sudah disetujui. Anda dapat mengubah detailnya, tetapi jam mulai dan jam selesai tidak dapat diubah.
+                            </div>
+                        @endif
                         <form method="POST" action="{{ route('lembur.updateKaryawan', $data->id) }}" enctype="multipart/form-data" id="formEditLembur">
                             @csrf
                             @method('PUT')
@@ -72,6 +82,7 @@
                                         name="jam_mulai"
                                         id="jam_mulai"
                                         value="{{ $data->jam_mulai }}"
+                                        @unless($isTimeEditable) readonly @endunless
                                     >
                                     <span class="invalid-feedback d-block" role="alert" id="error-jam_mulai"></span>
                                     @error('jam_mulai')
@@ -91,6 +102,7 @@
                                         name="jam_selesai"
                                         id="jam_selesai"
                                         value="{{ $data->jam_selesai }}"
+                                        @unless($isTimeEditable) readonly @endunless
                                     >
                                     <span class="invalid-feedback d-block" role="alert" id="error-jam_selesai"></span>
                                     @error('jam_selesai')
@@ -229,6 +241,8 @@
 
     <script>
     $(document).ready(function() {
+        const isTimeEditable = @json($isTimeEditable);
+        const requiresEvidence = @json(!$isApproved || $isFullEdit);
 
         //  Fungsi untuk membersihkan semua error inline
         function clearAllErrors(form) {
@@ -287,7 +301,7 @@
             }
 
             // 2. Validasi Jam Mulai
-            if (isEmpty(jamMulai)) {
+            if (isTimeEditable && isEmpty(jamMulai)) {
                 showError(form, 'jam_mulai', 'Jam Mulai wajib diisi.');
                 validationErrorMessages.push('Jam Mulai wajib diisi.');
                 isValid = false;
@@ -295,7 +309,7 @@
             }
 
             // 3. Validasi Jam Selesai
-            if (isEmpty(jamSelesai)) {
+            if (isTimeEditable && isEmpty(jamSelesai)) {
                 showError(form, 'jam_selesai', 'Jam Selesai wajib diisi.');
                 validationErrorMessages.push('Jam Selesai wajib diisi.');
                 isValid = false;
@@ -305,7 +319,7 @@
             // 4. Validasi Foto Mulai
             const fotoMulaiLama = form.find('input[name="foto_mulai"]').closest('.col-md-6').find('img').length > 0;
             const fotoMulaiBaru = form.find('input[name="foto_mulai"]')[0].files.length > 0;
-            if (!fotoMulaiLama && !fotoMulaiBaru) {
+            if (requiresEvidence && !fotoMulaiLama && !fotoMulaiBaru) {
                 showError(form, 'foto_mulai', 'Foto Mulai wajib diunggah.');
                 isValid = false;
                 if (!firstErrorField) firstErrorField = 'foto_mulai';
@@ -314,7 +328,7 @@
             // 5. Validasi Foto Selesai
             const fotoSelesaiLama = form.find('input[name="foto_selesai"]').closest('.col-md-6').find('img').length > 0;
             const fotoSelesaiBaru = form.find('input[name="foto_selesai"]')[0].files.length > 0;
-            if (!fotoSelesaiLama && !fotoSelesaiBaru) {
+            if (requiresEvidence && !fotoSelesaiLama && !fotoSelesaiBaru) {
                 showError(form, 'foto_selesai', 'Foto Selesai wajib diunggah.');
                 isValid = false;
                 if (!firstErrorField) firstErrorField = 'foto_selesai';
