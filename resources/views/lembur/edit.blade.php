@@ -149,7 +149,6 @@
 
             // Ambil nilai berdasarkan atribut 'name' untuk menghindari bug ID duplikat
             const tanggalSpl = form.find('input[name="tanggal_spl"]').val();
-            const uraianTugas = form.find('textarea[name="uraian_tugas"]').val() ? form.find('textarea[name="uraian_tugas"]').val().trim() : '';
             const waktuLembur = form.find('select[name="waktu_lembur"]').val();
             const tanggalLembur = form.find('input[name="tanggal_lembur"]').val();
 
@@ -161,15 +160,7 @@
                 if (!firstErrorField) firstErrorField = 'tanggal_spl';
             }
 
-            // 2. Validasi Uraian Tugas
-            if (isEmpty(uraianTugas)) {
-                showError(form, 'uraian_tugas', 'Uraian Tugas wajib diisi.');
-                validationErrorMessages.push('Uraian Tugas wajib diisi.');
-                isValid = false;
-                if (!firstErrorField) firstErrorField = 'uraian_tugas';
-            }
-
-            // 3. Validasi Waktu Lembur
+            // 2. Validasi Waktu Lembur
             if (isEmpty(waktuLembur)) {
                 showError(form, 'waktu_lembur', 'Waktu Lembur wajib dipilih.');
                 validationErrorMessages.push('Waktu Lembur wajib dipilih.');
@@ -177,7 +168,7 @@
                 if (!firstErrorField) firstErrorField = 'waktu_lembur';
             }
 
-            // 4. Validasi Tanggal Lembur
+            // 3. Validasi Tanggal Lembur
             if (isEmpty(tanggalLembur)) {
                 showError(form, 'tanggal_lembur', 'Tanggal Lembur wajib diisi.');
                 validationErrorMessages.push('Tanggal Lembur wajib diisi.');

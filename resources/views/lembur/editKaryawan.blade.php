@@ -242,7 +242,6 @@
     <script>
     $(document).ready(function() {
         const isTimeEditable = @json($isTimeEditable);
-        const requiresEvidence = @json(!$isApproved || $isFullEdit);
 
         //  Fungsi untuk membersihkan semua error inline
         function clearAllErrors(form) {
@@ -287,10 +286,8 @@
             const tanggalSpl = form.find('input[name="tanggal_spl"]').val();
             const jamMulai = form.find('input[name="jam_mulai"]').val();
             const jamSelesai = form.find('input[name="jam_selesai"]').val();
-            const uraianTugas = form.find('textarea[name="uraian_tugas"]').val() ? form.find('textarea[name="uraian_tugas"]').val().trim() : '';
             const waktuLembur = form.find('select[name="waktu_lembur"]').val();
             const tanggalLembur = form.find('input[name="tanggal_lembur"]').val();
-            const keterangan = form.find('textarea[name="keterangan"]').val() ? form.find('textarea[name="keterangan"]').val().trim() : '';
 
             // 1. Validasi Tanggal Perintah Lembur
             if (isEmpty(tanggalSpl)) {
@@ -316,50 +313,18 @@
                 if (!firstErrorField) firstErrorField = 'jam_selesai';
             }
 
-            // 4. Validasi Foto Mulai
-            const fotoMulaiLama = form.find('input[name="foto_mulai"]').closest('.col-md-6').find('img').length > 0;
-            const fotoMulaiBaru = form.find('input[name="foto_mulai"]')[0].files.length > 0;
-            if (requiresEvidence && !fotoMulaiLama && !fotoMulaiBaru) {
-                showError(form, 'foto_mulai', 'Foto Mulai wajib diunggah.');
-                isValid = false;
-                if (!firstErrorField) firstErrorField = 'foto_mulai';
-            }
-
-            // 5. Validasi Foto Selesai
-            const fotoSelesaiLama = form.find('input[name="foto_selesai"]').closest('.col-md-6').find('img').length > 0;
-            const fotoSelesaiBaru = form.find('input[name="foto_selesai"]')[0].files.length > 0;
-            if (requiresEvidence && !fotoSelesaiLama && !fotoSelesaiBaru) {
-                showError(form, 'foto_selesai', 'Foto Selesai wajib diunggah.');
-                isValid = false;
-                if (!firstErrorField) firstErrorField = 'foto_selesai';
-            }
-
-            // 6. Validasi Uraian Tugas
-            if (isEmpty(uraianTugas)) {
-                showError(form, 'uraian_tugas', 'Uraian Tugas wajib diisi.');
-                isValid = false;
-                if (!firstErrorField) firstErrorField = 'uraian_tugas';
-            }
-
-            // 7. Validasi Waktu Lembur
+            // 4. Validasi Waktu Lembur
             if (isEmpty(waktuLembur)) {
                 showError(form, 'waktu_lembur', 'Waktu Lembur wajib dipilih.');
                 isValid = false;
                 if (!firstErrorField) firstErrorField = 'waktu_lembur';
             }
 
-            // 8. Validasi Tanggal Lembur
+            // 5. Validasi Tanggal Lembur
             if (isEmpty(tanggalLembur)) {
                 showError(form, 'tanggal_lembur', 'Tanggal Lembur wajib diisi.');
                 isValid = false;
                 if (!firstErrorField) firstErrorField = 'tanggal_lembur';
-            }
-
-            // 9. Validasi Detail Tugas / Keterangan
-            if (isEmpty(keterangan)) {
-                showError(form, 'keterangan', 'Detail Tugas wajib diisi.');
-                isValid = false;
-                if (!firstErrorField) firstErrorField = 'keterangan';
             }
 
             //  Jika ada error, cegah submit, tampilkan popup, dan scroll ke error pertama
