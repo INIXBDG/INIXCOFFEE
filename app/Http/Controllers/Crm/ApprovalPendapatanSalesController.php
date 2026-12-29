@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
 class ApprovalPendapatanSalesController extends Controller
 {
     private const FILE_EXCLUDED = 'approval_pendapatan_excluded.json';
-    private const TAHUN_BASIS_RKM = 2026;
+    private const BASIS_TAHUN_UNTUK_RKM = 2026;
 
     private function excludedIds(): array
     {
@@ -49,7 +49,7 @@ class ApprovalPendapatanSalesController extends Controller
 
     private function baseRkm($start, $end)
     {
-        $pakaiRkm = Carbon::parse($start)->year <= self::TAHUN_BASIS_RKM;
+        $pakaiRkm = Carbon::parse($start)->year <= self::BASIS_TAHUN_UNTUK_RKM;
 
         return RKM::with(['materi', 'perusahaan', 'sales', 'instruktur'])
             ->whereBetween('tanggal_awal', [$start, $end])
