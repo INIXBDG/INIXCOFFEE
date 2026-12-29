@@ -289,7 +289,7 @@ class LemburController extends Controller
     {
         $this->validate($request, [
             'tanggal_spl'     => 'required',
-            'uraian_tugas'     => 'required',
+            'uraian_tugas'     => 'nullable|string',
             'waktu_lembur'     => 'required',
             'tanggal_lembur'     => 'required',
         ]);
@@ -360,16 +360,12 @@ class LemburController extends Controller
 
         $rules = [
             'tanggal_spl' => 'required|date',
-            'uraian_tugas' => 'required|string',
+            'uraian_tugas' => 'nullable|string',
             'waktu_lembur' => 'required|in:Kerja,Libur',
             'tanggal_lembur' => 'required|date',
-            'keterangan' => 'required|string',
-            'foto_mulai' => $isApproved && !$isFullEdit
-                ? 'nullable|image'
-                : ($post->foto_masuk ? 'nullable|image' : 'required|image'),
-            'foto_selesai' => $isApproved && !$isFullEdit
-                ? 'nullable|image'
-                : ($post->foto_selesai ? 'nullable|image' : 'required|image'),
+            'keterangan' => 'nullable|string',
+            'foto_mulai' => 'nullable|image',
+            'foto_selesai' => 'nullable|image',
         ];
 
         if (!$isApproved || $isFullEdit) {
