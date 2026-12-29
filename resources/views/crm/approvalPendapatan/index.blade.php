@@ -191,7 +191,7 @@
                                 </div>
 
                                 <div class="col-md-4">
-                                    <label class="form-label fw-semibold small">Harga Net</label>
+                                    <label class="form-label fw-semibold small">Harga Jual</label>
                                     <div class="input-group">
                                         <span class="input-group-text bg-white text-muted small">Rp</span>
                                         <input type="text" inputmode="numeric"
@@ -354,7 +354,7 @@
                             <div class="mt-4 p-3 rounded-3 d-flex align-items-center justify-content-between"
                                 style="background:#16a34a;color:#fff;border:1px solid #15803d;">
                                 <div>
-                                    <div class="small opacity-75 mb-1">Total Penjualan Sales (Bersih)</div>
+                                    <div class="small opacity-75 mb-1">Total Nett Sales</div>
                                     <input type="text" inputmode="numeric" class="form-control fw-bold currency-input"
                                         style="background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.35);"
                                         id="total_penjualan_sales" name="total_penjualan_sales">
@@ -1105,7 +1105,7 @@
                                                         <th>Perusahaan</th>
                                                         <th>Sales</th>
                                                         <th>Instruktur</th>
-                                                        <th>Harga</th>
+                                                        <th>Harga Jual</th>
                                                         <th>Pax</th>
                                                         <th>Total Penjualan Kotor</th>
                                                         <th>Diskon/PA</th>
@@ -1121,7 +1121,7 @@
                                                         <th>Biaya Transport</th>
                                                         <th>Pengurangan PHH</th>
                                                         <th>Exam</th>
-                                                        <th>Total Penjualan Sales (Bersih)</th>
+                                                        <th>Total Nett Sales</th>
                                                         <th>Aksi</th>
                                                     </tr>
                                                 </thead>
