@@ -95,9 +95,12 @@ Route::prefix('crm')->group(function () {
         Route::get('/peserta/perusahaan', [PesertaWebinarSalesController::class, 'perusahaan'])->name('peserta.perusahaan');
         Route::post('/peserta', [PesertaWebinarSalesController::class, 'store'])->name('peserta.store');
         Route::put('/peserta/{id}', [PesertaWebinarSalesController::class, 'update'])->name('peserta.update');
+        Route::patch('/peserta/{id}/check', [PesertaWebinarSalesController::class, 'markChecked'])->name('peserta.check');
+        Route::delete('/peserta/all', [PesertaWebinarSalesController::class, 'destroyAll'])->name('peserta.destroy-all');
         Route::delete('/peserta/{id}', [PesertaWebinarSalesController::class, 'destroy'])->name('peserta.destroy');
         Route::get('/peserta/export', [PesertaWebinarSalesController::class, 'export'])->name('peserta.export');
         Route::post('/peserta/import', [PesertaWebinarSalesController::class, 'import'])->name('peserta.import');
+        Route::post('/peserta/import/rollback', [PesertaWebinarSalesController::class, 'rollbackImport'])->name('peserta.import.rollback');
     });
 
     // Peluang CRM & Closed Win/Lost

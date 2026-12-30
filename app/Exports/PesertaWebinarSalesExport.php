@@ -59,14 +59,18 @@ class PesertaWebinarSalesExport implements
             ? $p->id_sales . ($p->sales->nama_lengkap ?? null ? ' - ' . $p->sales->nama_lengkap : '')
             : '-';
 
+        $kategori = $p->id_perusahaan
+            ? ($p->perusahaan->kategori_perusahaan ?? '-')
+            : (filled($p->nama_perusahaan) ? '-' : 'Personal');
+
         return [
             ++$this->no,
             $p->nama_peserta,
             $p->email_peserta,
             (string) $p->no_hp,
             $p->domisili ?: '-',
-            $p->perusahaan->nama_perusahaan ?? '-',
-            $p->perusahaan->kategori_perusahaan ?? '-',
+            $p->perusahaan->nama_perusahaan ?? ($p->nama_perusahaan ?: '-'),
+            $kategori,
             $sales,
             $p->info ?: '-',
             $p->paket ?: '-',
