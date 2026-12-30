@@ -15,10 +15,16 @@ class PesertaWebinarSales extends Model
         'nama_peserta',
         'no_hp',
         'id_perusahaan',
+        'nama_perusahaan',
         'id_sales',
         'domisili',
         'info',
         'paket',
+        'checked',
+    ];
+
+    protected $casts = [
+        'checked' => 'boolean',
     ];
 
     public function yearMapping()
