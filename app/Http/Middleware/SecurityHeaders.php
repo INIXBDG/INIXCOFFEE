@@ -25,7 +25,7 @@ class SecurityHeaders
         );
         $response->headers->set(
             'Content-Security-Policy-Report-Only',
-            "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://kit.fontawesome.com https://code.jquery.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+            "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://kit.fontawesome.com https://code.jquery.com; connect-src 'self' wss://ws-ap1.pusher.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
             false
         );
 

@@ -118,6 +118,7 @@ class SecurityPhaseThreeFixesTest extends TestCase
         $this->assertStringContainsString("object-src 'none'", $csp);
         $this->assertStringContainsString("frame-ancestors 'self'", $csp);
         $this->assertStringContainsString("default-src 'self'", $cspReportOnly);
+        $this->assertStringContainsString("connect-src 'self' wss://ws-ap1.pusher.com", $cspReportOnly);
     }
 
     public function test_alert_cookie_middleware_respects_https_secure_flag(): void

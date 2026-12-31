@@ -3,6 +3,20 @@ import './modules/global-validator.js';
 import './modules/compress-validator.js';
 import './modules/notifications-sweetalert.js';
 
+const vitePreloadReloadKey = 'vite-preload-error-reload-at';
+const vitePreloadReloadWindow = 30_000;
+
+window.addEventListener('vite:preloadError', function (event) {
+    const lastReload = Number(sessionStorage.getItem(vitePreloadReloadKey));
+    if (lastReload && Date.now() - lastReload < vitePreloadReloadWindow) {
+        return;
+    }
+
+    sessionStorage.setItem(vitePreloadReloadKey, String(Date.now()));
+    event.preventDefault();
+    window.location.reload();
+});
+
 const publicVapidKey =
     window.vapidPublicKey ||
     document.querySelector('meta[name="vapid-public-key"]')?.content;
